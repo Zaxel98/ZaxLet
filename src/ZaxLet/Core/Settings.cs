@@ -231,6 +231,10 @@ public sealed class Settings
     public string CapDir { get; set; } = "";
     public bool CapClipboard { get; set; } = true;
     public int RecFps { get; set; } = 30;
+    // Tools window home page, newest first; paths stay on this PC
+    public List<string> ToolFavs { get; set; } = new();
+    public List<string> ToolRecent { get; set; } = new();
+    public List<string> RecentFiles { get; set; } = new();
 
     // water: gentle reminder, only during active hours, and (smart mode) only when intake falls behind schedule
     public bool WaterOn { get; set; } = true;

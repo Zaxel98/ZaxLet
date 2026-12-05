@@ -38,7 +38,7 @@ public sealed partial class ToolboxWindow
 
     Border Header(ToolDef tool)
     {
-        var head = UI.Cols(0, 0, -1);
+        var head = UI.Cols(0, 0, -1, 0);
         var back = UI.IconBtn("\uE72B", () => ShowPage(_lastCat), 14);
         back.ToolTip = L.T("Kembali");
         back.VerticalAlignment = VerticalAlignment.Center;
@@ -52,6 +52,9 @@ public sealed partial class ToolboxWindow
         hint.TextWrapping = TextWrapping.Wrap;
         titles.Children.Add(hint);
         head.Children.Add(titles.At(0, 2));
+        var star = Star(tool, 18);
+        star.VerticalAlignment = VerticalAlignment.Center;
+        head.Children.Add(star.At(0, 3));
         return new Border { Background = Art.Tint(tool.Cat, 0x33), CornerRadius = new CornerRadius(12), Padding = new Thickness(8, 10, 14, 10), Child = head, Margin = new Thickness(0, 0, 0, 12) };
     }
 
@@ -209,7 +212,7 @@ public sealed partial class ToolboxWindow
                     ShowResult(extra, r);
                 }
                 else Display(r.Text ?? "", null, null);
-                if (pressed || !counted) UsageHook.Hit("tool:" + tool.Id);
+                if (pressed || !counted) Used(tool);
                 counted = true;
             }
             catch (FormatException ex) { if (mine == _preview) Display("", L.T(ex.Message), UI.Warn); }
@@ -321,7 +324,7 @@ public sealed partial class ToolboxWindow
             _running = true;
             run.Opacity = .5;
             runText.Text = L.T("Memproses…");
-            UsageHook.Hit("tool:" + tool.Id);
+            Used(tool);
             counted = true;
             try { ShowResult(result, await Task.Run(() => tool.Run(args))); }
             catch (FormatException ex) { Message(result, L.T(ex.Message), UI.Warn); }
@@ -358,7 +361,7 @@ public sealed partial class ToolboxWindow
                 preview.Children.Clear();
                 preview.Children.Add(UI.T("Pratinjau hasil", 12, UI.Dim));
                 preview.Children.Add(picture == null ? UI.T("Terlalu besar untuk pratinjau", 12, UI.Dim) : Picture(picture, 260));
-                if (!counted) UsageHook.Hit("tool:" + tool.Id);
+                if (!counted) Used(tool);
                 counted = true;
             }
             catch (FormatException ex) { if (mine == _preview) Message(preview, L.T(ex.Message), UI.Warn); }

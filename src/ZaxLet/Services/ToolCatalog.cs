@@ -92,6 +92,19 @@ public static class ToolCatalog
         return Wrote(path);
     }
 
+    /// <summary>Whether a file tool takes this file or folder.</summary>
+    public static bool Fits(ToolDef tool, string path) => Directory.Exists(path) ? tool.Folders
+        : tool.Filter.Split('|')[1].Split(';').Any(x => x == "*.*" || path.EndsWith(x.TrimStart('*'), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Tools that accept all of these paths, the ones made for the file type first.</summary>
+    public static List<ToolDef> For(string[] paths) => All.Where(t => t.Id switch
+        {
+            "compress" => paths.Length == 1 && new[] { ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".pdf" }.Contains(Path.GetExtension(paths[0]).ToLowerInvariant()),
+            "duplicates" => paths.Length == 1 && Directory.Exists(paths[0]),
+            _ => t.Filter != null && (t.Many || paths.Length == 1) && paths.All(p => Fits(t, p))
+        })
+        .OrderBy(t => t.Filter?.EndsWith("*.*") == true).ToList();
+
     public static readonly List<ToolDef> All = new()
     {
         // ---------- Gambar ----------

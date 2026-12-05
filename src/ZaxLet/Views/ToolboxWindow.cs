@@ -91,11 +91,11 @@ public sealed partial class ToolboxWindow : Window
 
         PreviewKeyDown += (_, e) =>
         {
-            if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control && _tool?.Filter != null && Keyboard.FocusedElement is not TextBox)
+            if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control && TakesFiles && Keyboard.FocusedElement is not TextBox)
             {
                 try
                 {
-                    if (Clipboard.ContainsFileDropList()) { AddFiles(Clipboard.GetFileDropList().Cast<string>().ToList()); e.Handled = true; }
+                    if (Clipboard.ContainsFileDropList()) { Take(Clipboard.GetFileDropList().Cast<string>().ToArray()); e.Handled = true; }
                 }
                 catch (Exception ex) { App.Log(ex); }   // clipboard held by another app
                 return;
@@ -103,13 +103,22 @@ public sealed partial class ToolboxWindow : Window
             if (e.Key != Key.Escape) return;
             e.Handled = true;
             if (_tool != null) ShowPage(_lastCat);
-            else if (_lastCat != null) ShowPage(null);
+            else if (_dropPage || _lastCat != null) ShowPage(null);
             else Close();
         };
-        DragOver += (_, e) => { e.Effects = _tool?.Filter != null && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
-        Drop += (_, e) => { if (_tool?.Filter != null && e.Data.GetData(DataFormats.FileDrop) is string[] dropped) AddFiles(dropped); e.Handled = true; };
+        DragOver += (_, e) => { e.Effects = TakesFiles && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
+        Drop += (_, e) => { if (TakesFiles && e.Data.GetData(DataFormats.FileDrop) is string[] dropped) Take(dropped); e.Handled = true; };
 
         ShowPage(_lastCat);
+    }
+
+    /// <summary>File tools take files for themselves; home, category and "what to do" pages take anything.</summary>
+    bool TakesFiles => _tool == null || _tool.Filter != null;
+
+    void Take(string[] paths)
+    {
+        if (_tool == null) ShowDrop(paths);
+        else AddFiles(paths);
     }
 
     // ---------- sidebar and pages ----------
@@ -160,6 +169,7 @@ public sealed partial class ToolboxWindow : Window
         _tool = null;
         _changed = null;
         _preview++;
+        _dropPage = false;
         var query = _search.Text.Trim();
         BuildSide(query.Length == 0 ? category : null, query.Length == 0 && category == null);
 
@@ -210,30 +220,6 @@ public sealed partial class ToolboxWindow : Window
         text.Children.Add(row);
         g.Children.Add(text);
         return new Border { Background = tint, CornerRadius = new CornerRadius(14), Child = g, MinHeight = 160, ClipToBounds = true };
-    }
-
-    void Home(Panel panel)
-    {
-        panel.Children.Add(Hero(UI.B("#332DD4BF"), "ZaxLet Tools", "Pilih kategori, atau cari tool yang kamu butuhkan.", L.F("{0} tool", ToolCatalog.All.Count), "\uE71D"));
-        panel.Children.Add(Heading("Kategori"));
-        var cats = new UniformGrid { Columns = 2, Margin = new Thickness(0, 0, -10, 0) };
-        foreach (var (name, glyph) in ToolCatalog.Categories)
-        {
-            var g = UI.Cols(0, -1, 0);
-            g.Children.Add(Art.Badge(name, glyph, 44));
-            var text = new StackPanel { Margin = new Thickness(14, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-            text.Children.Add(UI.T(name, 15, null, true));
-            var about = UI.T(Art.Look[name].About, 11.5, UI.Dim);
-            about.TextWrapping = TextWrapping.Wrap;
-            text.Children.Add(about);
-            g.Children.Add(text.At(0, 1));
-            var n = UI.T("", 13, UI.Dim, true);
-            n.Text = ToolCatalog.All.Count(t => t.Cat == name).ToString();
-            n.VerticalAlignment = VerticalAlignment.Center;
-            g.Children.Add(n.At(0, 2));
-            cats.Children.Add(Card(g, () => Go(name), name, new Thickness(14, 12, 16, 12), 76));
-        }
-        panel.Children.Add(cats);
     }
 
     void Category(Panel panel, string category)
@@ -290,7 +276,7 @@ public sealed partial class ToolboxWindow : Window
         return card;
     }
 
-    UniformGrid Grid3(List<ToolDef> tools)
+    UniformGrid Grid3(List<ToolDef> tools, Action<ToolDef> pick = null)
     {
         var grid = new UniformGrid { Columns = 3, Margin = new Thickness(0, 0, -10, 0), VerticalAlignment = VerticalAlignment.Top };
         foreach (var tool in tools)
@@ -301,7 +287,7 @@ public sealed partial class ToolboxWindow : Window
             top.Children.Add(new Border
             {
                 Child = UI.T(tool.Cat, 10.5, UI.Dim), BorderBrush = UI.Hairline, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), Padding = new Thickness(6, 1, 6, 2),
-                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 30, 0)
             });
             sp.Children.Add(top);
             var name = UI.T(tool.Name, 13.5, null, true);
@@ -312,7 +298,15 @@ public sealed partial class ToolboxWindow : Window
             h.TextWrapping = TextWrapping.Wrap;
             h.Margin = new Thickness(0, 4, 0, 0);
             sp.Children.Add(h);
-            grid.Children.Add(Card(sp, () => Pick(tool), tool.Name, new Thickness(14, 12, 14, 12), 126));
+            var cell = new Grid();
+            cell.Children.Add(Card(sp, () => (pick ?? Pick)(tool), tool.Name, new Thickness(14, 12, 14, 12), 126));
+            // a sibling on top of the card, not inside it: a click on the star must not open the tool
+            var star = Star(tool, 14);
+            star.HorizontalAlignment = HorizontalAlignment.Right;
+            star.VerticalAlignment = VerticalAlignment.Top;
+            star.Margin = new Thickness(0, 7, 18, 0);
+            cell.Children.Add(star);
+            grid.Children.Add(cell);
         }
         return grid;
     }
@@ -320,7 +314,7 @@ public sealed partial class ToolboxWindow : Window
     void Pick(ToolDef tool)
     {
         if (tool.Launch == null) { OpenTool(tool); return; }
-        UsageHook.Hit("tool:" + tool.Id);
+        Used(tool);
         if (tool.CloseFirst) Close();
         try { tool.Launch(); }
         catch (Exception ex) { App.Log(ex); IslandWindow.Instance?.Alert(ex.Message, 6, null, false); }
@@ -420,11 +414,10 @@ public sealed partial class ToolboxWindow : Window
 
     void AddFiles(IEnumerable<string> paths)
     {
-        var parts = _tool.Filter.Split('|')[1].Split(';');
-        bool Fits(string p) => Directory.Exists(p) ? _tool.Folders
-            : parts.Any(x => x == "*.*" || p.EndsWith(x.TrimStart('*'), StringComparison.OrdinalIgnoreCase));
-        var ok = paths.Where(Fits).ToList();
+
+        var ok = paths.Where(p => ToolCatalog.Fits(_tool, p)).ToList();
         if (ok.Count == 0) return;
+        Remember(ok);
         if (!_tool.Many) { _files.Clear(); _files.Add(ok[0]); }
         else _files.AddRange(ok.Where(p => !_files.Contains(p, StringComparer.OrdinalIgnoreCase)).ToList());
         _refreshFiles?.Invoke();
