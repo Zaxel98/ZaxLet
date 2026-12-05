@@ -16,7 +16,7 @@ using Art = ZaxLet.ToolboxArt;
 namespace ZaxLet;
 
 /// <summary>All tools in one window: colored categories on the left; home, category pages and one generic page per tool (see <see cref="ToolCatalog"/>).</summary>
-public sealed class ToolboxWindow : Window
+public sealed partial class ToolboxWindow : Window
 {
     static ToolboxWindow _cur;
     static string _lastCat;        // null = home
@@ -70,7 +70,7 @@ public sealed class ToolboxWindow : Window
         _search.Height = 34;
         System.Windows.Automation.AutomationProperties.SetName(_search, L.T("Cari tool"));
         var hint = UI.T("Cari tool", 12, UI.Faint);
-        hint.Margin = new Thickness(11, 0, 0, 0);
+        hint.Margin = new Thickness(18, 0, 0, 0);
         hint.IsHitTestVisible = false;
         _search.TextChanged += (_, _) =>
         {
@@ -91,6 +91,15 @@ public sealed class ToolboxWindow : Window
 
         PreviewKeyDown += (_, e) =>
         {
+            if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control && _tool?.Filter != null && Keyboard.FocusedElement is not TextBox)
+            {
+                try
+                {
+                    if (Clipboard.ContainsFileDropList()) { AddFiles(Clipboard.GetFileDropList().Cast<string>().ToList()); e.Handled = true; }
+                }
+                catch (Exception ex) { App.Log(ex); }   // clipboard held by another app
+                return;
+            }
             if (e.Key != Key.Escape) return;
             e.Handled = true;
             if (_tool != null) ShowPage(_lastCat);
@@ -317,157 +326,6 @@ public sealed class ToolboxWindow : Window
         catch (Exception ex) { App.Log(ex); IslandWindow.Instance?.Alert(ex.Message, 6, null, false); }
     }
 
-    // ---------- tool page ----------
-
-    static TextBox Box(bool multiline = false) => new()
-    {
-        Background = UI.WinCard,
-        FontSize = 13,
-        AcceptsReturn = multiline, AcceptsTab = false,
-        TextWrapping = multiline ? TextWrapping.Wrap : TextWrapping.NoWrap,
-        VerticalScrollBarVisibility = multiline ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden,
-        VerticalContentAlignment = multiline ? VerticalAlignment.Top : VerticalAlignment.Center
-    };
-
-    static TextBox TextArea(string name, double height)
-    {
-        var box = Box(true);
-        box.Height = height;
-        box.Margin = new Thickness(0, 4, 0, 10);
-        System.Windows.Automation.AutomationProperties.SetName(box, L.T(name));
-        return box;
-    }
-
-    static readonly string[] LiveImage = { "img-crop", "img-rotate", "img-watermark", "img-combine" };
-
-    void OpenTool(ToolDef tool)
-    {
-        _tool = tool;
-        _lastCat = tool.Cat;
-        _preview++;
-        BuildSide(tool.Cat, false);
-        _files.Clear();
-        _refreshFiles = null;
-        _changed = null;
-
-        var panel = new StackPanel { Margin = new Thickness(0, 0, 8, 8) };
-        var head = UI.Cols(0, 0, -1);
-        var back = UI.IconBtn("\uE72B", () => ShowPage(_lastCat), 14);
-        back.ToolTip = L.T("Kembali");
-        back.VerticalAlignment = VerticalAlignment.Center;
-        head.Children.Add(back);
-        var badge = Art.Badge(tool.Cat, Art.Glyph(tool), 42);
-        badge.Margin = new Thickness(6, 0, 12, 0);
-        head.Children.Add(badge.At(0, 1));
-        var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        titles.Children.Add(UI.T(tool.Name, 20, null, true));
-        var hint = UI.T(tool.Hint, 12.5, UI.Fg);
-        hint.TextWrapping = TextWrapping.Wrap;
-        titles.Children.Add(hint);
-        head.Children.Add(titles.At(0, 2));
-        panel.Children.Add(new Border { Background = Art.Tint(tool.Cat, 0x33), CornerRadius = new CornerRadius(12), Padding = new Thickness(8, 12, 14, 12), Child = head, Margin = new Thickness(0, 0, 0, 16) });
-
-        TextBox input = null, second = null;
-        if (tool.Text)
-        {
-            panel.Children.Add(UI.T("Teks", 12, UI.Dim));
-            input = TextArea("Teks", tool.Second == null ? 150 : 100);
-            input.TextChanged += (_, _) => _changed?.Invoke();
-            panel.Children.Add(input);
-        }
-        if (tool.Second != null)
-        {
-            panel.Children.Add(UI.T(tool.Second, 12, UI.Dim));
-            second = TextArea(tool.Second, 100);
-            second.TextChanged += (_, _) => _changed?.Invoke();
-            panel.Children.Add(second);
-        }
-        if (tool.Filter != null) panel.Children.Add(FileArea(tool));
-
-        var values = new string[tool.Opts.Length];
-        if (tool.Opts.Length > 0) panel.Children.Add(Options(tool, values, () => _changed?.Invoke()));
-
-        var result = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-        var preview = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
-        ToolInput Args() => new(input?.Text ?? "", second?.Text ?? "", _files.ToArray(), (string[])values.Clone());
-        bool counted = false;
-
-        var runText = UI.T("Jalankan", 13, Art.Ink, true);
-        Border run = null;
-        run = UI.Btn(runText, async () =>
-        {
-            if (_running) { Message(result, L.T("Masih memproses tool lain, tunggu sebentar"), UI.Warn); return; }
-            var args = Args();
-            if (tool.Filter != null && args.Files.Length == 0) { Message(result, L.T("Pilih file dulu"), UI.Warn); return; }
-            _running = true;
-            run.Opacity = .5;
-            runText.Text = L.T("Memproses…");
-            UsageHook.Hit("tool:" + tool.Id);
-            counted = true;
-            try
-            {
-                var r = await Task.Run(() => tool.Run(args));
-                ShowResult(result, r);
-            }
-            catch (FormatException ex) { Message(result, L.T(ex.Message), UI.Warn); }
-            catch (Exception ex) { App.Log(ex); Message(result, L.T("Gagal: ") + ex.Message, UI.Bad); }
-            finally
-            {
-                _running = false;
-                run.Opacity = 1;
-                runText.Text = L.T("Jalankan");
-            }
-        }, Art.Tint(tool.Cat), 8, new Thickness(22, 8, 22, 8));
-        run.HorizontalAlignment = HorizontalAlignment.Left;
-        run.Margin = new Thickness(0, 4, 0, 0);
-
-        bool liveText = tool.Filter == null && tool.Id != "qr";   // no files in or out: safe to run while typing
-        bool liveImage = LiveImage.Contains(tool.Id);
-        if (liveText || liveImage)
-        {
-            var wait = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(liveImage ? 450 : 250) };
-            wait.Tick += async (_, _) =>
-            {
-                wait.Stop();
-                if (_tool != tool) return;
-                int mine = ++_preview;
-                var args = Args();
-                var target = liveImage ? preview : result;
-                if (liveImage ? args.Files.Length == 0 : tool.Text && args.Text.Length == 0) { target.Children.Clear(); return; }
-                if (args.Text.Length + args.Second.Length > 200_000) return;   // very long text: only on Run
-                try
-                {
-                    if (liveImage)
-                    {
-                        var picture = await Task.Run(() => RenderPreview(tool, args));
-                        if (mine != _preview) return;
-                        preview.Children.Clear();
-                        preview.Children.Add(UI.T("Pratinjau hasil", 12, UI.Dim));
-                        preview.Children.Add(picture == null ? UI.T("Terlalu besar untuk pratinjau", 12, UI.Dim) : Picture(picture, 260));
-                    }
-                    else
-                    {
-                        var r = await Task.Run(() => tool.Run(args));
-                        if (mine != _preview) return;
-                        ShowResult(result, r);
-                        if (!counted) UsageHook.Hit("tool:" + tool.Id);
-                        counted = true;
-                    }
-                }
-                catch (FormatException ex) { if (mine == _preview) Message(target, L.T(ex.Message), UI.Warn); }
-                catch (Exception ex) { App.Log(ex); if (mine == _preview) Message(target, L.T("Gagal: ") + ex.Message, UI.Bad); }
-            };
-            _changed = () => { wait.Stop(); wait.Start(); };
-        }
-
-        panel.Children.Add(preview);
-        panel.Children.Add(run);
-        panel.Children.Add(result);
-
-        _main.Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        input?.Focus();
-    }
-
     /// <summary>Runs an image tool on copies in a temp folder, so the preview is the real operation and the user's folder stays untouched.</summary>
     static BitmapSource RenderPreview(ToolDef tool, ToolInput args)
     {
@@ -516,61 +374,6 @@ public sealed class ToolboxWindow : Window
         Padding = new Thickness(8), Margin = new Thickness(0, 6, 0, 8), HorizontalAlignment = HorizontalAlignment.Left,
         Child = new Image { Source = source, MaxHeight = height, MaxWidth = 620, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly }
     };
-
-    UIElement FileArea(ToolDef tool)
-    {
-        var list = new WrapPanel();
-        var area = new StackPanel();
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
-        var pick = UI.Btn(UI.T(tool.Many ? "Pilih file…" : "Pilih satu file…", 12.5), () =>
-        {
-            var parts = tool.Filter.Split('|');
-            var dlg = new Microsoft.Win32.OpenFileDialog { Filter = L.T(parts[0]) + "|" + parts[1], Multiselect = tool.Many };
-            if (dlg.ShowDialog(IsVisible ? this : null) == true) AddFiles(dlg.FileNames);
-        });
-        buttons.Children.Add(pick);
-        if (tool.Folders)
-        {
-            var folder = UI.Btn(UI.T("Pilih folder…", 12.5), () =>
-            {
-                var dlg = new Microsoft.Win32.OpenFolderDialog();
-                if (dlg.ShowDialog() == true) AddFiles(new[] { dlg.FolderName });
-            });
-            folder.Margin = new Thickness(6, 0, 0, 0);
-            buttons.Children.Add(folder);
-        }
-        var clear = UI.Btn(UI.T("Kosongkan", 12.5, UI.Dim), () => { _files.Clear(); _refreshFiles(); _changed?.Invoke(); }, Brushes.Transparent);
-        clear.Margin = new Thickness(6, 0, 0, 0);
-        buttons.Children.Add(clear);
-        area.Children.Add(buttons);
-        area.Children.Add(list);
-        _refreshFiles = () =>
-        {
-            list.Children.Clear();
-            clear.Visibility = _files.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            if (_files.Count == 0)
-            {
-                var empty = UI.T("Seret file ke jendela ini, atau pilih lewat tombol di atas.", 12, UI.Dim);
-                empty.Margin = new Thickness(0, 10, 0, 0);
-                list.Children.Add(empty);
-                return;
-            }
-            foreach (var f in _files.Take(12)) list.Children.Add(Thumb(tool, f));
-            if (_files.Count > 12)
-            {
-                var more = UI.T("", 12, UI.Dim);
-                more.Text = L.F("dan {0} file lagi", _files.Count - 12);
-                more.Margin = new Thickness(0, 10, 0, 0);
-                list.Children.Add(more);
-            }
-        };
-        _refreshFiles();
-        return new Border
-        {
-            Background = Art.Tint(tool.Cat, 0x14), BorderBrush = Art.Tint(tool.Cat, 0x66), BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12), Padding = new Thickness(14), Margin = new Thickness(0, 0, 0, 12), Child = area
-        };
-    }
 
     /// <summary>One chosen file: a picture for images, the first page for PDFs, an icon otherwise.</summary>
     static FrameworkElement Thumb(ToolDef tool, string path)
@@ -628,9 +431,10 @@ public sealed class ToolboxWindow : Window
         _changed?.Invoke();
     }
 
-    static UIElement Options(ToolDef tool, string[] values, Action changed)
+    static UIElement Options(ToolDef tool, string[] values, Action changed, Action<string>[] set)
     {
         var wrap = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
+        var sample = ToolExamples.All.GetValueOrDefault(tool.Id)?.Opts;
         for (int i = 0; i < tool.Opts.Length; i++)
         {
             int k = i;
@@ -646,8 +450,18 @@ public sealed class ToolboxWindow : Window
                 box.Margin = new Thickness(0, 4, 0, 0);
                 if (label == "Sandi") box.ToolTip = L.T("Sandi terlihat saat diketik");
                 System.Windows.Automation.AutomationProperties.SetName(box, L.T(label));
-                box.TextChanged += (_, _) => { values[k] = box.Text; changed(); };
-                col.Children.Add(box);
+                var example = sample != null && k < sample.Length ? sample[k] : null;
+                var ghost = Ghost(label == "Sandi" ? L.T("ketik sandi di sini") : example == null ? "" : L.F("mis. {0}", L.T(example)));
+                ghost.Margin = new Thickness(18, 4, 8, 0);
+                ghost.VerticalAlignment = VerticalAlignment.Center;
+                ghost.TextWrapping = TextWrapping.NoWrap;
+                ghost.Visibility = value.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                box.TextChanged += (_, _) => { values[k] = box.Text; ghost.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; changed(); };
+                set[k] = v => box.Text = v;
+                var slot = new Grid();
+                slot.Children.Add(box);
+                slot.Children.Add(ghost);
+                col.Children.Add(slot);
             }
             else
             {
@@ -668,6 +482,7 @@ public sealed class ToolboxWindow : Window
                     }
                 }
                 Paint();
+                set[k] = v => { values[k] = v; Paint(); changed(); };
                 col.Children.Add(row);
             }
             wrap.Children.Add(col);
