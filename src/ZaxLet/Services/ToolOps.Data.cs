@@ -16,11 +16,11 @@ public static partial class ToolOps
 {
     // ---------- data ----------
 
-    static readonly JsonDocumentOptions Lenient = new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip };
+    static readonly JsonDocumentOptions Lenient = new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip, MaxDepth = 512 };
 
     static JsonDocument Parse(string s)
     {
-        try { return JsonDocument.Parse(s ?? "", Lenient); }
+        try { return JsonDocument.Parse((s ?? "").TrimStart('\uFEFF'), Lenient); }
         catch (JsonException ex) { throw new FormatException(L.F("JSON tidak valid di baris {0}", (ex.LineNumber ?? 0) + 1)); }
     }
 
@@ -41,9 +41,27 @@ public static partial class ToolOps
     /// <summary>RFC 4180 style rows; the delimiter is whichever of comma, semicolon or tab occurs most in the first line.</summary>
     public static List<List<string>> CsvRows(string s)
     {
-        s = (s ?? "").Replace("\r\n", "\n").TrimEnd('\n');
-        var first = s.Split('\n')[0];
-        char sep = new[] { ',', ';', '\t' }.OrderByDescending(c => first.Count(x => x == c)).First();
+        s = (s ?? "").TrimStart('\uFEFF').Replace("\r\n", "\n").Replace('\r', '\n').TrimEnd('\n');
+        int cComma = 0, cSemi = 0, cTab = 0;
+        bool inQ = false;
+        for (int i = 0; i < s.Length; i++)
+        {
+            char ch = s[i];
+            if (inQ)
+            {
+                if (ch == '"')
+                {
+                    if (i + 1 < s.Length && s[i + 1] == '"') i++;
+                    else inQ = false;
+                }
+            }
+            else if (ch == '"') inQ = true;
+            else if (ch == '\n') break;
+            else if (ch == ',') cComma++;
+            else if (ch == ';') cSemi++;
+            else if (ch == '\t') cTab++;
+        }
+        char sep = cSemi > cComma && cSemi >= cTab ? ';' : cTab > cComma && cTab > cSemi ? '\t' : ',';
         var rows = new List<List<string>>();
         var row = new List<string>();
         var cell = new StringBuilder();
@@ -72,13 +90,23 @@ public static partial class ToolOps
         var rows = CsvRows(s);
         if (rows.Count < 2) throw Bad("CSV butuh baris judul dan minimal satu baris data");
         var head = rows[0];
+        if (head.All(string.IsNullOrWhiteSpace)) throw Bad("Baris judul CSV tidak boleh kosong");
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        var headers = new string[head.Count];
+        for (int i = 0; i < head.Count; i++)
+        {
+            var baseName = string.IsNullOrWhiteSpace(head[i]) ? $"kolom_{i + 1}" : head[i];
+            var name = baseName;
+            for (int n = 2; !used.Add(name); n++) name = $"{baseName}_{n}";
+            headers[i] = name;
+        }
         return Write(w =>
         {
             w.WriteStartArray();
             foreach (var r in rows.Skip(1))
             {
                 w.WriteStartObject();
-                for (int i = 0; i < head.Count; i++) w.WriteString(head[i], i < r.Count ? r[i] : "");
+                for (int i = 0; i < headers.Length; i++) w.WriteString(headers[i], i < r.Count ? r[i] : "");
                 w.WriteEndObject();
             }
             w.WriteEndArray();
@@ -97,7 +125,9 @@ public static partial class ToolOps
         var o = new List<string> { string.Join(",", keys.Select(Q)) };
         foreach (var e in items)
             o.Add(string.Join(",", keys.Select(k => Q(!e.TryGetProperty(k, out var v) || v.ValueKind == JsonValueKind.Null ? ""
-                : v.ValueKind == JsonValueKind.String ? v.GetString() : v.GetRawText()))));
+                : v.ValueKind == JsonValueKind.String ? v.GetString() ?? ""
+                : v.ValueKind is JsonValueKind.Object or JsonValueKind.Array ? Write(v.WriteTo, true)
+                : v.GetRawText()))));
         return Join(o);
     }
 
@@ -105,16 +135,28 @@ public static partial class ToolOps
     {
         try
         {
-            var doc = XDocument.Parse(s ?? "");
+            var doc = XDocument.Parse((s ?? "").TrimStart('\uFEFF'));
             return (doc.Declaration == null ? "" : doc.Declaration + Environment.NewLine) + doc;
         }
         catch (System.Xml.XmlException ex) { throw new FormatException(L.F("XML tidak valid di baris {0}", ex.LineNumber)); }
     }
 
+    static readonly Regex ThousandsDot = new(@"^-?\d{1,3}(\.\d{3})+(,\d+)?$", RegexOptions.Compiled);
+
+    static double ParseStatNum(string s, bool decimalComma)
+    {
+        s = (s ?? "").Trim();
+        if (decimalComma && ThousandsDot.IsMatch(s)) s = s.Replace(".", "");
+        double d = Num(s);
+        if (!double.IsFinite(d)) throw Bad("Bukan angka");
+        return d;
+    }
+
     public static string Stats(string s, bool decimalComma)
     {
+        // with a decimal point, a comma always separates numbers: "100,200,300" is three values
         var split = decimalComma ? new[] { ' ', '\n', '\r', '\t', ';' } : new[] { ' ', '\n', '\r', '\t', ';', ',' };
-        var n = (s ?? "").Split(split, StringSplitOptions.RemoveEmptyEntries).Select(Num).OrderBy(x => x).ToList();
+        var n = (s ?? "").Split(split, StringSplitOptions.RemoveEmptyEntries).Select(t => ParseStatNum(t, decimalComma)).OrderBy(x => x).ToList();
         if (n.Count == 0) throw Bad("Isi deretan angka");
         double sum = n.Sum(), mean = sum / n.Count;
         double median = n.Count % 2 == 1 ? n[n.Count / 2] : (n[n.Count / 2 - 1] + n[n.Count / 2]) / 2;

@@ -231,8 +231,6 @@ public sealed class DupWindow : Window
             _renderVersion++;
             _rendering = false;
             try { _cts?.Cancel(); } catch (ObjectDisposedException) { }
-            _cts?.Dispose();
-            _cts = null;
             IslandWindow.Instance?.KeepOpen(false);
             if (_cur == this) _cur = null;
         };
@@ -255,6 +253,7 @@ public sealed class DupWindow : Window
 
     void CancelScan()
     {
+        if (!_scanning) return;
         try { _cts?.Cancel(); } catch (ObjectDisposedException) { }
         _statusLabel.Foreground = UI.Warn;
         _statusLabel.Text = L.T("Membatalkan...");
@@ -265,8 +264,6 @@ public sealed class DupWindow : Window
         if (_recycling || _closed) return;
         int myScanId = ++_scanId;
         try { _cts?.Cancel(); } catch (ObjectDisposedException) { }
-        _cts?.Dispose();
-        _cts = null;
 
         _folder = folder;
         _folderLabel.Text = folder;
@@ -303,7 +300,8 @@ public sealed class DupWindow : Window
         var token = cts.Token;
         var progress = new Progress<string>(msg =>
         {
-            if (!_closed && _scanId == myScanId && _scanning) _statusLabel.Text = msg;
+            if (!_closed && _scanId == myScanId && _scanning && !token.IsCancellationRequested)
+                _statusLabel.Text = msg;
         });
 
         try
@@ -331,6 +329,8 @@ public sealed class DupWindow : Window
         }
         finally
         {
+            if (_cts == cts) _cts = null;
+            cts.Dispose();
             if (!_closed && _scanId == myScanId)
             {
                 _scanning = false;
@@ -583,8 +583,14 @@ public sealed class DupWindow : Window
 
         try
         {
-            var paths = selected.Select(e => e.File.Path).ToList();
-            var (moved, failed) = await Task.Run(() => DupFinder.MoveToRecycleBin(paths));
+            var plan = _groups
+                .Select(g => (
+                    g.Group,
+                    Keep: (IReadOnlyList<DupFile>)g.Entries.Where(e => e.Box.IsChecked != true).Select(e => e.File).ToList(),
+                    Delete: (IReadOnlyList<DupFile>)g.Entries.Where(e => e.Box.IsChecked == true).Select(e => e.File).ToList()))
+                .Where(p => p.Delete.Count > 0)
+                .ToList();
+            var (moved, failed) = await Task.Run(() => DupFinder.MoveToRecycleBinVerified(plan));
             if (_closed) return;
             var movedSet = new HashSet<string>(moved, StringComparer.OrdinalIgnoreCase);
 

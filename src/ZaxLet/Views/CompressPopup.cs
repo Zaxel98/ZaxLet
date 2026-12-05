@@ -220,7 +220,7 @@ public sealed class CompressPopup : Window
 
         // Honest limits
         var limitText = _isPdf
-            ? "Gambar di dalam PDF dikompres ulang; teks dan vektor tetap tajam. Jika target tak tercapai, halaman diubah menjadi gambar (teks tidak bisa diseleksi). PDF berpassword ditolak. File asli tidak diubah."
+            ? "Gambar di dalam PDF dikompres ulang; teks dan vektor tidak diubah. Jika gambar saja tidak cukup, ukuran terkecil yang bisa dicapai akan ditampilkan. PDF berpassword ditolak. File asli tidak diubah."
             : "Resolusi piksel dipertahankan secara default dengan menurunkan kualitas JPEG dan penghalusan ringan bila perlu. Hapus centang di atas untuk mengizinkan penurunan resolusi. Keluaran selalu JPEG (transparansi diisi putih). File asli tidak diubah.";
         var limitLabel = UI.T(limitText, 11, UI.Dim);
         limitLabel.TextWrapping = TextWrapping.Wrap;
@@ -501,12 +501,11 @@ public sealed class CompressPopup : Window
 
         try
         {
-            bool usedRaster = false;
             string imgMethod = null;
             string outPath = await Task.Run(() =>
             {
                 return _isPdf
-                    ? FileCompress.PdfToTarget(_src, targetBytes, token, msg => Dispatcher.BeginInvoke(() => { if (_running) ShowProgress(msg); }), out usedRaster)
+                    ? FileCompress.PdfToTarget(_src, targetBytes, token, msg => Dispatcher.BeginInvoke(() => { if (_running) ShowProgress(msg); }))
                     : FileCompress.ImageToTarget(_src, targetBytes, token, keepRes, out imgMethod, reqW, reqH, fitMode);
             }, token);
 
@@ -519,7 +518,7 @@ public sealed class CompressPopup : Window
             long outBytes = new FileInfo(outPath).Length;
             Shelf.Add(outPath);
             string modeNote = _isPdf
-                ? (usedRaster ? " · Teks jadi gambar" : " · Teks tetap tajam")
+                ? " · Teks tetap tajam"
                 : (!string.IsNullOrEmpty(imgMethod) ? $" · {imgMethod}" : "");
             string resultMsg = L.F("Dikompres: {0} -> {1}", FileCompress.FmtSize(_srcBytes), FileCompress.FmtSize(outBytes)) + modeNote;
             ShowProgress(resultMsg);

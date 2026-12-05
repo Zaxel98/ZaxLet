@@ -577,7 +577,7 @@ public static class Strings
         ["Target tidak tercapai pada resolusi penuh. Ukuran terkecil: {0}. Hapus centang \"Pertahankan resolusi\" untuk mengecilkan ukuran piksel."] = "Target not reached at full resolution. Smallest size: {0}. Uncheck \"Keep resolution\" to shrink pixel dimensions.",
         ["Mencoba kualitas {0}/{1}"] = "Trying quality {0}/{1}",
         ["Pertahankan resolusi (bisa lebih buram)"] = "Keep resolution (may be blurrier)",
-        ["Gambar di dalam PDF dikompres ulang; teks dan vektor tetap tajam. Jika target tak tercapai, halaman diubah menjadi gambar (teks tidak bisa diseleksi). PDF berpassword ditolak. File asli tidak diubah."] = "Images inside the PDF are recompressed; text and vectors stay sharp. If the target isn't reached, pages are converted to images (text won't be selectable). Password-protected PDFs are rejected. Original file is unchanged.",
+        ["Gambar di dalam PDF dikompres ulang; teks dan vektor tidak diubah. Jika gambar saja tidak cukup, ukuran terkecil yang bisa dicapai akan ditampilkan. PDF berpassword ditolak. File asli tidak diubah."] = "Images inside the PDF are recompressed; text and vectors are not changed. If images alone are not enough, the smallest reachable size is shown. Password-protected PDFs are rejected. Original file is unchanged.",
         ["Resolusi piksel dipertahankan secara default dengan menurunkan kualitas JPEG dan penghalusan ringan bila perlu. Hapus centang di atas untuk mengizinkan penurunan resolusi. Keluaran selalu JPEG (transparansi diisi putih). File asli tidak diubah."] = "Pixel resolution is kept by default by lowering JPEG quality and applying light smoothing if needed. Uncheck above to allow downscaling. Output is always JPEG (transparency filled with white). Original file is unchanged.",
 
         // settings: Content & tabs, Shortcuts, and key recorder
@@ -892,5 +892,23 @@ public static class Strings
         ["Masih memproses tool lain, tunggu sebentar"] = "Another tool is still running, one moment",
         ["Pratinjau hasil"] = "Result preview",
         ["Terlalu besar untuk pratinjau"] = "Too large to preview",
+
+        // Tools audit
+        ["File tidak bisa dibuka"] = "The file cannot be opened",
+        ["File sedang dipakai program lain"] = "The file is in use by another program",
+        ["File gambar rusak atau tidak didukung"] = "The image is damaged or not supported",
+        ["Gambar terlalu besar untuk diproses"] = "The image is too large to process",
+        ["Folder tujuan tidak bisa ditulisi"] = "Cannot write to the destination folder",
+        ["Video tidak punya trek audio"] = "The video has no audio track",
+        ["Format waktu tidak valid (contoh 0:15 atau 1:02:03)"] = "Invalid time format (for example 0:15 or 1:02:03)",
+        ["Waktu mulai harus lebih kecil dari waktu selesai"] = "The start time must be before the end time",
+        ["Baris judul CSV tidak boleh kosong"] = "The CSV header row cannot be empty",
+        ["Salinan yang disimpan sudah berubah atau hilang; dibatalkan agar tidak menghapus salinan terakhir."] = "The kept copy changed or is missing; cancelled so the last copy is not removed.",
+        ["Berkas berubah sejak pemindaian."] = "The file changed since the scan.",
+        ["Semua salinan dicentang; sisakan minimal satu di tiap grup."] = "Every copy is ticked; keep at least one in each group.",
+        ["Pola regex terlalu lama dijalankan"] = "The regex pattern takes too long to run",
+        ["Struktur PDF ini tidak bisa dibaca, jadi gambarnya tidak bisa dikompres."] = "This PDF structure cannot be read, so its images cannot be compressed.",
+        ["File sudah paling kecil ({0}). Hanya gambar yang dikompres; teks tidak diubah."] = "The file is already as small as it gets ({0}). Only images are compressed; text is not changed.",
+        ["Target tidak tercapai dengan mengompres gambar saja. Ukuran terkecil: {0}."] = "Target not reached by compressing images alone. Smallest size: {0}.",
     };
 }

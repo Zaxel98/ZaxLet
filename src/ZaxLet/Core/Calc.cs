@@ -38,7 +38,7 @@ public static class Calc
         var t = s.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
         // "5 km mi" or "5 km to mi" / "ke" / "in"
         if (t.Length == 4 && (t[2] == "to" || t[2] == "ke" || t[2] == "in")) t = new[] { t[0], t[1], t[3] };
-        if (t.Length != 3 || !double.TryParse(t[0], NumberStyles.Float, Inv, out var n) || !U.TryGetValue(t[1], out var a) || !U.TryGetValue(t[2], out var b) || a.Grp != b.Grp) return null;
+        if (t.Length != 3 || !double.TryParse(t[0], NumberStyles.Float, Inv, out var n) || !double.IsFinite(n) || !U.TryGetValue(t[1], out var a) || !U.TryGetValue(t[2], out var b) || a.Grp != b.Grp) return null;
         double r;
         if (a.Grp == "temp")
         {
@@ -46,6 +46,7 @@ public static class Calc
             r = t[2] == "c" ? c : t[2] == "f" ? c * 9 / 5 + 32 : c + 273.15;
         }
         else r = n * a.F / b.F;
+        if (!double.IsFinite(r)) return null;
         return ($"{Fmt(n)} {t[1]} = {Fmt(r)} {t[2]}", r);
     }
 

@@ -16,7 +16,6 @@ using PdfSharp.Pdf.IO;
 using PdfSharp.Pdf.Security;
 using Windows.Data.Pdf;
 using Windows.Storage;
-using Windows.Storage.Streams;
 
 namespace ZaxLet;
 
@@ -30,9 +29,6 @@ public static class FileCompress
     public const long MinTargetBytes = 20L * 1024;
     const int MinImageLongSide = 480;
     const int MaxDecodeLongSide = 4096;
-    const double MinPdfDpi = 100.0;
-    const double StartPdfDpi = 150.0;
-    const int MaxPdfRenderWidth = 2400;
 
     static readonly HashSet<string> ImageExts = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -262,8 +258,17 @@ public static class FileCompress
             methodNote = $"{targetW}×{targetH} px{fitNote}" + (string.IsNullOrEmpty(methodNote) ? "" : $" · {methodNote}");
         }
 
+        ct.ThrowIfCancellationRequested();
         var outPath = UniqueOutputPath(src, bestBytes.Length, ".jpg");
-        File.WriteAllBytes(outPath, bestBytes);
+        try
+        {
+            File.WriteAllBytes(outPath, bestBytes);
+        }
+        catch
+        {
+            try { File.Delete(outPath); } catch { }
+            throw;
+        }
         return outPath;
     }
 
@@ -282,40 +287,37 @@ public static class FileCompress
         (40, 800),
     };
 
-    /// <summary>Compress PDF by recompressing images inside the PDF (text &amp; vectors stay sharp); fall back to page rasterization if target is not reached.</summary>
-    public static string PdfToTarget(string src, long targetBytes, CancellationToken ct) =>
-        PdfToTarget(src, targetBytes, ct, null, out _);
-
-    public static string PdfToTarget(string src, long targetBytes, CancellationToken ct, Action<string> onProgress) =>
-        PdfToTarget(src, targetBytes, ct, onProgress, out _);
-
-    public static string PdfToTarget(string src, long targetBytes, CancellationToken ct, Action<string> onProgress, out bool usedRasterFallback)
+    /// <summary>Compress a PDF by recompressing only the images inside it; text and vectors are never touched, pages are never turned into pictures.</summary>
+    public static string PdfToTarget(string src, long targetBytes, CancellationToken ct, Action<string> onProgress = null)
     {
         ValidateSource(src, ref targetBytes);
         ct.ThrowIfCancellationRequested();
 
-        long smallestImagePdf = long.MaxValue;
-        int pageCount = 0;
-        byte[] recompressed = null;
+        long srcBytes = new FileInfo(src).Length;
+        long smallest;
+        int pageCount;
+        byte[] recompressed;
         try
         {
-            recompressed = SearchPdfImageRecompression(src, targetBytes, ct, onProgress, out pageCount, out smallestImagePdf);
+            // a result that is not smaller than the source is of no use, whatever the target says
+            recompressed = SearchPdfImageRecompression(src, Math.Min(targetBytes, srcBytes - 1), ct, onProgress, out pageCount, out smallest);
         }
         catch (OperationCanceledException) { throw; }
         catch (InvalidOperationException) { throw; }
-        catch
+        catch (Exception ex)
         {
-            // If PDFsharp fails to parse the PDF structure (not a password error), fall back to rasterization
+            App.Log(ex);
+            throw new InvalidOperationException(L.T("Struktur PDF ini tidak bisa dibaca, jadi gambarnya tidak bisa dikompres."), ex);
         }
 
-        if (recompressed != null)
+        if (recompressed == null)
         {
-            usedRasterFallback = false;
-            return Task.Run(() => WriteAndValidatePdfAsync(src, recompressed, pageCount, ct), ct).GetAwaiter().GetResult();
+            if (smallest >= srcBytes)
+                throw new InvalidOperationException(L.F("File sudah paling kecil ({0}). Hanya gambar yang dikompres; teks tidak diubah.", FmtSize(srcBytes)));
+            throw new InvalidOperationException(L.F("Target tidak tercapai dengan mengompres gambar saja. Ukuran terkecil: {0}.", FmtSize(smallest)));
         }
 
-        usedRasterFallback = true;
-        return PdfRasterToTarget(src, targetBytes, ct, onProgress, smallestImagePdf);
+        return Task.Run(() => WriteAndValidatePdfAsync(src, recompressed, pageCount, ct), ct).GetAwaiter().GetResult();
     }
 
     static byte[] SearchPdfImageRecompression(
@@ -567,14 +569,16 @@ public static class FileCompress
         byte[] pixels;
         if (predictor == 1)
         {
-            if (raw.Length < height * stride) return null;
+            long expectedBytes = (long)height * stride;
+            if (expectedBytes > int.MaxValue || raw.Length < expectedBytes) return null;
             pixels = raw;
         }
         else if (predictor >= 10)
         {
-            int rowLen = stride + 1;
-            if (raw.Length < height * rowLen) return null;
-            pixels = new byte[height * stride];
+            int rowLen = checked(stride + 1);
+            long expectedBytes = (long)height * rowLen;
+            if (expectedBytes > int.MaxValue || raw.Length < expectedBytes) return null;
+            pixels = new byte[checked(height * stride)];
             for (int y = 0; y < height; y++)
             {
                 int srcRow = y * rowLen;
@@ -621,86 +625,36 @@ public static class FileCompress
         return (byte)c;
     }
 
-    public static string PdfRasterToTarget(string src, long targetBytes, CancellationToken ct, Action<string> onProgress, long minKnownBytes = long.MaxValue)
-    {
-        ValidateSource(src, ref targetBytes);
-        ct.ThrowIfCancellationRequested();
-        return Task.Run(() => PdfRasterToTargetAsync(src, targetBytes, ct, onProgress, minKnownBytes), ct).GetAwaiter().GetResult();
-    }
-
-    static async Task<string> PdfRasterToTargetAsync(string src, long targetBytes, CancellationToken ct, Action<string> onProgress, long minKnownBytes = long.MaxValue)
-    {
-        StorageFile file;
-        Windows.Data.Pdf.PdfDocument doc;
-        try
-        {
-            file = await StorageFile.GetFileFromPathAsync(src);
-            doc = await Windows.Data.Pdf.PdfDocument.LoadFromFileAsync(file);
-        }
-        catch (Exception ex) when (IsPasswordError(ex))
-        {
-            throw new InvalidOperationException(L.T("PDF dilindungi password dan tidak dapat dikompres."));
-        }
-
-        if (doc.IsPasswordProtected)
-            throw new InvalidOperationException(L.T("PDF dilindungi password dan tidak dapat dikompres."));
-
-        int pageCount = (int)doc.PageCount;
-        if (pageCount <= 0)
-            throw new InvalidOperationException(L.T("PDF tidak memiliki halaman."));
-
-        double dpi = StartPdfDpi;
-        long smallest = minKnownBytes;
-        byte[] bestPdf = null;
-
-        while (true)
-        {
-            ct.ThrowIfCancellationRequested();
-            var pages = new List<(BitmapSource Bmp, double WidthPt, double HeightPt)>(pageCount);
-            for (uint i = 0; i < (uint)pageCount; i++)
-            {
-                ct.ThrowIfCancellationRequested();
-                onProgress?.Invoke(L.F("Halaman {0}/{1}", i + 1, pageCount));
-                using var page = doc.GetPage(i);
-                double wPt = page.Size.Width * 72.0 / 96.0;
-                double hPt = page.Size.Height * 72.0 / 96.0;
-                uint destW = (uint)Math.Clamp(Math.Round(wPt * dpi / 72.0), 100, MaxPdfRenderWidth);
-                var bmp = await RenderPdfPageAsync(page, destW);
-                pages.Add((bmp, wPt, hPt));
-            }
-
-            var (hit, minBytes) = SearchPdfQuality(pages, targetBytes, ct);
-            if (minBytes < smallest) smallest = minBytes;
-            if (hit != null)
-            {
-                bestPdf = hit;
-                break;
-            }
-            if (dpi <= MinPdfDpi + 0.5) break;
-            dpi = Math.Max(MinPdfDpi, dpi * 0.85);
-        }
-
-        if (bestPdf == null)
-            throw new InvalidOperationException(L.F("Target tidak tercapai. Ukuran terkecil: {0}.", FmtSize(smallest)));
-
-        return await WriteAndValidatePdfAsync(src, bestPdf, pageCount, ct);
-    }
-
     static async Task<string> WriteAndValidatePdfAsync(string src, byte[] pdfBytes, int expectedPageCount, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var outPath = UniqueOutputPath(src, pdfBytes.Length, ".pdf");
-        await File.WriteAllBytesAsync(outPath, pdfBytes, ct);
+        try
+        {
+            await File.WriteAllBytesAsync(outPath, pdfBytes, ct);
+        }
+        catch
+        {
+            try { File.Delete(outPath); } catch { }
+            throw;
+        }
 
         // Validate by reopening the output PDF and verifying the page count matches
         try
         {
-            var outFile = await StorageFile.GetFileFromPathAsync(outPath);
-            var check = await Windows.Data.Pdf.PdfDocument.LoadFromFileAsync(outFile);
+            ct.ThrowIfCancellationRequested();
+            var outFile = await StorageFile.GetFileFromPathAsync(outPath).AsTask(ct);
+            var check = await Windows.Data.Pdf.PdfDocument.LoadFromFileAsync(outFile).AsTask(ct);
             if ((int)check.PageCount != expectedPageCount)
             {
                 try { File.Delete(outPath); } catch { }
                 throw new InvalidOperationException(L.T("PDF hasil gagal divalidasi (jumlah halaman tidak cocok)."));
             }
+        }
+        catch (OperationCanceledException)
+        {
+            try { File.Delete(outPath); } catch { }
+            throw;
         }
         catch (InvalidOperationException) { throw; }
         catch (Exception ex)
@@ -710,31 +664,6 @@ public static class FileCompress
         }
 
         return outPath;
-    }
-
-    static bool IsPasswordError(Exception ex)
-    {
-        // Windows.Data.Pdf throws HRESULT 0x8007052B (ERROR_WRONG_PASSWORD) or UnauthorizedAccessException
-        int hr = ex.HResult;
-        return hr == unchecked((int)0x8007052B) || hr == unchecked((int)0x80070005) ||
-               ex.Message.Contains("password", StringComparison.OrdinalIgnoreCase);
-    }
-
-    static async Task<BitmapSource> RenderPdfPageAsync(Windows.Data.Pdf.PdfPage page, uint destWidth)
-    {
-        using var ras = new InMemoryRandomAccessStream();
-        var opts = new PdfPageRenderOptions
-        {
-            DestinationWidth = destWidth,
-            BackgroundColor = Windows.UI.Color.FromArgb(255, 255, 255, 255)
-        };
-        await page.RenderToStreamAsync(ras, opts);
-        ras.Seek(0);
-        using var netStream = ras.AsStreamForRead();
-        var dec = BitmapDecoder.Create(netStream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-        var bgr = new FormatConvertedBitmap(dec.Frames[0], PixelFormats.Bgr32, null, 0);
-        bgr.Freeze();
-        return bgr;
     }
 
     static void ValidateSource(string src, ref long targetBytes)
@@ -777,7 +706,7 @@ public static class FileCompress
             var bi = new BitmapImage();
             bi.BeginInit();
             bi.CacheOption = BitmapCacheOption.OnLoad;
-            bi.UriSource = new Uri(src);
+            bi.UriSource = new Uri(Path.GetFullPath(src));
             if (origW >= origH) bi.DecodePixelWidth = MaxDecodeLongSide;
             else bi.DecodePixelHeight = MaxDecodeLongSide;
             bi.EndInit();
@@ -1198,108 +1127,6 @@ public static class FileCompress
             }
         }
         return (best, bestQ, best.Length);
-    }
-
-    static (byte[] Hit, long MinBytes) SearchPdfQuality(List<(BitmapSource Bmp, double WidthPt, double HeightPt)> pages, long targetBytes, CancellationToken ct)
-    {
-        byte[] BuildAt(int q)
-        {
-            var encoded = new List<(byte[] Jpeg, int PxW, int PxH, double WPt, double HPt)>(pages.Count);
-            foreach (var p in pages)
-            {
-                ct.ThrowIfCancellationRequested();
-                encoded.Add((EncodeJpeg(p.Bmp, q), p.Bmp.PixelWidth, p.Bmp.PixelHeight, p.WidthPt, p.HeightPt));
-            }
-            return BuildMinimalPdf(encoded);
-        }
-
-        var b90 = BuildAt(90);
-        if (b90.Length <= targetBytes) return (b90, b90.Length);
-
-        var b40 = BuildAt(40);
-        if (b40.Length > targetBytes) return (null, b40.Length);
-
-        byte[] best = b40;
-        int lo = 41, hi = 89;
-        while (lo <= hi)
-        {
-            ct.ThrowIfCancellationRequested();
-            int mid = lo + (hi - lo) / 2;
-            var cur = BuildAt(mid);
-            if (cur.Length <= targetBytes)
-            {
-                best = cur;
-                lo = mid + 1;
-            }
-            else
-            {
-                hi = mid - 1;
-            }
-        }
-        return (best, best.Length);
-    }
-
-    static byte[] BuildMinimalPdf(List<(byte[] Jpeg, int PxW, int PxH, double WPt, double HPt)> pages)
-    {
-        using var ms = new MemoryStream();
-        var offsets = new List<long> { 0 }; // index 0 is free object 0
-        void WriteAscii(string s)
-        {
-            var b = Encoding.ASCII.GetBytes(s);
-            ms.Write(b, 0, b.Length);
-        }
-
-        // Header + binary comment
-        ms.Write(new byte[] { (byte)'%', (byte)'P', (byte)'D', (byte)'F', (byte)'-', (byte)'1', (byte)'.', (byte)'4', (byte)'\n', (byte)'%', 0xE2, 0xE3, 0xCF, 0xD3, (byte)'\n' });
-
-        // 1: Catalog
-        offsets.Add(ms.Position);
-        WriteAscii("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
-
-        // 2: Pages
-        offsets.Add(ms.Position);
-        var kids = new StringBuilder();
-        for (int i = 0; i < pages.Count; i++)
-        {
-            if (i > 0) kids.Append(' ');
-            kids.Append(3 + i * 3).Append(" 0 R");
-        }
-        WriteAscii($"2 0 obj\n<< /Type /Pages /Kids [{kids}] /Count {pages.Count} >>\nendobj\n");
-
-        var inv = CultureInfo.InvariantCulture;
-        for (int i = 0; i < pages.Count; i++)
-        {
-            var p = pages[i];
-            int pageId = 3 + i * 3;
-            int imgId = pageId + 1;
-            int cntId = pageId + 2;
-            string wStr = p.WPt.ToString("0.###", inv);
-            string hStr = p.HPt.ToString("0.###", inv);
-
-            // Page object
-            offsets.Add(ms.Position);
-            WriteAscii($"{pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {wStr} {hStr}] /Resources << /XObject << /Im0 {imgId} 0 R >> >> /Contents {cntId} 0 R >>\nendobj\n");
-
-            // Image XObject
-            offsets.Add(ms.Position);
-            WriteAscii($"{imgId} 0 obj\n<< /Type /XObject /Subtype /Image /Width {p.PxW} /Height {p.PxH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length {p.Jpeg.Length} >>\nstream\n");
-            ms.Write(p.Jpeg, 0, p.Jpeg.Length);
-            WriteAscii("\nendstream\nendobj\n");
-
-            // Content stream
-            string content = $"q\n{wStr} 0 0 {hStr} 0 0 cm\n/Im0 Do\nQ\n";
-            offsets.Add(ms.Position);
-            WriteAscii($"{cntId} 0 obj\n<< /Length {content.Length} >>\nstream\n{content}endstream\nendobj\n");
-        }
-
-        long xrefOffset = ms.Position;
-        WriteAscii($"xref\n0 {offsets.Count}\n");
-        WriteAscii("0000000000 65535 f \n");
-        for (int i = 1; i < offsets.Count; i++)
-            WriteAscii(offsets[i].ToString("D10", inv) + " 00000 n \n");
-
-        WriteAscii($"trailer\n<< /Size {offsets.Count} /Root 1 0 R >>\nstartxref\n{xrefOffset}\n%%EOF\n");
-        return ms.ToArray();
     }
 
     static string UniqueOutputPath(string src, long outBytes, string ext)

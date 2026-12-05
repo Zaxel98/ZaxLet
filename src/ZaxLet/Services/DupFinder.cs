@@ -4,9 +4,11 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading;
 using Microsoft.VisualBasic.FileIO;
+using Microsoft.Win32.SafeHandles;
 
 namespace ZaxLet;
 
@@ -55,6 +57,20 @@ public static class DupFinder
             throw new DirectoryNotFoundException(L.T("Folder tidak ditemukan."));
 
         var root = Path.GetPathRoot(full);
+        CheckForbiddenFolder(full, root);
+
+        var resolved = ResolveFinalPath(full);
+        if (!string.IsNullOrEmpty(resolved) &&
+            !string.Equals(Norm(resolved), Norm(full), StringComparison.OrdinalIgnoreCase))
+        {
+            CheckForbiddenFolder(resolved, Path.GetPathRoot(resolved));
+        }
+
+        return full;
+    }
+
+    static void CheckForbiddenFolder(string full, string root)
+    {
         if (!string.IsNullOrEmpty(root) &&
             string.Equals(Norm(full), Norm(root), StringComparison.OrdinalIgnoreCase))
         {
@@ -86,8 +102,6 @@ public static class DupFinder
         var appDataRoot = string.IsNullOrEmpty(userProfile) ? "" : Path.Combine(userProfile, "AppData");
         if (IsSameOrUnder(full, appDataRoaming) || IsSameOrUnder(full, appDataLocal) || IsSameOrUnder(full, appDataRoot))
             throw new InvalidOperationException(L.T("Folder AppData tidak diizinkan."));
-
-        return full;
     }
 
     public static List<DupGroup> Scan(string folder, IProgress<string> progress, CancellationToken ct)
@@ -162,6 +176,7 @@ public static class DupFinder
         {
             ct.ThrowIfCancellationRequested();
             var byQuick = new Dictionary<string, List<DupFile>>(StringComparer.Ordinal);
+            HashSet<(uint Vol, ulong Id)> seenIds = null;
 
             foreach (var file in group)
             {
@@ -169,8 +184,13 @@ public static class DupFinder
                 checkedCount++;
                 Report(L.F("Memeriksa {0:N0} / {1:N0} berkas", checkedCount, totalCandidates));
 
-                var qh = ComputeQuickHash(file.Path, file.Size, quickBuf, ct);
+                var (qh, fileId) = ComputeQuickHash(file.Path, file.Size, quickBuf, ct);
                 if (qh == null) continue;
+                if (fileId.HasValue)
+                {
+                    seenIds ??= new HashSet<(uint Vol, ulong Id)>();
+                    if (!seenIds.Add(fileId.Value)) continue;
+                }
 
                 if (!byQuick.TryGetValue(qh, out var qList))
                 {
@@ -236,11 +256,15 @@ public static class DupFinder
         return result;
     }
 
-    static string ComputeQuickHash(string path, long size, byte[] buf, CancellationToken ct)
+    static (string Hash, (uint Vol, ulong Id)? FileId) ComputeQuickHash(string path, long size, byte[] buf, CancellationToken ct)
     {
         try
         {
             using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, QuickChunkBytes, FileOptions.RandomAccess);
+            (uint Vol, ulong Id)? fileId = null;
+            if (GetFileInformationByHandle(fs.SafeFileHandle, out var info) && info.NumberOfLinks > 1 && info.VolumeSerialNumber != 0)
+                fileId = (info.VolumeSerialNumber, ((ulong)info.FileIndexHigh << 32) | info.FileIndexLow);
+
             using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
 
             Span<byte> lenBytes = stackalloc byte[8];
@@ -258,11 +282,11 @@ public static class DupFinder
                 if (read2 > 0) hasher.AppendData(buf.AsSpan(0, read2));
             }
 
-            return Convert.ToHexString(hasher.GetHashAndReset());
+            return (Convert.ToHexString(hasher.GetHashAndReset()), fileId);
         }
         catch (OperationCanceledException) { throw; }
-        catch (IOException) { return null; }
-        catch (UnauthorizedAccessException) { return null; }
+        catch (IOException) { return (null, null); }
+        catch (UnauthorizedAccessException) { return (null, null); }
     }
 
     static string ComputeFullSha256(string path, byte[] buf, CancellationToken ct)
@@ -299,25 +323,131 @@ public static class DupFinder
         return total;
     }
 
-    /// <summary>Moves the file list to the Recycle Bin (never permanently deletes).</summary>
-    public static (List<string> Moved, List<(string Path, string Error)> Failed) MoveToRecycleBin(IEnumerable<string> paths)
+    /// <summary>Moves ticked files to the Recycle Bin (never permanently deletes), only while a kept copy is still intact.</summary>
+    internal static (List<string> Moved, List<(string Path, string Error)> Failed) MoveToRecycleBinVerified(
+        IReadOnlyList<(DupGroup Group, IReadOnlyList<DupFile> Keep, IReadOnlyList<DupFile> Delete)> plan)
     {
         var moved = new List<string>();
         var failed = new List<(string, string)>();
-        foreach (var path in paths)
+        var buf = new byte[StreamBufferBytes];
+
+        foreach (var (group, keep, del) in plan)
         {
-            try
+            if (del.Count == 0) continue;
+
+            if (keep.Count == 0)
             {
-                FileSystem.DeleteFile(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
-                moved.Add(path);
+                foreach (var d in del)
+                    failed.Add((d.Path, L.T("Semua salinan dicentang; sisakan minimal satu di tiap grup.")));
+                continue;
             }
-            catch (Exception ex)
+
+            bool hasIntactCopy = keep.Any(k => IsFileUnchanged(k, group, buf));
+            if (!hasIntactCopy)
             {
-                failed.Add((path, ex.Message));
+                foreach (var d in del)
+                    failed.Add((d.Path, L.T("Salinan yang disimpan sudah berubah atau hilang; dibatalkan agar tidak menghapus salinan terakhir.")));
+                continue;
+            }
+
+            foreach (var d in del)
+            {
+                if (!IsFileUnchanged(d, group, buf))
+                {
+                    failed.Add((d.Path, L.T("Berkas berubah sejak pemindaian.")));
+                    continue;
+                }
+
+                try
+                {
+                    FileSystem.DeleteFile(d.Path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
+                    moved.Add(d.Path);
+                }
+                catch (Exception ex)
+                {
+                    failed.Add((d.Path, ex.Message));
+                }
             }
         }
+
         return (moved, failed);
     }
+
+    static bool IsFileUnchanged(DupFile file, DupGroup group, byte[] buf)
+    {
+        try
+        {
+            var fi = new FileInfo(file.Path);
+            if (!fi.Exists) return false;
+            if ((fi.Attributes & FileAttributes.ReparsePoint) != 0) return false;
+            if (fi.Length != group.Size || fi.LastWriteTime != file.Modified) return false;
+            var hash = ComputeFullSha256(file.Path, buf, CancellationToken.None);
+            return string.Equals(hash, group.Hash, StringComparison.Ordinal);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    static string ResolveFinalPath(string dirPath)
+    {
+        try
+        {
+            using var handle = CreateFileW(
+                dirPath, 0,
+                FileShare.ReadWrite | FileShare.Delete,
+                IntPtr.Zero, 3 /* OPEN_EXISTING */, 0x02000000 /* FILE_FLAG_BACKUP_SEMANTICS */, IntPtr.Zero);
+            if (handle.IsInvalid) return null;
+
+            var buf = new char[1024];
+            int len = GetFinalPathNameByHandleW(handle, buf, buf.Length, 0);
+            if (len <= 0) return null;
+            if (len >= buf.Length)
+            {
+                buf = new char[len + 1];
+                len = GetFinalPathNameByHandleW(handle, buf, buf.Length, 0);
+                if (len <= 0 || len >= buf.Length) return null;
+            }
+
+            var s = new string(buf, 0, len);
+            if (s.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+                return @"\\" + s[8..];
+            if (s.StartsWith(@"\\?\", StringComparison.OrdinalIgnoreCase))
+                return s[4..];
+            return s;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]   // FILETIME is two DWORDs: 52 bytes, not 56
+    struct BY_HANDLE_FILE_INFORMATION
+    {
+        public uint FileAttributes;
+        public long CreationTime;
+        public long LastAccessTime;
+        public long LastWriteTime;
+        public uint VolumeSerialNumber;
+        public uint FileSizeHigh;
+        public uint FileSizeLow;
+        public uint NumberOfLinks;
+        public uint FileIndexHigh;
+        public uint FileIndexLow;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetFileInformationByHandle(SafeFileHandle hFile, out BY_HANDLE_FILE_INFORMATION lpFileInformation);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern SafeFileHandle CreateFileW(
+        string lpFileName, uint dwDesiredAccess, FileShare dwShareMode,
+        IntPtr lpSecurityAttributes, uint dwCreationDisposition, uint dwFlagsAndAttributes, IntPtr hTemplateFile);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern int GetFinalPathNameByHandleW(SafeFileHandle hFile, [Out] char[] lpszFilePath, int cchFilePath, int dwFlags);
 
     public static string FmtSize(long bytes)
     {

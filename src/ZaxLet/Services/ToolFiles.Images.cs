@@ -19,53 +19,91 @@ public static partial class ToolFiles
 {
     // ---------- images ----------
 
+    const long MaxPixels = 120_000_000;
+    const int MaxDim = 65535;
+
+    static FileStream OpenReadShared(string path)
+    {
+        try { return File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite); }
+        catch (FileNotFoundException) { throw Bad("File tidak ditemukan"); }
+        catch (DirectoryNotFoundException) { throw Bad("File tidak ditemukan"); }
+        catch (UnauthorizedAccessException) { throw Bad("File tidak bisa dibuka"); }
+        catch (IOException) { throw Bad("File sedang dipakai program lain"); }
+    }
+
     /// <summary>Load as a detached 32-bit bitmap with the EXIF rotation applied; metadata is not carried over.</summary>
     static Bitmap Load(string path)
     {
+        using var fs = OpenReadShared(path);
         if (Path.GetExtension(path).Equals(".webp", StringComparison.OrdinalIgnoreCase))
         {
-            using var fs = File.OpenRead(path);
-            var frame = System.Windows.Media.Imaging.BitmapDecoder.Create(fs, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad).Frames[0];
+            System.Windows.Media.Imaging.BitmapFrame frame;
+            try
+            {
+                var dec = System.Windows.Media.Imaging.BitmapDecoder.Create(fs, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+                if (dec.Frames.Count == 0) throw Bad("File gambar rusak atau tidak didukung");
+                frame = dec.Frames[0];
+            }
+            catch (Exception ex) when (ex is NotSupportedException or FileFormatException or ArgumentException or IOException)
+            {
+                throw Bad("File gambar rusak atau tidak didukung");
+            }
+            if ((long)frame.PixelWidth * frame.PixelHeight > MaxPixels || frame.PixelWidth > MaxDim || frame.PixelHeight > MaxDim)
+                throw Bad("Gambar terlalu besar untuk diproses");
             var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
             enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(frame));
             using var ms = new MemoryStream();
             enc.Save(ms);
+            ms.Position = 0;
             using var png = new Bitmap(ms);
-            return new Bitmap(png);
+            try { return new Bitmap(png); }
+            catch (Exception ex) when (ex is OutOfMemoryException or ArgumentException) { throw Bad("Gambar terlalu besar untuk diproses"); }
         }
-        using var img = Image.FromFile(path);
-        if (img.PropertyIdList.Contains(0x0112))
+        Image img;
+        try { img = Image.FromStream(fs, false, true); }
+        catch (Exception ex) when (ex is OutOfMemoryException or ArgumentException) { throw Bad("File gambar rusak atau tidak didukung"); }
+        using (img)
         {
-            var o = img.GetPropertyItem(0x0112).Value[0];
-            var turn = o switch
+            if ((long)img.Width * img.Height > MaxPixels || img.Width > MaxDim || img.Height > MaxDim)
+                throw Bad("Gambar terlalu besar untuk diproses");
+            if (img.PropertyIdList.Contains(0x0112) && img.GetPropertyItem(0x0112)?.Value is { Length: > 0 } v)
             {
-                2 => RotateFlipType.RotateNoneFlipX, 3 => RotateFlipType.Rotate180FlipNone, 4 => RotateFlipType.RotateNoneFlipY,
-                5 => RotateFlipType.Rotate90FlipX, 6 => RotateFlipType.Rotate90FlipNone, 7 => RotateFlipType.Rotate270FlipX,
-                8 => RotateFlipType.Rotate270FlipNone, _ => RotateFlipType.RotateNoneFlipNone
-            };
-            img.RotateFlip(turn);
+                var turn = v[0] switch
+                {
+                    2 => RotateFlipType.RotateNoneFlipX, 3 => RotateFlipType.Rotate180FlipNone, 4 => RotateFlipType.RotateNoneFlipY,
+                    5 => RotateFlipType.Rotate90FlipX, 6 => RotateFlipType.Rotate90FlipNone, 7 => RotateFlipType.Rotate270FlipX,
+                    8 => RotateFlipType.Rotate270FlipNone, _ => RotateFlipType.RotateNoneFlipNone
+                };
+                if (turn != RotateFlipType.RotateNoneFlipNone) img.RotateFlip(turn);
+            }
+            try { return new Bitmap(img); }
+            catch (Exception ex) when (ex is OutOfMemoryException or ArgumentException) { throw Bad("Gambar terlalu besar untuk diproses"); }
         }
-        return new Bitmap(img);
     }
 
     static void Save(Bitmap bmp, string path)
     {
         var ext = Path.GetExtension(path).ToLowerInvariant();
-        if (ext is ".jpg" or ".jpeg")
+        try
         {
-            using var flat = new Bitmap(bmp.Width, bmp.Height, PixelFormat.Format24bppRgb);
-            using (var g = Graphics.FromImage(flat))
+            if (ext is ".jpg" or ".jpeg")
             {
-                g.Clear(Color.White);
-                g.DrawImage(bmp, 0, 0, bmp.Width, bmp.Height);
+                using var flat = new Bitmap(bmp.Width, bmp.Height, PixelFormat.Format24bppRgb);
+                using (var g = Graphics.FromImage(flat))
+                {
+                    g.Clear(Color.White);
+                    g.DrawImage(bmp, 0, 0, bmp.Width, bmp.Height);
+                }
+                var codec = ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == ImageFormat.Jpeg.Guid);
+                using var p = new EncoderParameters(1);
+                p.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 92L);
+                flat.Save(path, codec, p);
+                return;
             }
-            var codec = ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == ImageFormat.Jpeg.Guid);
-            using var p = new EncoderParameters(1);
-            p.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 92L);
-            flat.Save(path, codec, p);
-            return;
+            bmp.Save(path, ext switch { ".bmp" => ImageFormat.Bmp, ".tif" or ".tiff" => ImageFormat.Tiff, ".gif" => ImageFormat.Gif, _ => ImageFormat.Png });
         }
-        bmp.Save(path, ext switch { ".bmp" => ImageFormat.Bmp, ".tif" or ".tiff" => ImageFormat.Tiff, ".gif" => ImageFormat.Gif, _ => ImageFormat.Png });
+        catch (UnauthorizedAccessException) { throw Bad("Folder tujuan tidak bisa ditulisi"); }
+        catch (System.Runtime.InteropServices.ExternalException) { throw Bad("Folder tujuan tidak bisa ditulisi"); }
     }
 
     /// <summary>Output keeps the source format; formats that cannot be written (webp) become png.</summary>
@@ -108,7 +146,7 @@ public static partial class ToolFiles
     public static string CropRatio(string[] files, string ratio)
     {
         var p = ratio.Split(':');
-        double want = double.Parse(p[0]) / double.Parse(p[1]);
+        double want = double.Parse(p[0], System.Globalization.CultureInfo.InvariantCulture) / double.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture);
         return Each(files, "_potong", null, b =>
         {
             int w = b.Width, h = b.Height;
@@ -127,7 +165,7 @@ public static partial class ToolFiles
             foreach (var f in files) all.Add(Load(f));
             long w = vertical ? all.Max(b => b.Width) : all.Sum(b => (long)b.Width);
             long h = vertical ? all.Sum(b => (long)b.Height) : all.Max(b => b.Height);
-            if (w * h > 120_000_000) throw Bad("Hasil gabungan terlalu besar");
+            if (w * h > MaxPixels || w > MaxDim || h > MaxDim) throw Bad("Hasil gabungan terlalu besar");
             using var o = new Bitmap((int)w, (int)h);
             using (var g = Graphics.FromImage(o))
             {
@@ -150,7 +188,8 @@ public static partial class ToolFiles
         using var b = Load(file);
         if (b.Width < cols || b.Height < rows) throw Bad("Gambar terlalu kecil untuk dibagi segitu");
         var dir = Free(Path.GetDirectoryName(Path.GetFullPath(file)), Path.GetFileNameWithoutExtension(file) + "_bagian", "");
-        Directory.CreateDirectory(dir);
+        try { Directory.CreateDirectory(dir); }
+        catch (UnauthorizedAccessException) { throw Bad("Folder tujuan tidak bisa ditulisi"); }
         for (int r = 0; r < rows; r++)
             for (int c = 0; c < cols; c++)
             {
@@ -166,20 +205,19 @@ public static partial class ToolFiles
         if (string.IsNullOrWhiteSpace(text)) throw Bad("Isi teks watermark");
         return Each(files, "_wm", null, b =>
         {
-            var o = new Bitmap(b);
-            using var g = Graphics.FromImage(o);
+            using var g = Graphics.FromImage(b);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            float size = Math.Max(12, Math.Min(o.Width, o.Height) / 22f);
+            float size = Math.Max(12, Math.Min(b.Width, b.Height) / 22f);
             using var font = new Font("Segoe UI", size, FontStyle.Bold, GraphicsUnit.Pixel);
             var m = g.MeasureString(text, font);
-            float x = position.Contains("kiri") ? size : position == "Tengah" ? (o.Width - m.Width) / 2 : o.Width - m.Width - size;
-            float y = position.StartsWith("Atas") ? size : position == "Tengah" ? (o.Height - m.Height) / 2 : o.Height - m.Height - size;
+            float x = position.Contains("kiri") ? size : position == "Tengah" ? (b.Width - m.Width) / 2 : b.Width - m.Width - size;
+            float y = position.StartsWith("Atas") ? size : position == "Tengah" ? (b.Height - m.Height) / 2 : b.Height - m.Height - size;
             using var shadow = new SolidBrush(Color.FromArgb(140, 0, 0, 0));
             using var white = new SolidBrush(Color.FromArgb(220, 255, 255, 255));
             g.DrawString(text, font, shadow, x + 2, y + 2);
             g.DrawString(text, font, white, x, y);
-            return o;
+            return b;
         });
     }
 
@@ -203,7 +241,10 @@ public static partial class ToolFiles
             return ms.ToArray();
         }).ToList();
         var path = Beside(file, "", ".ico");
-        using var o = new BinaryWriter(File.Create(path));
+        FileStream fs;
+        try { fs = File.Create(path); }
+        catch (UnauthorizedAccessException) { throw Bad("Folder tujuan tidak bisa ditulisi"); }
+        using var o = new BinaryWriter(fs);
         o.Write((short)0); o.Write((short)1); o.Write((short)sizes.Length);
         int offset = 6 + 16 * sizes.Length;
         for (int i = 0; i < sizes.Length; i++)
@@ -221,10 +262,32 @@ public static partial class ToolFiles
         var o = new StringBuilder();
         foreach (var f in files)
         {
-            using var img = Image.FromFile(f);
+            using var fs = OpenReadShared(f);
             o.AppendLine(Path.GetFileName(f));
-            o.AppendLine($"  {img.Width} x {img.Height} px, {img.HorizontalResolution:0} DPI, {FileCompress.FmtSize(new FileInfo(f).Length)}");
-            if (img.PropertyIdList.Contains(0x8825)) o.AppendLine("  " + L.T("Berisi data lokasi (GPS)"));
+            if (Path.GetExtension(f).Equals(".webp", StringComparison.OrdinalIgnoreCase))
+            {
+                System.Windows.Media.Imaging.BitmapFrame frame;
+                try
+                {
+                    var dec = System.Windows.Media.Imaging.BitmapDecoder.Create(fs, System.Windows.Media.Imaging.BitmapCreateOptions.DelayCreation, System.Windows.Media.Imaging.BitmapCacheOption.None);
+                    if (dec.Frames.Count == 0) throw Bad("File gambar rusak atau tidak didukung");
+                    frame = dec.Frames[0];
+                }
+                catch (Exception ex) when (ex is NotSupportedException or FileFormatException or ArgumentException or IOException)
+                {
+                    throw Bad("File gambar rusak atau tidak didukung");
+                }
+                o.AppendLine($"  {frame.PixelWidth} x {frame.PixelHeight} px, {frame.DpiX:0} DPI, {FileCompress.FmtSize(new FileInfo(f).Length)}");
+                continue;
+            }
+            Image img;
+            try { img = Image.FromStream(fs, false, false); }
+            catch (Exception ex) when (ex is OutOfMemoryException or ArgumentException) { throw Bad("File gambar rusak atau tidak didukung"); }
+            using (img)
+            {
+                o.AppendLine($"  {img.Width} x {img.Height} px, {img.HorizontalResolution:0} DPI, {FileCompress.FmtSize(new FileInfo(f).Length)}");
+                if (img.PropertyIdList.Contains(0x8825)) o.AppendLine("  " + L.T("Berisi data lokasi (GPS)"));
+            }
         }
         return o.ToString();
     }

@@ -39,8 +39,8 @@ public static partial class ToolOps
         if (b < a) (a, b) = (b, a);
         int days = (b - a).Days, work = 0;
         if (days > 40_000) throw Bad("Rentang terlalu panjang");
-        for (var d = a; d <= b; d = d.AddDays(1))
-            if (d.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)) work++;
+        for (int i = 0; i <= days; i++)
+            if (a.AddDays(i).DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)) work++;
         return Join(new[]
         {
             L.F("Selisih: {0} hari", days),

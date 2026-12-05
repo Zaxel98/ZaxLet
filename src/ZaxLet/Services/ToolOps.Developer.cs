@@ -62,15 +62,18 @@ public static partial class ToolOps
         if (s.Length == 0) t = DateTimeOffset.Now;
         else if (long.TryParse(s, out var n))
         {
-            try { t = Math.Abs(n) > 100_000_000_000L ? DateTimeOffset.FromUnixTimeMilliseconds(n) : DateTimeOffset.FromUnixTimeSeconds(n); }
+            try { t = n is > 100_000_000_000L or < -100_000_000_000L ? DateTimeOffset.FromUnixTimeMilliseconds(n) : DateTimeOffset.FromUnixTimeSeconds(n); }
             catch (ArgumentOutOfRangeException) { throw Bad("Waktu di luar jangkauan"); }
         }
         else if (!DateTimeOffset.TryParse(s, Inv, DateTimeStyles.AssumeLocal, out t)) throw Bad("Isi Unix timestamp atau tanggal (2026-12-06 14:30)");
+        DateTimeOffset local;
+        try { local = t.ToLocalTime(); }
+        catch (ArgumentOutOfRangeException) { throw Bad("Waktu di luar jangkauan"); }
         return Join(new[]
         {
             "Unix (s):  " + t.ToUnixTimeSeconds(),
             "Unix (ms): " + t.ToUnixTimeMilliseconds(),
-            "Lokal:     " + t.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss zzz", Inv),
+            "Lokal:     " + local.ToString("yyyy-MM-dd HH:mm:ss zzz", Inv),
             "UTC:       " + t.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", Inv) + "Z",
         });
     }
@@ -127,7 +130,7 @@ public static partial class ToolOps
         return Join(new[] { $"{F(v)}px = {F(v / root)}rem", $"{F(v)}rem = {F(v * root)}px" });
     }
 
-    static double Num(string s) => double.TryParse((s ?? "").Trim().Replace(',', '.'), NumberStyles.Float, Inv, out var d) ? d : throw Bad("Bukan angka");
+    static double Num(string s) => double.TryParse((s ?? "").Trim().Replace(',', '.'), NumberStyles.Float, Inv, out var d) && double.IsFinite(d) ? d : throw Bad("Bukan angka");
     static string F(double d) => d.ToString("0.####", Inv);
 
     static (int R, int G, int B) Rgb(string hex)

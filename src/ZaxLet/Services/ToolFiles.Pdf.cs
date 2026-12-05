@@ -27,13 +27,17 @@ public static partial class ToolFiles
                 ? PdfReader.Open(path, PdfDocumentOpenMode.Import)
                 : PdfReader.Open(path, password, PdfDocumentOpenMode.Import);
         }
-        catch (PdfReaderException) { throw Bad(string.IsNullOrEmpty(password) ? "PDF tidak bisa dibuka (rusak atau terkunci sandi)" : "Sandi salah atau PDF rusak"); }
+        catch (Exception ex) when (ex is not FileNotFoundException and not DirectoryNotFoundException and not UnauthorizedAccessException)
+        {
+            App.Log(ex);
+            throw Bad(string.IsNullOrEmpty(password) ? "PDF tidak bisa dibuka (rusak atau terkunci sandi)" : "Sandi salah atau PDF rusak");
+        }
     }
 
     static string SavePdf(PdfSharp.Pdf.PdfDocument doc, string path)
     {
-        doc.Save(path);
-        return path;
+        try { doc.Save(path); return path; }
+        catch { try { if (File.Exists(path)) File.Delete(path); } catch { } throw; }
     }
 
     public static string MergePdf(string[] files)
@@ -53,12 +57,18 @@ public static partial class ToolFiles
         using var src = Import(file);
         var dir = Free(Path.GetDirectoryName(Path.GetFullPath(file)), Path.GetFileNameWithoutExtension(file) + "_halaman", "");
         Directory.CreateDirectory(dir);
-        for (int i = 0; i < src.PageCount; i++)
+        try
         {
-            using var one = new PdfSharp.Pdf.PdfDocument();
-            one.AddPage(src.Pages[i]);
-            one.Save(Path.Combine(dir, $"{Path.GetFileNameWithoutExtension(file)}_{i + 1:000}.pdf"));
+            int digits = Math.Max(3, src.PageCount.ToString().Length);
+            var stem = Path.GetFileNameWithoutExtension(file);
+            for (int i = 0; i < src.PageCount; i++)
+            {
+                using var one = new PdfSharp.Pdf.PdfDocument();
+                one.AddPage(src.Pages[i]);
+                one.Save(Path.Combine(dir, $"{stem}_{(i + 1).ToString($"D{digits}")}.pdf"));
+            }
         }
+        catch { try { Directory.Delete(dir, true); } catch { } throw; }
         return dir;
     }
 
@@ -95,8 +105,31 @@ public static partial class ToolFiles
     public static string RotatePdf(string file, string degrees) => Edit(file, "_putar", doc =>
     {
         int add = degrees switch { "180" => 180, "Kiri 90" => 270, _ => 90 };
-        foreach (var p in doc.Pages) p.Rotate = (p.Rotate + add) % 360;
+        foreach (var p in doc.Pages) p.Rotate = ((p.Rotate + add) % 360 + 360) % 360;
     });
+
+    static (double w, double h) VisualPage(XGraphics g, PdfPage page)
+    {
+        double w = g.PageSize.Width, h = g.PageSize.Height;
+        int rot = ((page.Rotate % 360) + 360) % 360;
+        switch (rot)
+        {
+            case 90:
+                g.TranslateTransform(0, h);
+                g.RotateTransform(-90);
+                return (h, w);
+            case 180:
+                g.TranslateTransform(w, h);
+                g.RotateTransform(180);
+                return (w, h);
+            case 270:
+                g.TranslateTransform(w, 0);
+                g.RotateTransform(90);
+                return (h, w);
+            default:
+                return (w, h);
+        }
+    }
 
     public static string NumberPages(string file, string position) => Edit(file, "_nomor", doc =>
     {
@@ -104,7 +137,9 @@ public static partial class ToolFiles
         for (int i = 0; i < doc.PageCount; i++)
         {
             using var g = XGraphics.FromPdfPage(doc.Pages[i], XGraphicsPdfPageOptions.Append);
-            var area = new XRect(36, g.PageSize.Height - 36, g.PageSize.Width - 72, 20);
+            var (vw, vh) = VisualPage(g, doc.Pages[i]);
+            double pad = Math.Min(36, vw * 0.1);
+            var area = new XRect(pad, Math.Max(0, vh - 36), Math.Max(1, vw - 2 * pad), 20);
             var format = position == "Tengah" ? XStringFormats.Center : XStringFormats.CenterRight;
             g.DrawString((i + 1).ToString(), font, XBrushes.Black, area, format);
         }
@@ -115,16 +150,18 @@ public static partial class ToolFiles
         if (string.IsNullOrWhiteSpace(text)) throw Bad("Isi teks watermark");
         return Edit(file, "_wm", doc =>
         {
+            var baseFont = new XFont("Arial", 60, XFontStyleEx.Bold);
+            var brush = new XSolidBrush(XColor.FromArgb(70, 128, 128, 128));
             foreach (var page in doc.Pages)
             {
                 using var g = XGraphics.FromPdfPage(page, XGraphicsPdfPageOptions.Append);
-                double w = g.PageSize.Width, h = g.PageSize.Height;
-                var font = new XFont("Arial", 60, XFontStyleEx.Bold);
-                double fit = Math.Min(1, Math.Sqrt(w * w + h * h) * 0.7 / g.MeasureString(text, font).Width);
-                if (fit < 1) font = new XFont("Arial", 60 * fit, XFontStyleEx.Bold);
+                var (w, h) = VisualPage(g, page);
+                double tw = g.MeasureString(text, baseFont).Width;
+                double fit = tw > 0 ? Math.Min(1, Math.Sqrt(w * w + h * h) * 0.7 / tw) : 1;
+                var font = fit < 1 ? new XFont("Arial", Math.Max(1, 60 * fit), XFontStyleEx.Bold) : baseFont;
                 g.TranslateTransform(w / 2, h / 2);
                 g.RotateTransform(-Math.Atan(h / w) * 180 / Math.PI);
-                g.DrawString(text, font, new XSolidBrush(XColor.FromArgb(70, 128, 128, 128)), new XPoint(0, 0), XStringFormats.Center);
+                g.DrawString(text, font, brush, new XPoint(0, 0), XStringFormats.Center);
             }
         });
     }
@@ -157,7 +194,17 @@ public static partial class ToolFiles
             using var doc = Import(f);
             o.AppendLine(Path.GetFileName(f));
             o.AppendLine("  " + L.F("{0} halaman, {1}", doc.PageCount, FileCompress.FmtSize(new FileInfo(f).Length)));
-            if (doc.PageCount > 0) o.AppendLine($"  {doc.Pages[0].Width.Millimeter:0} x {doc.Pages[0].Height.Millimeter:0} mm");
+            if (doc.PageCount > 0)
+            {
+                var sizes = doc.Pages.Cast<PdfPage>().Select(p =>
+                {
+                    bool swap = ((p.Rotate % 180) + 180) % 180 == 90;
+                    double w = swap ? p.Height.Millimeter : p.Width.Millimeter;
+                    double h = swap ? p.Width.Millimeter : p.Height.Millimeter;
+                    return $"{w:0} x {h:0} mm";
+                }).Distinct().ToList();
+                o.AppendLine("  " + string.Join(", ", sizes.Take(3)) + (sizes.Count > 3 ? $" (+{sizes.Count - 3})" : ""));
+            }
         }
         return o.ToString();
     }
@@ -171,16 +218,27 @@ public static partial class ToolFiles
         catch (Exception ex) { App.Log(ex); throw Bad("PDF tidak bisa dibuka (rusak atau terkunci sandi)"); }
         var dir = Free(Path.GetDirectoryName(Path.GetFullPath(file)), Path.GetFileNameWithoutExtension(file) + "_gambar", "");
         Directory.CreateDirectory(dir);
-        for (uint i = 0; i < doc.PageCount; i++)
+        try
         {
-            using var page = doc.GetPage(i);
-            using var ms = new Windows.Storage.Streams.InMemoryRandomAccessStream();
-            // page.Size is in 96-DPI units
-            var opts = new WinPdf.PdfPageRenderOptions { DestinationWidth = (uint)Math.Min(8000, page.Size.Width * dpi / 96) };
-            page.RenderToStreamAsync(ms, opts).AsTask().GetAwaiter().GetResult();
-            using var fs = File.Create(Path.Combine(dir, $"{i + 1:000}.png"));
-            ms.AsStreamForRead().CopyTo(fs);
+            int digits = Math.Max(3, doc.PageCount.ToString().Length);
+            for (uint i = 0; i < doc.PageCount; i++)
+            {
+                using var ms = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+                try
+                {
+                    using var page = doc.GetPage(i);
+                    // page.Size is in 96-DPI units; cap the longer side to 8000 px so tall pages do not OOM
+                    double scale = Math.Min(dpi / 96.0, 8000.0 / Math.Max(1, Math.Max(page.Size.Width, page.Size.Height)));
+                    var opts = new WinPdf.PdfPageRenderOptions { DestinationWidth = (uint)Math.Max(1, Math.Round(page.Size.Width * scale)) };
+                    page.RenderToStreamAsync(ms, opts).AsTask().GetAwaiter().GetResult();
+                }
+                catch (Exception ex) { App.Log(ex); throw Bad("PDF tidak bisa dibuka (rusak atau terkunci sandi)"); }
+                using var fs = File.Create(Path.Combine(dir, $"{(i + 1).ToString($"D{digits}")}.png"));
+                using var srcStream = ms.AsStreamForRead();
+                srcStream.CopyTo(fs);
+            }
         }
+        catch { try { Directory.Delete(dir, true); } catch { } throw; }
         return dir;
     }
 
