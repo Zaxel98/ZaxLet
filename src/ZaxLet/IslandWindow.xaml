@@ -49,7 +49,19 @@
                 </Grid.RowDefinitions>
                 <Grid x:Name="Host" ClipToBounds="True"/>
                 <Border Grid.Row="1" BorderBrush="#1FFFFFFF" BorderThickness="0,1,0,0" Margin="14,0">
-                    <StackPanel x:Name="TabBar" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <!-- Tools pinned left, Settings pinned right; the tabs between them shrink instead of overlapping -->
+                    <Grid VerticalAlignment="Center">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel x:Name="TabBarLeft" Orientation="Horizontal"/>
+                        <Viewbox Grid.Column="1" StretchDirection="DownOnly" HorizontalAlignment="Center">
+                            <StackPanel x:Name="TabBar" Orientation="Horizontal"/>
+                        </Viewbox>
+                        <StackPanel x:Name="TabBarRight" Grid.Column="2" Orientation="Horizontal"/>
+                    </Grid>
                 </Border>
             </Grid>
         </Grid>

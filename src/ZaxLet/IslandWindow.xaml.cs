@@ -29,17 +29,16 @@ public partial class IslandWindow : Window
         ["settings"] = ("", "Atur"),
         ["water"] = ("\U0001F4A7", "Minum"), ["apps"] = ("", "Komunikasi"),
     };
-    public static readonly string[] DefaultOrder = { "music", "usage", "monitor", "calendar", "prayer", "water", "apps", "ctrl", "shelf", "tools", "timer", "toolbox", "settings" };
+    public static readonly string[] DefaultOrder = { "music", "usage", "monitor", "calendar", "prayer", "water", "apps", "ctrl", "shelf", "tools", "timer" };
     /// <summary>Tab bar buttons that open their own window instead of showing a tab in the island.</summary>
     public static bool OpensWindow(string key) => key is "settings" or "toolbox";
-    /// <summary>Tab order per user preference; unsaved tabs (e.g. new tabs) follow the default order, "settings" is always last.</summary>
+    /// <summary>Order of the hideable tabs per user preference; unsaved (new) tabs follow the default order. Tools and Settings are not listed: they are pinned to the bar corners.</summary>
     public static string[] TabOrder
     {
         get
         {
-            var saved = Settings.Cur.TabOrder.Where(k => DefaultOrder.Contains(k) && k != "settings").Distinct().ToList();
-            saved.AddRange(DefaultOrder.Where(k => k != "settings" && !saved.Contains(k)));
-            saved.Add("settings");
+            var saved = Settings.Cur.TabOrder.Where(k => DefaultOrder.Contains(k)).Distinct().ToList();
+            saved.AddRange(DefaultOrder.Where(k => !saved.Contains(k)));
             return saved.ToArray();
         }
     }
@@ -363,26 +362,31 @@ public partial class IslandWindow : Window
     // ---------- tab bar ----------
     void BuildTabBar()
     {
+        TabBarLeft.Children.Clear();
         TabBar.Children.Clear();
+        TabBarRight.Children.Clear();
         _tabBtns.Clear();
+        AddTabButton("toolbox", TabBarLeft);
         foreach (var key in TabOrder)
-        {
-            if (key != "settings" && Settings.Cur.HiddenTabs.Contains(key)) continue;
-            var k = key;
-            var label = UI.T(TabMeta[key].Label, 12.5, UI.Fg, true);
-            label.Margin = new Thickness(6, 0, 2, 0);
-            label.Visibility = Visibility.Collapsed;
-            var row = new StackPanel { Orientation = Orientation.Horizontal };
-            var icon = UI.Icon(TabMeta[key].Glyph, 16, UI.Dim);
-            row.Children.Add(icon);
-            row.Children.Add(label);
-            var box = UI.Btn(row, () => Select(k), Brushes.Transparent, 14, new Thickness(10, 6, 10, 6));
-            box.Margin = new Thickness(1, 0, 1, 0);
-            box.ToolTip = L.T(TabMeta[key].Label);   // icon-only without label: tooltip also serves as screen reader name
-            TabBar.Children.Add(box);
-            _tabBtns[key] = (box, label, icon);
-        }
+            if (!Settings.Cur.HiddenTabs.Contains(key)) AddTabButton(key, TabBar);
+        AddTabButton("settings", TabBarRight);
         Highlight();
+    }
+
+    void AddTabButton(string key, Panel bar)
+    {
+        var label = UI.T(TabMeta[key].Label, 12.5, UI.Fg, true);
+        label.Margin = new Thickness(6, 0, 2, 0);
+        label.Visibility = Visibility.Collapsed;
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        var icon = UI.Icon(TabMeta[key].Glyph, 16, UI.Dim);
+        row.Children.Add(icon);
+        row.Children.Add(label);
+        var box = UI.Btn(row, () => Select(key), Brushes.Transparent, 14, new Thickness(10, 6, 10, 6));
+        box.Margin = new Thickness(1, 0, 1, 0);
+        box.ToolTip = L.T(TabMeta[key].Label);   // icon-only without label: tooltip also serves as screen reader name
+        bar.Children.Add(box);
+        _tabBtns[key] = (box, label, icon);
     }
 
     void Highlight()
@@ -463,7 +467,7 @@ public partial class IslandWindow : Window
         if (key == "settings") { SettingsWindow.ShowIt(); return; }
         if (key == "toolbox") { ToolboxWindow.ShowIt(); return; }
         if (!_make.ContainsKey(key) || Settings.Cur.HiddenTabs.Contains(key))
-            key = TabOrder.First(k => !OpensWindow(k) && !Settings.Cur.HiddenTabs.Contains(k));
+            key = TabOrder.First(k => !Settings.Cur.HiddenTabs.Contains(k));
         var prevKey = _cur?.Key;
         if (_cur != null) { _cur.OnHide(); Host.Children.Clear(); }
         if (!_views.TryGetValue(key, out var v)) _views[key] = v = MakeView(key);

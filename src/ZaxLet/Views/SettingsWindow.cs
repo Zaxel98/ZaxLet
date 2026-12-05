@@ -178,7 +178,7 @@ public sealed class SettingsWindow : Window
         _bar.Children.Clear();
         foreach (var key in IslandWindow.TabOrder)
         {
-            if (IslandWindow.OpensWindow(key) || Settings.Cur.HiddenTabs.Contains(key)) continue;
+            if (Settings.Cur.HiddenTabs.Contains(key)) continue;
             var k = key;
             bool on = key == _key;
             var row = new StackPanel { Orientation = Orientation.Horizontal };

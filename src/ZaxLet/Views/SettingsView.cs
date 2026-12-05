@@ -396,15 +396,15 @@ public sealed class SettingsView : TabView
                 yield return ("~Posisi waveform", Choice(pos, () => s.PosWave, v => s.PosWave = v));
                 yield return ("~Posisi titik status HP", Choice(pos, () => s.PosPhone, v => s.PosPhone = v));
                 yield return ("§Tab", null);
-                yield return ("Tab yang dibuka pertama", Choice(new[] { ("last", "Terakhir dipakai") }.Concat(IslandWindow.TabOrder.Where(k => !IslandWindow.OpensWindow(k)).Select(k => (k, IslandWindow.TabMeta[k].Label))).ToArray(),
+                yield return ("Tab yang dibuka pertama", Choice(new[] { ("last", "Terakhir dipakai") }.Concat(IslandWindow.TabOrder.Select(k => (k, IslandWindow.TabMeta[k].Label))).ToArray(),
                     () => s.OpenTab, v => s.OpenTab = v));
-                foreach (var key in IslandWindow.TabOrder.Where(k => k != "settings"))
+                foreach (var key in IslandWindow.TabOrder)
                 {
                     var k = key;
                     var ctl = new StackPanel { Orientation = Orientation.Horizontal };
                     void Move(int d)
                     {
-                        var o = IslandWindow.TabOrder.Where(x => x != "settings").ToList();
+                        var o = IslandWindow.TabOrder.ToList();
                         int i = o.IndexOf(k), j = i + d;
                         if (j < 0 || j >= o.Count) return;
                         (o[i], o[j]) = (o[j], o[i]);

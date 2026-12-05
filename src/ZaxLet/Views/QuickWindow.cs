@@ -145,7 +145,7 @@ public sealed class QuickWindow : Window
                 msg = L.F("{0} (disalin)", c.Arg.Contains('=') ? c.Arg : "= " + c.Arg); break;
             case QuickCmd.Kind.Open:
                 bool wantsClip = c.Arg.Length > 0 && "clipboard".StartsWith(c.Arg);
-                var key = IslandWindow.TabOrder.FirstOrDefault(k => !IslandWindow.OpensWindow(k) && !Settings.Cur.HiddenTabs.Contains(k)
+                var key = IslandWindow.TabOrder.FirstOrDefault(k => !Settings.Cur.HiddenTabs.Contains(k)
                     && (k == c.Arg || IslandWindow.TabMeta[k].Label.ToLowerInvariant().StartsWith(c.Arg) || L.T(IslandWindow.TabMeta[k].Label).ToLowerInvariant().StartsWith(c.Arg) || k == "shelf" && wantsClip));
                 if (key == "shelf" && wantsClip) Settings.Cur.ShelfClip = true;
                 if (key == null) { _hint.Text = L.T("Tab tidak ditemukan"); _hint.Foreground = UI.Warn; return; }
