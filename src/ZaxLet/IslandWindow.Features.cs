@@ -143,7 +143,7 @@ public partial class IslandWindow
         if (!_open || Keyboard.FocusedElement is System.Windows.Controls.TextBox) return;
         if (e.Key is System.Windows.Input.Key.Left or System.Windows.Input.Key.Right)
         {
-            var ks = TabOrder.Where(k => k != "settings" && !Settings.Cur.HiddenTabs.Contains(k)).ToList();
+            var ks = TabOrder.Where(k => !OpensWindow(k) && !Settings.Cur.HiddenTabs.Contains(k)).ToList();
             int i = ks.IndexOf(_cur?.Key), n = ks.Count, d = e.Key == System.Windows.Input.Key.Right ? 1 : -1;
             if (n > 0) Select(ks[((i < 0 ? 0 : i) + d + n) % n]);
             e.Handled = true;
@@ -459,7 +459,7 @@ public partial class IslandWindow
 
     void ShiftTab(int d)
     {
-        var keys = TabOrder.Where(k => k == "settings" || !Settings.Cur.HiddenTabs.Contains(k)).ToList();
+        var keys = TabOrder.Where(k => k != "toolbox" && (k == "settings" || !Settings.Cur.HiddenTabs.Contains(k))).ToList();
         int i = keys.IndexOf(_cur?.Key ?? "");
         if (i < 0) return;
         Select(keys[(i + d + keys.Count) % keys.Count]);

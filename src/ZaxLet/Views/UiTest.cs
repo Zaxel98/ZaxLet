@@ -135,6 +135,10 @@ public static class UiTest
             var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(bmp));
             using var fs = File.Create(Path.Combine(dir, "dialog-dup.png")); enc.Save(fs);
             log.AppendLine("ok dialog dup");
+
+            foreach (var (cat, _) in ToolCatalog.Categories) Shot(ToolboxWindow.Preview(cat), "tools-" + cat, 906, 600);
+            foreach (var id in new[] { "img-watermark", "pdf-merge", "replace", "rename", "color" }) Shot(ToolboxWindow.Preview(null, id), "tool-" + id, 906, 600);
+            log.AppendLine("ok tools window");
         }
         catch (Exception ex) { log.AppendLine("GAGAL dialog dup: " + ex); }
 

@@ -178,7 +178,7 @@ public sealed class SettingsWindow : Window
         _bar.Children.Clear();
         foreach (var key in IslandWindow.TabOrder)
         {
-            if (key == "settings" || Settings.Cur.HiddenTabs.Contains(key)) continue;
+            if (IslandWindow.OpensWindow(key) || Settings.Cur.HiddenTabs.Contains(key)) continue;
             var k = key;
             bool on = key == _key;
             var row = new StackPanel { Orientation = Orientation.Horizontal };
@@ -194,7 +194,7 @@ public sealed class SettingsWindow : Window
     {
         _pv?.OnHide();
         _host.Children.Clear();
-        if (!IslandWindow.TabMeta.ContainsKey(key) || key == "settings") key = "music";
+        if (!IslandWindow.TabMeta.ContainsKey(key) || IslandWindow.OpensWindow(key)) key = "music";
         _pv = IslandWindow.Instance?.MakeView(key);
         if (_pv == null) return;
         _host.Children.Add(_pv);

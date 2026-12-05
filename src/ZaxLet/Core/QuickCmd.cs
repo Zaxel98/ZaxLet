@@ -8,11 +8,11 @@ namespace ZaxLet;
 /// </summary>
 public static class QuickCmd
 {
-    public enum Kind { None, Timer, Note, Water, Theme, Hide, Perf, Bt, Calc, Open, Lock, Sleep, MusicSleep, Dark, Light, Wifi, Bluetooth, Power, Awake, Ocr, Color, Remind, Topmost, Eject, Hp, Unknown }
+    public enum Kind { None, Timer, Note, Water, Theme, Hide, Perf, Bt, Calc, Open, Lock, Sleep, MusicSleep, Dark, Light, Wifi, Bluetooth, Power, Awake, Ocr, Color, Remind, Topmost, Eject, Hp, Toolbox, Unknown }
 
     public sealed record Cmd(Kind Kind, string Arg = "", double Value = 0);
 
-    public const string Help = "t 10m  ·  ingat 15:30 rapat  ·  catat beli susu  ·  atas  ·  lepas [e]  ·  hp <teks>  ·  minum 250  ·  tema neon  ·  = 12*5  ·  5 km mi  ·  buka monitor  ·  perf  ·  bt  ·  ocr  ·  warna  ·  sembunyi  ·  kunci  ·  tidur  ·  tidur musik 30  ·  gelap  ·  terang  ·  wifi off  ·  bluetooth on  ·  daya hemat/seimbang/performa/kembali  ·  jaga [60/on/off]";
+    public const string Help = "tools  ·  t 10m  ·  ingat 15:30 rapat  ·  catat beli susu  ·  atas  ·  lepas [e]  ·  hp <teks>  ·  minum 250  ·  tema neon  ·  = 12*5  ·  5 km mi  ·  buka monitor  ·  perf  ·  bt  ·  ocr  ·  warna  ·  sembunyi  ·  kunci  ·  tidur  ·  tidur musik 30  ·  gelap  ·  terang  ·  wifi off  ·  bluetooth on  ·  daya hemat/seimbang/performa/kembali  ·  jaga [60/on/off]";
 
     static readonly string[] Themes = { "black", "aurora", "matcha", "senja", "neon" };
 
@@ -70,6 +70,8 @@ public static class QuickCmd
                 return new Cmd(Kind.Bt);
             case "ocr":
                 return new Cmd(Kind.Ocr);
+            case "tools": case "alat":
+                return new Cmd(Kind.Toolbox);
             case "warna": case "color": case "pipet":
                 return new Cmd(Kind.Color);
             case "ingat": case "remind":
@@ -86,6 +88,7 @@ public static class QuickCmd
             case "hp": case "phone":
                 return new Cmd(Kind.Hp, arg);
             case "buka": case "open": case "ke":
+                if (arg.ToLowerInvariant() is "tools" or "alat") return new Cmd(Kind.Toolbox);
                 return arg.Length > 0 ? new Cmd(Kind.Open, arg.ToLowerInvariant()) : new Cmd(Kind.Unknown, "buka <nama tab>");
             default:
                 return new Cmd(Kind.Unknown, Help);

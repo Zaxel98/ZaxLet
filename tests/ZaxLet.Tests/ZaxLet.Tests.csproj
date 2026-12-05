@@ -32,6 +32,7 @@
     <Compile Include="..\..\src\ZaxLet\Core\AccentColor.cs" Link="AccentColor.cs" />
     <Compile Include="..\..\src\ZaxLet\Core\QuickCmd.cs" Link="QuickCmd.cs" />
     <Compile Include="..\..\src\ZaxLet\Core\Calc.cs" Link="Calc.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\ToolOps.cs" Link="ToolOps.cs" />
     <Compile Include="..\..\src\ZaxLet\Core\PillVisibility.cs" Link="PillVisibility.cs" />
     <Compile Include="..\..\src\ZaxLet\Services\PlayStats.cs" Link="PlayStats.cs" />
     <Compile Include="..\..\src\ZaxLet\Services\IdleContext.cs" Link="IdleContext.cs" />

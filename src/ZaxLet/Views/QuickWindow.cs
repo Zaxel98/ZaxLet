@@ -106,6 +106,8 @@ public sealed class QuickWindow : Window
                 Close(); ScreenOcr.PickAndCopy(); return;
             case QuickCmd.Kind.Color:
                 Close(); ColorPick.Pick(); return;
+            case QuickCmd.Kind.Toolbox:
+                Close(); ToolboxWindow.ShowIt(); return;
             case QuickCmd.Kind.Remind:
                 var rem = ReminderService.I.Add(c.Arg);
                 msg = rem != null ? L.F("Diingatkan {0}: {1}", rem.DueAt.ToString("HH.mm"), rem.Label) : L.T("Format pengingat tidak valid");
@@ -142,7 +144,7 @@ public sealed class QuickWindow : Window
                 try { Clipboard.SetText(c.Arg.Contains('=') ? c.Arg[(c.Arg.IndexOf('=') + 1)..].Trim().Split(' ')[0] : c.Arg); } catch { }   // result only, without unit
                 msg = L.F("{0} (disalin)", c.Arg.Contains('=') ? c.Arg : "= " + c.Arg); break;
             case QuickCmd.Kind.Open:
-                var key = IslandWindow.TabOrder.FirstOrDefault(k => k != "settings" && !Settings.Cur.HiddenTabs.Contains(k)
+                var key = IslandWindow.TabOrder.FirstOrDefault(k => !IslandWindow.OpensWindow(k) && !Settings.Cur.HiddenTabs.Contains(k)
                     && (k == c.Arg || IslandWindow.TabMeta[k].Label.ToLowerInvariant().StartsWith(c.Arg) || L.T(IslandWindow.TabMeta[k].Label).ToLowerInvariant().StartsWith(c.Arg)));
                 if (key == null) { _hint.Text = L.T("Tab tidak ditemukan"); _hint.Foreground = UI.Warn; return; }
                 Close(); isl?.GoTab(key); return;

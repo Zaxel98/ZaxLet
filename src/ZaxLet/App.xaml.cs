@@ -257,6 +257,7 @@ public partial class App : Application
         var menu = new WF.ContextMenuStrip();
         menu.Items.Add(L.T("Buka"), null, (_, _) => IslandWindow.Instance?.OpenNow());
         menu.Items.Add(L.T("Sembunyikan / tampilkan pill"), null, (_, _) => IslandWindow.Instance?.ToggleHidden());
+        menu.Items.Add("Tools", null, (_, _) => ToolboxWindow.ShowIt());
         menu.Items.Add(L.T("Pengaturan"), null, (_, _) => SettingsWindow.ShowIt());
         menu.Items.Add(L.T("Periksa pembaruan"), null, async (_, _) =>
         {

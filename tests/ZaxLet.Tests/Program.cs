@@ -252,7 +252,8 @@ miscOk = miscOk && smi is { Util: 32, Gr: 405, Mem: 810, Temp: 50, MemUsedMb: 64
           && PerfFormat.Mhz(2020.4) == "2.02 GHz" && PerfFormat.Mhz(810) == "810 MHz" && PerfFormat.Mhz(null) == null
           && composed.Count == 3 && composed[0] == ("CPU", "12%  56°C") && composed[1] == ("GPU", "32%") && composed[2] == ("VRAM", "0.65/6.00 GB")
           && PerfFormat.Compose(new System.Collections.Generic.HashSet<string>(), vals).Count == 0 && PerfFormat.WithItem("cpu", "gpu", true) == "cpu,gpu" && PerfFormat.WithItem("cpu,gpu", "cpu", false) == "gpu"
-          && QuickCmd.Parse("perf").Kind == QuickCmd.Kind.Perf && QuickCmd.Parse("bt").Kind == QuickCmd.Kind.Bt;
+          && QuickCmd.Parse("perf").Kind == QuickCmd.Kind.Perf && QuickCmd.Parse("bt").Kind == QuickCmd.Kind.Bt
+          && QuickCmd.Parse("tools").Kind == QuickCmd.Kind.Toolbox && QuickCmd.Parse("buka tools").Kind == QuickCmd.Kind.Toolbox && QuickCmd.Parse("alat").Kind == QuickCmd.Kind.Toolbox;
 miscOk = miscOk && QuickCmd.Parse("= 12*5").Value == 60 && QuickCmd.Parse("2+3*4").Value == 14 && QuickCmd.Parse("(1+2)*3").Value == 9 && QuickCmd.Parse("2^3^2").Value == 512
           && QuickCmd.Parse("-4+10").Value == 6 && QuickCmd.Parse("10/4").Arg == "2.5" && QuickCmd.Parse("1/0").Kind == QuickCmd.Kind.Unknown && QuickCmd.Parse("(1+2").Kind == QuickCmd.Kind.Unknown
           && QuickCmd.Parse("5 km mi") is { Kind: QuickCmd.Kind.Calc } km && km.Arg == "5 km = 3.106856 mi" && Math.Abs(QuickCmd.Parse("100 c f").Value - 212) < 1e-9 && Math.Abs(QuickCmd.Parse("2 gb to mb").Value - 2048) < 1e-9
@@ -641,6 +642,37 @@ if (!miscOk) fail++;
         && !emptySum.HasData && emptySum.Today.Sessions == 0 && emptySum.Month.Tokens == 0;
     Console.WriteLine(ok ? "AGYSTATS OK" : $"AGYSTATS GAGAL today={sum.Today} week={sum.Week} month={sum.Month}");
     if (!ok) fail++;
+}
+
+// Tools window: pure text, developer and data operations
+{
+    bool Throws(Action a) { try { a(); return false; } catch (FormatException) { return true; } }
+    string N(string s) => s.Replace("\r\n", "\n");
+    var cases = new (string Name, bool Ok)[]
+    {
+        ("case", ToolOps.ChangeCase("hello World_XMLParser 2", "snake") == "hello_world_xml_parser_2" && ToolOps.ChangeCase("make me Camel", "camel") == "makeMeCamel" && ToolOps.ChangeCase("don't STOP", "Title") == "Don't Stop"),
+        ("slug", ToolOps.Slug("  Judul Skripsi: Bab 1!  ") == "judul-skripsi-bab-1"),
+        ("diff", N(ToolOps.Diff("a\nb\nc", "a\nc\nd")) == "  a\n- b\n  c\n+ d"),
+        ("lines", N(ToolOps.UniqueLines("b\na\nb")) == "b\na" && N(ToolOps.SortLines("b\nA\nc", true)) == "c\nb\nA"),
+        ("base64", ToolOps.Base64(ToolOps.Base64("halo ✓", false), true) == "halo ✓" && Throws(() => ToolOps.Base64("!!!", true))),
+        ("hash", ToolOps.Hash("abc", "SHA-256") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+        ("jwt", ToolOps.Jwt("eyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0.").Contains("\"sub\": \"1\"") && Throws(() => ToolOps.Jwt("abc"))),
+        ("timestamp", ToolOps.Timestamp("0").Contains("1970-01-01 00:00:00Z") && ToolOps.Timestamp("1700000000000").Contains("Unix (s):  1700000000")),
+        ("base", N(ToolOps.NumberBase("ff", "HEX")).StartsWith("DEC: 255\nHEX: FF\nBIN: 11111111") && Throws(() => ToolOps.NumberBase("2", "BIN"))),
+        ("pxrem", N(ToolOps.PxRem("24px", "16")).StartsWith("24px = 1.5rem")),
+        ("color", ToolOps.Color("#fff", "#000").Contains("21.00:1") && ToolOps.Color("#FF0000", "").Contains("hsl(0, 100%, 50%)") && Throws(() => ToolOps.Color("red", ""))),
+        ("json", ToolOps.Json("{\"a\":[1,2,],}", true) == "{\"a\":[1,2]}" && Throws(() => ToolOps.Json("{", false))),
+        ("csv", ToolOps.Json(ToolOps.CsvToJson("a;b\n\"x;1\";\"say \"\"hi\"\"\""), true) == "[{\"a\":\"x;1\",\"b\":\"say \\\"hi\\\"\"}]"),
+        ("jsoncsv", N(ToolOps.JsonToCsv("[{\"a\":1,\"b\":\"x,y\"},{\"b\":null,\"c\":true}]")) == "a,b,c\n1,\"x,y\",\n,,true"),
+        ("stats", ToolOps.Stats("2 4 4 4 5 5 7 9", false).Contains(": 5") && ToolOps.Stats("1,5;2,5", true).Contains(": 4")),
+        ("pages", string.Join(",", ToolOps.Pages("3,1, 4-6", 6)) == "3,1,4,5,6" && string.Join(",", ToolOps.Pages("3-1", 3)) == "3,2,1" && Throws(() => ToolOps.Pages("7", 6)) && Throws(() => ToolOps.Pages("", 6))),
+        ("date", ToolOps.DateSpan("2026-12-07", "13/12/2026").Contains(": 5") && ToolOps.DateSpan("2026-12-07", "2026-12-13").Contains(" 6 ") && Throws(() => ToolOps.DateSpan("kemarin", ""))),
+        ("count", ToolOps.Count("Satu dua. Tiga!\n\nEmpat").Contains(": 4")),
+        ("password", ToolOps.Password("20", false).Split('\n')[0].Trim().Length == 20 && Throws(() => ToolOps.Password("2", false))),
+    };
+    foreach (var c in cases)
+        if (!c.Ok) { Console.WriteLine($"TOOLOPS GAGAL: {c.Name}"); fail++; }
+    if (Array.TrueForAll(cases, c => c.Ok)) Console.WriteLine($"TOOLOPS OK ({cases.Length})");
 }
 
 return fail;

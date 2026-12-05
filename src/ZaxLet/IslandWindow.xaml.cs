@@ -25,10 +25,13 @@ public partial class IslandWindow : Window
         ["music"] = ("", "Musik"), ["usage"] = ("", "AI"), ["monitor"] = ("", "Monitor"),
         ["calendar"] = ("", "Hari ini"), ["prayer"] = ("", "Sholat"), ["shelf"] = ("", "Shelf"),
         ["tools"] = ("", "Tangkap"), ["timer"] = ("", "Timer"),
+        ["toolbox"] = ("\uE71D", "Tools"),
         ["settings"] = ("", "Atur"),
         ["water"] = ("\U0001F4A7", "Minum"), ["apps"] = ("", "Komunikasi"),
     };
-    public static readonly string[] DefaultOrder = { "music", "usage", "monitor", "calendar", "prayer", "water", "apps", "ctrl", "shelf", "clip", "tools", "timer", "settings" };
+    public static readonly string[] DefaultOrder = { "music", "usage", "monitor", "calendar", "prayer", "water", "apps", "ctrl", "shelf", "clip", "tools", "timer", "toolbox", "settings" };
+    /// <summary>Tab bar buttons that open their own window instead of showing a tab in the island.</summary>
+    public static bool OpensWindow(string key) => key is "settings" or "toolbox";
     /// <summary>Tab order per user preference; unsaved tabs (e.g. new tabs) follow the default order, "settings" is always last.</summary>
     public static string[] TabOrder
     {
@@ -408,7 +411,7 @@ public partial class IslandWindow : Window
         OpenLayer.Visibility = Visibility.Visible;
         Fade(IdleLayer, 0, 90, () => { if (_open) IdleLayer.Visibility = Visibility.Collapsed; });
         Fade(OpenLayer, 1, 200, null, 70);
-        var key = Settings.Cur.OpenTab != "last" && Settings.Cur.OpenTab != "settings" && TabMeta.ContainsKey(Settings.Cur.OpenTab)
+        var key = Settings.Cur.OpenTab != "last" && !OpensWindow(Settings.Cur.OpenTab) && TabMeta.ContainsKey(Settings.Cur.OpenTab)
             ? Settings.Cur.OpenTab
             : Settings.Cur.LastTab == "settings" ? "music" : Settings.Cur.LastTab;
         try { Select(key); }
@@ -451,8 +454,9 @@ public partial class IslandWindow : Window
     void Select(string key)
     {
         if (key == "settings") { SettingsWindow.ShowIt(); return; }
+        if (key == "toolbox") { ToolboxWindow.ShowIt(); return; }
         if (!_make.ContainsKey(key) || Settings.Cur.HiddenTabs.Contains(key))
-            key = TabOrder.First(k => k != "settings" && !Settings.Cur.HiddenTabs.Contains(k));
+            key = TabOrder.First(k => !OpensWindow(k) && !Settings.Cur.HiddenTabs.Contains(k));
         var prevKey = _cur?.Key;
         if (_cur != null) { _cur.OnHide(); Host.Children.Clear(); }
         if (!_views.TryGetValue(key, out var v)) _views[key] = v = MakeView(key);
