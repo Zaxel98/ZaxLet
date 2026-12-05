@@ -591,5 +591,29 @@ public static class Strings
         ["Kosong"] = "Empty", ["Hapus pintasan"] = "Clear shortcut",
         ["Pintasan sama dengan pengaturan lain"] = "Same shortcut as another setting",
         ["Tekan kombinasi tombol..."] = "Press a key combination...",
+
+        // AI tab flexible slots & internal AGY workers
+        ["Kuota AI (Claude, Antigravity, Codex) serta kinerja PC."] = "AI quotas (Claude, Antigravity, Codex) and PC performance.",
+        ["Semua aktif"] = "All active",
+        ["Slot kiri"] = "Left slot",
+        ["Slot kanan"] = "Right slot",
+        ["Mati (1 kolom)"] = "Off (1 column)",
+        ["Antigravity dibaca dari aplikasinya yang sedang terbuka; Claude tanpa login terminal memakai catatan Claude Desktop"] = "Antigravity is read from its running app; Claude without terminal login uses Claude Desktop logs",
+        ["Data Ponytail"] = "Ponytail data",
+        ["Step"] = "Steps",
+        ["Klik untuk ganti sumber Ponytail"] = "Click to switch Ponytail source",
+        ["Sesi"] = "Sessions",
+        ["sesi"] = "sessions",
+        ["bekerja"] = "working",
+        ["membatalkan"] = "cancelling",
+
+        // manual image resize in CompressPopup
+        ["Ubah resolusi (manual)"] = "Change resolution (manual)",
+        ["Resolusi:"] = "Resolution:",
+        ["Rasio berbeda:"] = "Aspect differs:",
+        ["Potong (Crop)"] = "Crop",
+        ["Padatkan (Stretch)"] = "Stretch",
+        ["Isi lebar atau tinggi minimal 16 px."] = "Enter width or height (min 16 px).",
+        ["Isi minimal lebar atau tinggi (min 16 px)."] = "Enter at least width or height (min 16 px).",
     };
 }

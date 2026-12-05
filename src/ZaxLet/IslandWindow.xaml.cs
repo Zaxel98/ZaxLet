@@ -515,10 +515,12 @@ public partial class IslandWindow : Window
         _idleKey = "";
         PowerSaver.Reset();
         _quotaAt = DateTime.MinValue;
+        UsageService.I.InvalidateNext();
         ApplyScale(); ApplyTheme(); ApplyShowMode(); BuildShape(); PerfOverlay.Refresh();
         RegisterKeys(new WindowInteropHelper(this).Handle);
         SyncTimers();
         Arrange();
+        OrderUsageChips();
         FixWidths();
         UpdateBattery();
         RefreshIdle();
@@ -633,9 +635,10 @@ public partial class IslandWindow : Window
         if (TimeText.Text != clock) TimeText.Text = clock;
 
         // center: AI usage, downloads, waveform
-        bool c = _chipC.Update(UsageService.I.Claude, full && s.IdleUsage && s.ClaudeOn && s.IdleUsageProviders != "codex");
-        bool x = _chipX.Update(UsageService.I.Codex, full && s.IdleUsage && s.CodexOn && s.Slot2 == "codex" && s.IdleUsageProviders != "claude");
-        bool a = _chipA.Update(UsageService.I.Agy, full && s.IdleUsage && s.CodexOn && s.Slot2 == "antigravity" && s.IdleUsageProviders != "claude");
+        var ip = s.IdleUsageProviders;
+        bool c = _chipC.Update(UsageService.I.Claude, full && s.IdleUsage && s.UsesProvider("claude") && (ip == "both" || ip == "claude"));
+        bool x = _chipX.Update(UsageService.I.Codex, full && s.IdleUsage && s.UsesProvider("codex") && (ip == "both" || ip == "codex"));
+        bool a = _chipA.Update(UsageService.I.Agy, full && s.IdleUsage && s.UsesProvider("antigravity") && (ip == "both" || ip == "antigravity"));
         _usageBox.Visibility = c || x || a ? Visibility.Visible : Visibility.Collapsed;
         _voiceDot.Visibility = full && DiscordRpc.I.InVoice ? Visibility.Visible : Visibility.Collapsed;   // green dot: currently in voice channel
         UpdatePhoneDot(full);
@@ -811,7 +814,9 @@ public partial class IslandWindow : Window
         };
         TimeText.TextAlignment = TextAlignment.Center;
         TimeText.Width = clocks.Max(c => UI.TextWidth(c, 17, FontWeights.Bold)) + 2;
-        _speed.MinWidth = UI.TextWidth(s.IdleSpeedStyle == "both" ? "↓ 88K  ↑ 88K" : "↓ 88K", 13, FontWeights.SemiBold);
+        // widest values Fmt can produce: "1023K" (just below the switch to M) and "99.9M"; so the box never grows into hundreds
+        bool both = s.IdleSpeedStyle == "both";
+        _speed.MinWidth = new[] { "↓ 8888K", "↓ 88.8M" }.Max(d => UI.TextWidth(both ? d + "  ↑ " + d.Substring(2) : d, 13, FontWeights.SemiBold));
         _batText.MinWidth = UI.TextWidth("88%", 14, FontWeights.Bold);   // 2 digits: fixed width without extra space; "100%" only shifts once
         _batText.TextAlignment = TextAlignment.Right;
         _chipC.Fix(); _chipX.Fix(); _chipA.Fix();
@@ -833,7 +838,7 @@ public partial class IslandWindow : Window
             _idleKey = ""; RefreshIdle();
         };
         PhoneNotifs.Changed += () => { _rows.RemoveAll(r => !r.N.Key.StartsWith("test") && !PhoneNotifs.IsActive(r.N.Key)); RefreshIdle(); };   // replied/dismissed on phone or closed = row removed
-        _usageBox.Children.Add(_chipC); _usageBox.Children.Add(_chipX); _usageBox.Children.Add(_chipA);
+        OrderUsageChips();
         _speed.Margin = new Thickness(7, 0, 7, 0);
         for (int i = 0; i < 4; i++)
         {
@@ -846,6 +851,20 @@ public partial class IslandWindow : Window
         Arrange();
         FixWidths();
         UpdateBattery();
+    }
+
+    void OrderUsageChips()
+    {
+        var s = Settings.Cur;
+        UsageChip Chip(string k) => k switch { "claude" => _chipC, "antigravity" => _chipA, "codex" => _chipX, _ => null };
+        var order = new List<UsageChip>();
+        foreach (var k in new[] { s.EffectiveSlot1, s.EffectiveSlot2, "claude", "antigravity", "codex" })
+        {
+            var ch = Chip(k);
+            if (ch != null && !order.Contains(ch)) order.Add(ch);
+        }
+        _usageBox.Children.Clear();
+        foreach (var ch in order) _usageBox.Children.Add(ch);
     }
 
     void SetWave(bool on)

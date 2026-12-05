@@ -207,7 +207,7 @@ public sealed class SettingsView : TabView
         ["shortcuts"] = "Klik kotak pintasan lalu tekan kombinasi tombol (format seperti Ctrl + Alt + Space); kosongkan untuk mematikan.",
         ["music"] = "Lirik, tulisan Latin, karaoke, dan pembacaan posisi YouTube.",
         ["phone"] = "Sambungkan HP, notifikasi, dan kamera. Mulai dari Panduan sambung HP.",
-        ["system"] = "Kuota Claude dan Codex serta kinerja PC.",
+        ["system"] = "Kuota AI (Claude, Antigravity, Codex) serta kinerja PC.",
         ["calendar"] = "Kalender, hari libur, jadwal sholat, dan adzan.",
         ["remind"] = "Pengingat minum.",
         ["tools"] = "Tangkap layar, clipboard, Discord, dan Meet.",
@@ -382,7 +382,7 @@ public sealed class SettingsView : TabView
                 yield return ("~Angka persen baterai", Toggle(() => s.IdleBatteryPct, v => s.IdleBatteryPct = v));
                 yield return ("Usage AI", Toggle(() => s.IdleUsage, v => s.IdleUsage = v));
                 yield return ("~Gaya usage AI", Choice(new[] { ("ringpct", "Cincin + %"), ("ring", "Cincin"), ("pct", "Persen"), ("bar", "Bar + %") }, () => s.IdleUsageStyle, v => s.IdleUsageStyle = v));
-                yield return ("~Penyedia usage", Choice(new[] { ("both", "Claude + Codex"), ("claude", "Claude"), ("codex", "Codex") }, () => s.IdleUsageProviders, v => s.IdleUsageProviders = v));
+                yield return ("~Penyedia usage", Choice(new[] { ("both", "Semua aktif"), ("claude", "Claude"), ("antigravity", "Antigravity"), ("codex", "Codex") }, () => s.IdleUsageProviders, v => s.IdleUsageProviders = v));
                 yield return ("~Jendela kuota", Choice(new[] { ("5h", "5 jam"), ("weekly", "Mingguan") }, () => s.IdleUsageWindow, v => s.IdleUsageWindow = v));
                 yield return ("Kecepatan internet", Toggle(() => s.IdleSpeed, v => s.IdleSpeed = v));
                 yield return ("~Isi kecepatan", Choice(new[] { ("down", "↓ unduh"), ("both", "↓ ↑ keduanya") }, () => s.IdleSpeedStyle, v => s.IdleSpeedStyle = v));
@@ -500,9 +500,18 @@ public sealed class SettingsView : TabView
 
             case "system":
                 yield return ("§Usage AI", null);
-                yield return ("Claude\nTanpa login terminal, angkanya dari catatan aplikasi Claude Desktop", Toggle(() => s.ClaudeOn, v => s.ClaudeOn = v));
-                yield return ("Kotak kedua (Codex / Antigravity)", Toggle(() => s.CodexOn, v => s.CodexOn = v));
-                yield return ("~Isi kotak kedua\nAntigravity dibaca dari aplikasinya yang sedang terbuka", Choice(new[] { ("codex", "Codex"), ("antigravity", "Antigravity") }, () => s.Slot2, v => s.Slot2 = v));
+                yield return ("Slot kiri\nAntigravity dibaca dari aplikasinya yang sedang terbuka; Claude tanpa login terminal memakai catatan Claude Desktop",
+                    Choice(new[] { ("claude", "Claude"), ("antigravity", "Antigravity"), ("codex", "Codex") },
+                        () => s.EffectiveSlot1,
+                        v => { var s1 = s.EffectiveSlot1; var s2 = s.EffectiveSlot2; AiSlots.SetSlot1(ref s1, ref s2, v); s.Slot1 = s1; s.Slot2 = s2; },
+                        Render));
+                yield return ("Slot kanan",
+                    Choice(new[] { ("off", "Mati (1 kolom)"), ("claude", "Claude"), ("antigravity", "Antigravity"), ("codex", "Codex") },
+                        () => s.EffectiveSlot2,
+                        v => { var s1 = s.EffectiveSlot1; var s2 = s.EffectiveSlot2; AiSlots.SetSlot2(ref s1, ref s2, v); s.Slot1 = s1; s.Slot2 = s2; },
+                        Render));
+                if (PonytailService.Available || AgyLog.Available)
+                    yield return ("~Data Ponytail", Toggle(() => s.ShowPonytail, v => s.ShowPonytail = v));
                 yield return ("Tampilkan perkiraan biaya", Toggle(() => s.ShowCost, v => s.ShowCost = v));
                 yield return ("~Interval baca kuota", Dur(() => s.UsageRefreshSec, v => s.UsageRefreshSec = v, 1, 86400));
                 yield return ("~Peringatan kuning di", Num(30, 95, 5, "%", () => s.WarnAt, v => s.WarnAt = v));

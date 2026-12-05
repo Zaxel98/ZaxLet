@@ -30,19 +30,30 @@ public static class AiTaskScan
                 var w = AiTaskParse.ParseWorker(File.ReadAllText(file));
                 if (w == null) continue;
                 var eff = AiTaskParse.Effective(w, now, pidAlive);
-                bool keep = eff == "BERJALAN" || eff == "MATI"
+                bool keep = eff == "BERJALAN"
                     || (w.Updated != DateTimeOffset.MinValue && now - w.Updated <= TimeSpan.FromHours(1));
                 if (keep) list.Add(new WorkerRow(w, eff));
             }
             catch { /* skip files currently being written or locked */ }
         }
 
-        list.Sort((a, b) =>
-        {
-            int c = Rank(a.State).CompareTo(Rank(b.State));
-            return c != 0 ? c : b.Info.Updated.CompareTo(a.Info.Updated);
-        });
+        list.Sort(Compare);
         return list;
+    }
+
+    public static List<WorkerRow> MergeWorkers(IEnumerable<WorkerRow> a, IEnumerable<WorkerRow> b)
+    {
+        var list = new List<WorkerRow>();
+        if (a != null) list.AddRange(a);
+        if (b != null) list.AddRange(b);
+        list.Sort(Compare);
+        return list;
+    }
+
+    static int Compare(WorkerRow a, WorkerRow b)
+    {
+        int c = Rank(a.State).CompareTo(Rank(b.State));
+        return c != 0 ? c : b.Info.Updated.CompareTo(a.Info.Updated);
     }
 
     static int Rank(string state) => state switch

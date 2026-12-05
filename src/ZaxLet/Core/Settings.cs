@@ -99,8 +99,24 @@ public sealed class Settings
 
     // usage
     public bool ClaudeOn { get; set; } = true;
-    public bool CodexOn { get; set; } = true;                  // second box in Usage tab and pill is lit
-    public string Slot2 { get; set; } = "codex";               // codex | antigravity: second box content (swappable)
+    public bool CodexOn { get; set; } = true;                  // legacy flags kept synced for backward compatibility
+    public string Slot1 { get; set; }                          // claude | antigravity | codex (null = migrate legacy settings)
+    public string Slot2 { get; set; } = "codex";               // off | claude | antigravity | codex
+
+    public string EffectiveSlot1 => AiSlots.NormalizeSlot1(Slot1);
+    public string EffectiveSlot2 => AiSlots.NormalizeSlot2(Slot2, EffectiveSlot1);
+    public bool UsesProvider(string p) => EffectiveSlot1 == p || EffectiveSlot2 == p;
+
+    public void EnsureSlots()
+    {
+        var s1 = Slot1;
+        var s2 = Slot2;
+        AiSlots.MigrateLegacy(ref s1, ref s2, ClaudeOn, CodexOn);
+        Slot1 = s1;
+        Slot2 = s2;
+        ClaudeOn = UsesProvider("claude");
+        CodexOn = UsesProvider("codex") || UsesProvider("antigravity");
+    }
     // phone notifications in idle pill
     public bool NotifOn { get; set; } = true;
     public double NotifShowSec { get; set; } = 6;
@@ -225,15 +241,17 @@ public sealed class Settings
     public static void Load()
     {
         var s = Store.Load<Settings>("settings.json");
-        Cur = s ?? new Settings(); UI.SetAccent(Cur.Accent); L.Init(Cur.Lang);
+        Cur = s ?? new Settings();
+        Cur.EnsureSlots();
+        UI.SetAccent(Cur.Accent); L.Init(Cur.Lang);
         if (s != null) Save();   // rewrite legacy plaintext secrets as encrypted (one-time migration)
     }
     public static void Save() => Store.Save("settings.json", Cur);
 
     /// <summary>Save then notify windows/tabs to refresh.</summary>
-    public static void Apply() { UI.SetAccent(Cur.Accent); Save(); Applied?.Invoke(); }
+    public static void Apply() { Cur.EnsureSlots(); UI.SetAccent(Cur.Accent); Save(); Applied?.Invoke(); }
 
-    public static void Reset() { Cur = new Settings(); Apply(); }
+    public static void Reset() { Cur = new Settings { Slot1 = "claude", Slot2 = "codex" }; Apply(); }
 }
 
 /// <summary>Small JSON store in %LOCALAPPDATA%\ZaxLet; read/write failures must not crash the app.</summary>

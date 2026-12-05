@@ -19,6 +19,14 @@ public sealed record WorkerInfo(
     string Title = "",
     string Group = "");
 
+public sealed record AgyConvEntry(
+    string Id,
+    string Title,
+    string ParentId,
+    string RunState,
+    DateTimeOffset Created,
+    DateTimeOffset Updated);
+
 /// <summary>
 /// Pure parser for Hydrogen worker status (JSON in ~/.config/ponytail/workers). No WPF or Settings.
 /// </summary>
@@ -173,4 +181,94 @@ public static class AiTaskParse
         el.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.String && DateTimeOffset.TryParse(v.GetString(), out var dt)
             ? dt
             : DateTimeOffset.MinValue;
+
+    /// <summary>Parses Antigravity ConversationService ListConversations JSON response.</summary>
+    public static List<AgyConvEntry> ParseAgyConversations(string json)
+    {
+        var list = new List<AgyConvEntry>();
+        if (string.IsNullOrWhiteSpace(json)) return list;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("conversations", out var arr) || arr.ValueKind != JsonValueKind.Array)
+                return list;
+            foreach (var c in arr.EnumerateArray())
+            {
+                if (c.ValueKind != JsonValueKind.Object) continue;
+                var id = Str(c, "id");
+                if (string.IsNullOrEmpty(id)) continue;
+
+                string title = "", parentId = "", runState = "";
+                DateTimeOffset created = DateTimeOffset.MinValue, updated = DateTimeOffset.MinValue;
+
+                if (c.TryGetProperty("annotations", out var ann) && ann.ValueKind == JsonValueKind.Object)
+                    title = Str(ann, "title");
+                if (c.TryGetProperty("metadata", out var meta) && meta.ValueKind == JsonValueKind.Object)
+                {
+                    parentId = Str(meta, "parentConversationId");
+                    created = Time(meta, "createTime");
+                }
+                if (c.TryGetProperty("state", out var st) && st.ValueKind == JsonValueKind.Object)
+                {
+                    if (string.IsNullOrWhiteSpace(title)) title = Str(st, "summary");
+                    runState = Str(st, "runState");
+                    updated = Time(st, "updateTime");
+                }
+                if (string.IsNullOrWhiteSpace(title))
+                    title = id.Length > 8 ? id[..8] : id;
+                title = CleanLine(title, 70);
+                list.Add(new AgyConvEntry(id, title, parentId, runState, created, updated));
+            }
+        }
+        catch { }
+        return list;
+    }
+
+    /// <summary>Converts Antigravity conversations (active or updated within 1h) to WorkerRow entries.</summary>
+    public static List<WorkerRow> AgyEntriesToWorkers(IEnumerable<AgyConvEntry> entries, DateTimeOffset now, IReadOnlyDictionary<string, string> parentTitles = null)
+    {
+        var list = new List<WorkerRow>();
+        if (entries == null) return list;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var e in entries)
+        {
+            if (e == null || string.IsNullOrEmpty(e.Id) || !seen.Add(e.Id)) continue;
+            var (state, phase) = e.RunState switch
+            {
+                "RUN_STATE_RUNNING" => ("BERJALAN", "bekerja"),
+                "RUN_STATE_CANCELLING" => ("BERJALAN", "membatalkan"),
+                _ => ("SELESAI", "selesai"),
+            };
+            bool keep = state == "BERJALAN" || (e.Updated != DateTimeOffset.MinValue && now - e.Updated <= TimeSpan.FromHours(1));
+            if (!keep) continue;
+
+            bool isChild = !string.IsNullOrEmpty(e.ParentId);
+            string repo = isChild ? "AGY sub" : "AGY";
+            string group = isChild && parentTitles != null && parentTitles.TryGetValue(e.ParentId, out var pt) && !string.IsNullOrWhiteSpace(pt)
+                ? pt
+                : "Antigravity";
+            var info = new WorkerInfo(
+                Name: CleanLine(e.Title, 32),
+                Repo: repo,
+                State: state,
+                Phase: phase,
+                Model: "",
+                TimeoutMin: 0,
+                Started: e.Created,
+                Updated: e.Updated,
+                Pid: 0,
+                Detail: Array.Empty<string>(),
+                Title: e.Title,
+                Group: group);
+            list.Add(new WorkerRow(info, state));
+        }
+        return list;
+    }
+
+    static string CleanLine(string text, int maxLen)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+        var flat = Regex.Replace(text.Trim(), @"\s+", " ");
+        return flat.Length <= maxLen ? flat : flat[..(maxLen - 1)].TrimEnd() + "…";
+    }
 }

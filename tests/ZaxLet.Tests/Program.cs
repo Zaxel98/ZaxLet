@@ -390,6 +390,7 @@ if (!miscOk) fail++;
         File.WriteAllText(Path.Combine(wDir, "b.json"), WJson("B", "SELESAI", nowOff.AddMinutes(-10), 112), utf8Bom);
         File.WriteAllText(Path.Combine(wDir, "c.json"), WJson("C", "SELESAI", nowOff.AddHours(-2), 113), utf8Bom);
         File.WriteAllText(Path.Combine(wDir, "d.json"), WJson("D", "BERJALAN", nowOff.AddMinutes(-1), 222), utf8Bom);
+        File.WriteAllText(Path.Combine(wDir, "e.json"), WJson("E", "BERJALAN", nowOff.AddHours(-2), 333), utf8Bom);
         File.WriteAllText(Path.Combine(wDir, "bad.json"), "{\"name\":\"x\",\"sta", utf8Bom);
         File.WriteAllText(Path.Combine(wDir, "note.txt"), "abaikan");
 
@@ -503,6 +504,142 @@ if (!miscOk) fail++;
     bool ev = rem.Count == 1 && dueList.Count == 2 && !dueList[0].IsLate && dueList[1].IsLate;   // "stale" discarded silently
     bool ok = a && b && c && bad && ev;
     Console.WriteLine(ok ? "REMIND OK" : $"REMIND GAGAL a={a} b={b} c={c} bad={bad} ev={ev}");
+    if (!ok) fail++;
+}
+
+// Self-check AI slots migration, swapping, and quota window picking
+{
+    string s1 = null, s2 = "antigravity";
+    AiSlots.MigrateLegacy(ref s1, ref s2, claudeOn: true, codexOn: true);
+    bool mig1 = s1 == "claude" && s2 == "antigravity";
+
+    string s1b = "", s2b = "antigravity";
+    AiSlots.MigrateLegacy(ref s1b, ref s2b, claudeOn: false, codexOn: true);
+    bool mig2 = s1b == "antigravity" && s2b == "off";
+
+    string s1c = null, s2c = "codex";
+    AiSlots.MigrateLegacy(ref s1c, ref s2c, claudeOn: true, codexOn: false);
+    bool mig3 = s1c == "claude" && s2c == "off";
+
+    string sw1 = "claude", sw2 = "antigravity";
+    AiSlots.SetSlot1(ref sw1, ref sw2, "antigravity");
+    bool swap1 = sw1 == "antigravity" && sw2 == "claude";
+
+    AiSlots.SetSlot2(ref sw1, ref sw2, "antigravity");
+    bool swap2 = sw1 == "claude" && sw2 == "antigravity";
+
+    AiSlots.SetSlot2(ref sw1, ref sw2, "off");
+    bool solo = sw1 == "claude" && sw2 == "off";
+
+    var now = new DateTimeOffset(2026, 11, 27, 1, 0, 0, TimeSpan.FromHours(7));
+    var agyWins = new[]
+    {
+        new QuotaWindow { Label = "Gemini · weekly", Pct = 4, Reset = now.AddDays(5) },
+        new QuotaWindow { Label = "Gemini · 5h", Pct = 18, Reset = now.AddHours(3) },
+    };
+    var p5h = AiSlots.PickQuotaWindow(agyWins, false, "5h", now);
+    var pWk = AiSlots.PickQuotaWindow(agyWins, false, "weekly", now);
+    var expiredWins = new[]
+    {
+        new QuotaWindow { Label = "5-hour", Pct = 99, Reset = now.AddMinutes(-10) },
+        new QuotaWindow { Label = "Weekly", Pct = 50, Reset = now.AddDays(2) },
+    };
+    var pExp = AiSlots.PickQuotaWindow(expiredWins, true, "5h", now);
+    bool winOk = p5h?.Label == "Gemini · 5h" && pWk?.Label == "Gemini · weekly" && pExp?.Label == "Weekly";
+
+    bool ok = mig1 && mig2 && mig3 && swap1 && swap2 && solo && winOk;
+    Console.WriteLine(ok ? "AISLOTS OK" : $"AISLOTS GAGAL m1={mig1} m2={mig2} m3={mig3} s1={swap1} s2={swap2} solo={solo} win={winOk}");
+    if (!ok) fail++;
+}
+
+// Self-check Antigravity internal conversations -> worker rows & merge order
+{
+    var now = new DateTimeOffset(2026, 11, 27, 1, 30, 0, TimeSpan.FromHours(7));
+    string json = $@"{{
+      ""conversations"": [
+        {{ ""id"": ""c1"", ""metadata"": {{ ""createTime"": ""{now.AddMinutes(-10):O}"" }}, ""annotations"": {{ ""title"": ""Fix AI Tab"" }}, ""state"": {{ ""runState"": ""RUN_STATE_RUNNING"", ""updateTime"": ""{now.AddMinutes(-1):O}"" }} }},
+        {{ ""id"": ""c2"", ""metadata"": {{ ""createTime"": ""{now.AddMinutes(-40):O}"", ""parentConversationId"": ""c1"" }}, ""state"": {{ ""summary"": ""Audit helper subagent"", ""runState"": ""RUN_STATE_CANCELLING"", ""updateTime"": ""{now.AddMinutes(-2):O}"" }} }},
+        {{ ""id"": ""c3"", ""metadata"": {{ ""createTime"": ""{now.AddHours(-3):O}"" }}, ""annotations"": {{ ""title"": ""Old chat"" }}, ""state"": {{ ""runState"": ""RUN_STATE_IDLE"", ""updateTime"": ""{now.AddHours(-2):O}"" }} }},
+        {{ ""id"": ""c4"", ""metadata"": {{ ""createTime"": ""{now.AddMinutes(-20):O}"" }}, ""annotations"": {{ ""title"": ""Recent idle"" }}, ""state"": {{ ""runState"": ""RUN_STATE_IDLE"", ""updateTime"": ""{now.AddMinutes(-15):O}"" }} }}
+      ]
+    }}";
+    var parsed = AiTaskParse.ParseAgyConversations(json);
+    var parents = new System.Collections.Generic.Dictionary<string, string> { ["c1"] = "Fix AI Tab" };
+    var agyRows = AiTaskParse.AgyEntriesToWorkers(parsed, now, parents);
+    bool agyOk = parsed.Count == 4 && agyRows.Count == 3
+        && agyRows[0].State == "BERJALAN" && agyRows[0].Info.Repo == "AGY"
+        && agyRows[1].State == "BERJALAN" && agyRows[1].Info.Phase == "membatalkan" && agyRows[1].Info.Repo == "AGY sub" && agyRows[1].Info.Group == "Fix AI Tab"
+        && agyRows[2].State == "SELESAI" && agyRows[2].Info.Name == "Recent idle";
+
+    var deadCli = new WorkerRow(new WorkerInfo("cli-dead", "zaxlet", "MATI", "mati", "m", 8, now.AddMinutes(-5), now.AddMinutes(-5), 1, Array.Empty<string>()), "MATI");
+    var merged = AiTaskScan.MergeWorkers(new[] { deadCli }, agyRows);
+    bool mergeOk = merged.Count == 4 && merged[0].State == "BERJALAN" && merged[1].State == "BERJALAN" && merged[2].State == "MATI" && merged[3].State == "SELESAI";
+
+    bool ok = agyOk && mergeOk;
+    Console.WriteLine(ok ? "AGYWORKERS OK" : $"AGYWORKERS GAGAL agy={agyOk} merge={mergeOk}");
+    if (!ok) fail++;
+}
+
+// Self-check manual image resolution + crop/stretch
+{
+    bool d1 = ImageResize.TryResolveDimensions(4000, 3000, 1080, 1080, out int rw1, out int rh1) && rw1 == 1080 && rh1 == 1080;
+    bool d2 = ImageResize.TryResolveDimensions(4000, 2000, 1000, null, out int rw2, out int rh2) && rw2 == 1000 && rh2 == 500;
+    bool d3 = ImageResize.TryResolveDimensions(4000, 2000, null, 500, out int rw3, out int rh3) && rw3 == 1000 && rh3 == 500;
+    bool d4 = !ImageResize.TryResolveDimensions(4000, 2000, null, null, out _, out _);
+    bool dimOk = d1 && d2 && d3 && d4;
+
+    bool asp1 = !ImageResize.AspectDiffers(4000, 3000, 800, 600);
+    bool asp2 = !ImageResize.AspectDiffers(1000, 750, 333, 250);
+    bool asp3 = ImageResize.AspectDiffers(4000, 3000, 1080, 1080);
+    bool aspOk = asp1 && asp2 && asp3;
+
+    var c1 = ImageResize.ComputeCenterCrop(200, 100, 100, 100);
+    var c2 = ImageResize.ComputeCenterCrop(100, 200, 200, 100);
+    bool cropRectOk = c1 == new CropRect(50, 0, 100, 100) && c2 == new CropRect(0, 75, 100, 50);
+
+    // 20x10 image: red left/right edges (x < 5 or x >= 15), blue center (5 <= x < 15)
+    int sw = 20, sh = 10, sStride = sw * 4;
+    var src = new byte[sStride * sh];
+    for (int y = 0; y < sh; y++)
+    {
+        for (int x = 0; x < sw; x++)
+        {
+            int idx = y * sStride + x * 4;
+            bool center = x >= 5 && x < 15;
+            src[idx] = center ? (byte)255 : (byte)0;       // B
+            src[idx + 1] = 0;                               // G
+            src[idx + 2] = center ? (byte)0 : (byte)255;   // R
+            src[idx + 3] = 255;
+        }
+    }
+    var cropped = ImageResize.ResizeBgr32(src, sw, sh, sStride, 10, 10, ImageFitMode.Crop);
+    var stretched = ImageResize.ResizeBgr32(src, sw, sh, sStride, 10, 10, ImageFitMode.Stretch);
+    var upscaled = ImageResize.ResizeBgr32(src, sw, sh, sStride, 40, 20, ImageFitMode.Crop);
+    bool cropPxOk = cropped.Length == 10 * 10 * 4 && cropped[0] == 255 && cropped[2] == 0 && cropped[9 * 4] == 255 && cropped[9 * 4 + 2] == 0;
+    bool stretchPxOk = stretched.Length == 10 * 10 * 4 && stretched[0] == 0 && stretched[2] == 255 && stretched[9 * 4] == 0 && stretched[9 * 4 + 2] == 255;
+    bool upOk = upscaled.Length == 40 * 20 * 4;
+
+    bool ok = dimOk && aspOk && cropRectOk && cropPxOk && stretchPxOk && upOk;
+    Console.WriteLine(ok ? "IMAGERESIZE OK" : $"IMAGERESIZE GAGAL dim={dimOk} asp={aspOk} rect={cropRectOk} cropPx={cropPxOk} strPx={stretchPxOk} up={upOk}");
+    if (!ok) fail++;
+}
+
+// Self-check Antigravity session summary aggregation
+{
+    long tToday = 1_700_000_000;
+    long tWeek = tToday - 2 * 86400;
+    long tMonth = tToday - 5 * 86400;
+    var sess1 = new (long Ts, long Tok)[] { (tToday - 3600, 100), (tToday + 10, 250), (tToday + 20, 150) }; // spans yesterday & today
+    var sess2 = new (long Ts, long Tok)[] { (tMonth + 100, 500) };                                        // month only
+    var sess3 = new (long Ts, long Tok)[] { (tMonth - 100, 999) };                                        // older than month & week
+    var sum = AiSlots.AggregateAgySessions(new[] { sess1, sess2, sess3 }, tToday, tWeek, tMonth);
+    var emptySum = AiSlots.AggregateAgySessions(Array.Empty<(long, long)[]>(), tToday, tWeek, tMonth);
+    bool ok = sum.HasData
+        && sum.Today == new AgyPeriodStats(1, 2, 400)
+        && sum.Week == new AgyPeriodStats(1, 3, 500)
+        && sum.Month == new AgyPeriodStats(2, 4, 1000)
+        && !emptySum.HasData && emptySum.Today.Sessions == 0 && emptySum.Month.Tokens == 0;
+    Console.WriteLine(ok ? "AGYSTATS OK" : $"AGYSTATS GAGAL today={sum.Today} week={sum.Week} month={sum.Month}");
     if (!ok) fail++;
 }
 

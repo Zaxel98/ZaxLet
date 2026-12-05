@@ -11,13 +11,6 @@ using System.Threading.Tasks;
 
 namespace ZaxLet;
 
-public sealed class QuotaWindow
-{
-    public string Label { get; set; }
-    public double Pct { get; set; }
-    public DateTimeOffset? Reset { get; set; }
-}
-
 public sealed class ProviderUsage
 {
     public string Name, Plan, Error;
@@ -49,6 +42,7 @@ public sealed class UsageService
 
     static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(12) };
+    static readonly HttpClient LocalHttp = new() { Timeout = TimeSpan.FromSeconds(3) };
     const double AlertSec = 8;
     const double ResetSlackMin = 2;   // a few seconds of jitter tolerance on Codex reset_after_seconds
     readonly SemaphoreSlim _gate = new(1, 1);
@@ -72,6 +66,7 @@ public sealed class UsageService
         public string CodexPlan { get; set; }
         // also read by Middleman (hydrogen-worker skill) to pick a stage: last read time per source, so stale data is detected
         public List<QuotaWindow> Agy { get; set; } = new();
+        public string AgyPlan { get; set; }
         public string ClaudeSource { get; set; }
         public DateTimeOffset? ClaudeAt { get; set; }
         public DateTimeOffset? AgyAt { get; set; }
@@ -86,8 +81,10 @@ public sealed class UsageService
         {
             Claude.Windows = c.Claude ?? new(); Claude.Plan = c.ClaudePlan; _claudeAt = c.ClaudeAt;
             Codex.Windows = c.Codex ?? new(); Codex.Plan = c.CodexPlan;
+            Agy.Windows = c.Agy ?? new(); Agy.Plan = c.AgyPlan; _agyAt = c.AgyAt;
             if (Claude.Windows.Count > 0) Claude.Error = L.T("data lama");
             if (Codex.Windows.Count > 0) Codex.Error = L.T("data lama");
+            if (Agy.Windows.Count > 0) Agy.Error = L.T("data lama");
         }
     }
 
@@ -95,8 +92,17 @@ public sealed class UsageService
     void SaveCache() { lock (_cacheLock) Store.Save("usage-cache.json", new Cache
     {
         Claude = Claude.Windows, Codex = Codex.Windows, ClaudePlan = Claude.Plan, CodexPlan = Codex.Plan,
-        Agy = Agy.Windows, ClaudeSource = Claude.Source, ClaudeAt = _claudeAt, AgyAt = _agyAt
+        Agy = Agy.Windows, AgyPlan = Agy.Plan, ClaudeSource = Claude.Source, ClaudeAt = _claudeAt, AgyAt = _agyAt
     }); }
+
+    public ProviderUsage ByKey(string key) => key switch
+    {
+        "antigravity" => Agy,
+        "codex" => Codex,
+        _ => Claude,
+    };
+
+    public void InvalidateNext() => _claudeNext = _codexNext = _agyNext = DateTime.MinValue;
 
     /// <summary>Quota only (lightweight), for idle pill; heavy log scanning only when the Usage tab is opened.</summary>
     public async Task RefreshQuotaAsync()
@@ -117,7 +123,7 @@ public sealed class UsageService
         while (true)
         {
             await Task.Delay(TimeSpan.FromSeconds(15));   // AgyQuota itself enforces a 60s interval (_agyNext); short tick so it doesn't slip to 2 minutes
-            if (!Settings.Cur.CodexOn || Settings.Cur.Slot2 != "antigravity" || !await _gate.WaitAsync(0)) continue;
+            if (!Settings.Cur.UsesProvider("antigravity") || !await _gate.WaitAsync(0)) continue;
             try { await AgyQuota(); Changed?.Invoke(); }
             catch (Exception ex) { App.Log(ex); }
             finally { _gate.Release(); }
@@ -138,10 +144,16 @@ public sealed class UsageService
         finally { _gate.Release(); }
     }
 
+    public AgySummary AgyStats { get; private set; }
+
     void ScanAgy()
     {
-        if (!Settings.Cur.CodexOn || Settings.Cur.Slot2 != "antigravity") return;
-        (Agy.TodayTok, Agy.WeekTok, Agy.MonthTok) = AgyLog.Scan();
+        if (!(Settings.Cur.UsesProvider("antigravity") || (Settings.Cur.EffectiveSlot2 == "off" && Settings.Cur.ShowPonytail && AgyLog.Available))) return;
+        var sum = AgyLog.Scan();
+        AgyStats = sum;
+        Agy.TodayTok = sum.Today.Tokens;
+        Agy.WeekTok = sum.Week.Tokens;
+        Agy.MonthTok = sum.Month.Tokens;
         Agy.Updated = DateTime.Now;
     }
 
@@ -294,7 +306,7 @@ public sealed class UsageService
     }
     async Task ClaudeQuota()
     {
-        if (!Settings.Cur.ClaudeOn || DateTime.UtcNow < _claudeNext) return;
+        if (!Settings.Cur.UsesProvider("claude") || DateTime.UtcNow < _claudeNext) return;
         try
         {
             var path = Path.Combine(ClaudeDir, ".credentials.json");
@@ -437,67 +449,164 @@ public sealed class UsageService
         into.Add(new QuotaWindow { Label = label, Pct = u.GetDouble(), Reset = reset });
     }
 
-    // ---------- Antigravity quota: the app's local language server (127.0.0.1, CSRF token from its daemon file) ----------
+    // ---------- Antigravity quota & internal conversations: local language server (127.0.0.1, CSRF token from daemon file) ----------
     public readonly ProviderUsage Agy = new() { Name = "Antigravity" };
     DateTime _agyNext = DateTime.MinValue;
 
-    async Task AgyQuota()
+    internal static List<(int Port, string Token)> FindAgyHubs()
     {
-        if (!Settings.Cur.CodexOn || Settings.Cur.Slot2 != "antigravity" || DateTime.UtcNow < _agyNext) return;
-        try
+        var candidates = new List<(int Prio, int Order, int Port, string Token)>();
+        var dir = Path.Combine(Home, ".gemini", "antigravity", "daemon");
+        if (!Directory.Exists(dir)) return new();
+
+        int order = 0;
+        foreach (var f in new DirectoryInfo(dir).GetFiles("hub_*.json").OrderByDescending(x => x.LastWriteTimeUtc))
         {
-            string port = null, tok = null;
-            var dir = Path.Combine(Home, ".gemini", "antigravity", "daemon");
-            if (Directory.Exists(dir))
-                foreach (var f in new DirectoryInfo(dir).GetFiles("hub_*.json").OrderByDescending(x => x.LastWriteTimeUtc))
+            try
+            {
+                using var d = JsonDocument.Parse(File.ReadAllText(f.FullName));
+                int pid = d.RootElement.GetProperty("pid").GetInt32();
+                int port = d.RootElement.GetProperty("httpPort").GetInt32();
+                string tok = d.RootElement.GetProperty("csrfToken").GetString();
+                if (port <= 0 || string.IsNullOrEmpty(tok)) continue;
+
+                using var p = System.Diagnostics.Process.GetProcessById(pid);   // stale file from a dead session: skip
+                if (p.HasExited) continue;
+
+                int prio = 1;
+                try
+                {
+                    var pname = p.ProcessName ?? "";
+                    if (pname.Contains("language_server", StringComparison.OrdinalIgnoreCase)
+                        || pname.Contains("antigravity", StringComparison.OrdinalIgnoreCase))
+                        prio = 0;
+                    else if (!string.IsNullOrEmpty(pname))
+                        continue;   // PID reused by an unrelated process
+                }
+                catch { }
+                candidates.Add((prio, order++, port, tok));
+            }
+            catch { }
+        }
+
+        var result = new List<(int Port, string Token)>();
+        var seen = new HashSet<(int, string)>();
+        foreach (var c in candidates.OrderBy(x => x.Prio).ThenBy(x => x.Order))
+            if (seen.Add((c.Port, c.Token))) result.Add((c.Port, c.Token));
+        return result;
+    }
+
+    static async Task<JsonDocument> PostAgyRpcAsync(HttpClient client, int port, string tok, string service, string method, string body)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{port}/{service}/{method}")
+        { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        req.Headers.Add("X-Codeium-Csrf-Token", tok);
+        req.Headers.Add("x-antigravity-csrf-token", tok);
+        req.Headers.Add("Connect-Protocol-Version", "1");
+        using var res = await client.SendAsync(req);
+        if (!res.IsSuccessStatusCode) throw new UsageException($"HTTP {(int)res.StatusCode}");
+        return JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+    }
+
+    public async Task<List<WorkerRow>> FetchAgyWorkersAsync()
+    {
+        var hubs = FindAgyHubs();
+        if (hubs.Count == 0) return new();
+
+        foreach (var (port, tok) in hubs)
+        {
+            try
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{port}/product.v1.ConversationService/ListConversations")
+                { Content = new StringContent("{\"pageSize\":15,\"includeArchived\":false}", Encoding.UTF8, "application/json") };
+                req.Headers.Add("x-antigravity-csrf-token", tok);
+                req.Headers.Add("Connect-Protocol-Version", "1");
+                using var res = await LocalHttp.SendAsync(req);
+                if (!res.IsSuccessStatusCode) continue;
+
+                var topJson = await res.Content.ReadAsStringAsync();
+                var top = AiTaskParse.ParseAgyConversations(topJson);
+                var now = DateTimeOffset.Now;
+                var parents = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var e in top) parents[e.Id] = e.Title;
+
+                var activeTop = top
+                    .Where(e => e.RunState is "RUN_STATE_RUNNING" or "RUN_STATE_CANCELLING"
+                        || (e.Updated != DateTimeOffset.MinValue && now - e.Updated <= TimeSpan.FromHours(1)))
+                    .Take(5)
+                    .ToList();
+
+                var childTasks = activeTop.Select(async p =>
                 {
                     try
                     {
-                        using var d = JsonDocument.Parse(File.ReadAllText(f.FullName));
-                        using var p = System.Diagnostics.Process.GetProcessById(d.RootElement.GetProperty("pid").GetInt32());   // stale file from a dead session: skip
-                        if (p.HasExited) continue;
-                        port = d.RootElement.GetProperty("httpPort").GetInt32().ToString();
-                        tok = d.RootElement.GetProperty("csrfToken").GetString();
-                        break;
+                        var body = JsonSerializer.Serialize(new { pageSize = 20, parentConversationId = p.Id });
+                        using var creq = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{port}/product.v1.ConversationService/ListConversations")
+                        { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+                        creq.Headers.Add("x-antigravity-csrf-token", tok);
+                        creq.Headers.Add("Connect-Protocol-Version", "1");
+                        using var cres = await LocalHttp.SendAsync(creq);
+                        if (!cres.IsSuccessStatusCode) return new List<AgyConvEntry>();
+                        return AiTaskParse.ParseAgyConversations(await cres.Content.ReadAsStringAsync());
                     }
-                    catch { }
-                }
-            if (port == null) { Agy.Error = L.T("buka Antigravity"); _agyNext = DateTime.UtcNow.AddSeconds(30); return; }
-            async Task<JsonDocument> Rpc(string method)
-            {
-                using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{port}/exa.language_server_pb.LanguageServerService/{method}")
-                { Content = new StringContent("{\"metadata\":{\"ideName\":\"antigravity\",\"extensionName\":\"antigravity\",\"locale\":\"en\"}}", Encoding.UTF8, "application/json") };
-                req.Headers.Add("X-Codeium-Csrf-Token", tok);
-                req.Headers.Add("Connect-Protocol-Version", "1");
-                using var res = await Http.SendAsync(req);
-                if (!res.IsSuccessStatusCode) throw new UsageException($"HTTP {(int)res.StatusCode}");
-                return JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+                    catch { return new List<AgyConvEntry>(); }
+                }).ToArray();
+
+                var childLists = await Task.WhenAll(childTasks);
+                var all = new List<AgyConvEntry>(top);
+                foreach (var cl in childLists) all.AddRange(cl);
+                return AiTaskParse.AgyEntriesToWorkers(all, now, parents);
             }
-            using (var us = await Rpc("GetUserStatus"))
-                Agy.Plan = us.RootElement.TryGetProperty("userStatus", out var u) && u.TryGetProperty("planStatus", out var ps) && ps.TryGetProperty("planInfo", out var pi) && pi.TryGetProperty("planName", out var pn) && pn.ValueKind == JsonValueKind.String ? pn.GetString() : null;
-            // model groups, each group has weekly and/or 5h buckets (same as Antigravity Usage popup)
-            var wins = new List<QuotaWindow>();
-            using (var qs = await Rpc("RetrieveUserQuotaSummary"))
-                if (qs.RootElement.TryGetProperty("response", out var rsp) && rsp.TryGetProperty("groups", out var groups) && groups.ValueKind == JsonValueKind.Array)
-                    foreach (var g in groups.EnumerateArray())
-                    {
-                        var gn = g.TryGetProperty("displayName", out var dn) && dn.ValueKind == JsonValueKind.String ? dn.GetString() : "?";
-                        if (gn.Contains("Claude and GPT", StringComparison.OrdinalIgnoreCase)) continue;
-                        gn = gn.Replace("Gemini Models", "Gemini");
-                        if (!g.TryGetProperty("buckets", out var bs) || bs.ValueKind != JsonValueKind.Array) continue;
-                        foreach (var b in bs.EnumerateArray())
-                        {
-                            if (!b.TryGetProperty("remainingFraction", out var rf) || rf.ValueKind != JsonValueKind.Number) continue;
-                            var win = b.TryGetProperty("window", out var wn) && wn.ValueKind == JsonValueKind.String ? wn.GetString() : "";
-                            DateTimeOffset? reset = b.TryGetProperty("resetTime", out var rt) && rt.ValueKind == JsonValueKind.String && DateTimeOffset.TryParse(rt.GetString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var rd) ? rd : null;
-                            wins.Add(new QuotaWindow { Label = gn + " · " + (win == "5h" ? "5h" : "weekly"), Pct = Math.Clamp((1 - rf.GetDouble()) * 100, 0, 100), Reset = reset });
-                        }
-                    }
-            Agy.Windows = wins;
-            Agy.Error = wins.Count == 0 ? L.T("kuota tidak ditemukan di respons Antigravity") : null;
-            if (wins.Count > 0) { lock (_cacheLock) _agyAt = DateTimeOffset.Now; SaveCache(); }
-            _agyNext = DateTime.UtcNow.AddSeconds(Math.Clamp(Settings.Cur.UsageRefreshSec, 1, 60));   // local and cheap: at most every minute, Claude/Codex interval does not apply
-            CheckAlerts(Agy);
+            catch { }
+        }
+        return new();
+    }
+
+    async Task AgyQuota()
+    {
+        if (!Settings.Cur.UsesProvider("antigravity") || DateTime.UtcNow < _agyNext) return;
+        try
+        {
+            var hubs = FindAgyHubs();
+            if (hubs.Count == 0) { Agy.Error = L.T("buka Antigravity"); _agyNext = DateTime.UtcNow.AddSeconds(30); return; }
+
+            Exception lastEx = null;
+            foreach (var (port, tok) in hubs)
+            {
+                try
+                {
+                    const string svc = "exa.language_server_pb.LanguageServerService";
+                    const string meta = "{\"metadata\":{\"ideName\":\"antigravity\",\"extensionName\":\"antigravity\",\"locale\":\"en\"}}";
+                    using (var us = await PostAgyRpcAsync(Http, port, tok, svc, "GetUserStatus", meta))
+                        Agy.Plan = us.RootElement.TryGetProperty("userStatus", out var u) && u.TryGetProperty("planStatus", out var ps) && ps.TryGetProperty("planInfo", out var pi) && pi.TryGetProperty("planName", out var pn) && pn.ValueKind == JsonValueKind.String ? pn.GetString() : null;
+                    // model groups, each group has weekly and/or 5h buckets (same as Antigravity Usage popup)
+                    var wins = new List<QuotaWindow>();
+                    using (var qs = await PostAgyRpcAsync(Http, port, tok, svc, "RetrieveUserQuotaSummary", meta))
+                        if (qs.RootElement.TryGetProperty("response", out var rsp) && rsp.TryGetProperty("groups", out var groups) && groups.ValueKind == JsonValueKind.Array)
+                            foreach (var g in groups.EnumerateArray())
+                            {
+                                var gn = g.TryGetProperty("displayName", out var dn) && dn.ValueKind == JsonValueKind.String ? dn.GetString() : "?";
+                                if (gn.Contains("Claude and GPT", StringComparison.OrdinalIgnoreCase)) continue;
+                                gn = gn.Replace("Gemini Models", "Gemini");
+                                if (!g.TryGetProperty("buckets", out var bs) || bs.ValueKind != JsonValueKind.Array) continue;
+                                foreach (var b in bs.EnumerateArray())
+                                {
+                                    if (!b.TryGetProperty("remainingFraction", out var rf) || rf.ValueKind != JsonValueKind.Number) continue;
+                                    var win = b.TryGetProperty("window", out var wn) && wn.ValueKind == JsonValueKind.String ? wn.GetString() : "";
+                                    DateTimeOffset? reset = b.TryGetProperty("resetTime", out var rt) && rt.ValueKind == JsonValueKind.String && DateTimeOffset.TryParse(rt.GetString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var rd) ? rd : null;
+                                    wins.Add(new QuotaWindow { Label = gn + " · " + (win == "5h" ? "5h" : "weekly"), Pct = Math.Clamp((1 - rf.GetDouble()) * 100, 0, 100), Reset = reset });
+                                }
+                            }
+                    Agy.Windows = wins;
+                    Agy.Error = wins.Count == 0 ? L.T("kuota tidak ditemukan di respons Antigravity") : null;
+                    if (wins.Count > 0) { lock (_cacheLock) _agyAt = DateTimeOffset.Now; SaveCache(); }
+                    _agyNext = DateTime.UtcNow.AddSeconds(Math.Clamp(Settings.Cur.UsageRefreshSec, 1, 60));   // local and cheap: at most every minute, Claude/Codex interval does not apply
+                    CheckAlerts(Agy);
+                    return;
+                }
+                catch (Exception ex) { lastEx = ex; }
+            }
+            if (lastEx != null) throw lastEx;
         }
         catch (Exception ex) { Agy.Error = Why(ex); _agyNext = DateTime.UtcNow.AddMinutes(2); App.Log(ex); }
     }
@@ -505,7 +614,7 @@ public sealed class UsageService
     // ---------- Codex quota ----------
     async Task CodexQuota()
     {
-        if (!Settings.Cur.CodexOn || Settings.Cur.Slot2 != "codex" || DateTime.UtcNow < _codexNext) return;
+        if (!Settings.Cur.UsesProvider("codex") || DateTime.UtcNow < _codexNext) return;
         try
         {
             var path = Path.Combine(CodexDir, "auth.json");
@@ -569,8 +678,8 @@ public sealed class UsageService
     // ---------- tokens & cost from local logs (incremental) ----------
     void ScanAll()
     {
-        try { ScanDir(Path.Combine(ClaudeDir, "projects"), true); } catch (Exception ex) { App.Log(ex); }
-        try { ScanDir(Path.Combine(CodexDir, "sessions"), false); } catch (Exception ex) { App.Log(ex); }
+        if (Settings.Cur.UsesProvider("claude")) try { ScanDir(Path.Combine(ClaudeDir, "projects"), true); } catch (Exception ex) { App.Log(ex); }
+        if (Settings.Cur.UsesProvider("codex")) try { ScanDir(Path.Combine(CodexDir, "sessions"), false); } catch (Exception ex) { App.Log(ex); }
         var cutoff = DateOnly.FromDateTime(UsagePeriod.Oldest(DateTime.Now));
         foreach (var d in _cDay.Keys.Where(k => k < cutoff).ToList()) _cDay.Remove(d);
         foreach (var d in _xDay.Keys.Where(k => k < cutoff).ToList()) _xDay.Remove(d);

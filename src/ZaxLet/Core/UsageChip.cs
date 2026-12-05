@@ -33,13 +33,7 @@ public sealed class UsageChip : StackPanel
     public bool Update(ProviderUsage u, bool enabled)
     {
         var s = Settings.Cur;
-        QuotaWindow w = null;
-        if (enabled)
-        {
-            var want = s.IdleUsageWindow == "weekly" ? "Weekly" : "5-hour";
-            bool Live(QuotaWindow q) => !(u.Error != null && q.Reset != null && q.Reset < DateTimeOffset.Now);
-            w = u.Windows.FirstOrDefault(q => q.Label == want && Live(q)) ?? u.Windows.FirstOrDefault(Live);
-        }
+        QuotaWindow w = enabled ? AiSlots.PickQuotaWindow(u.Windows, u.Error != null, s.IdleUsageWindow, DateTimeOffset.Now) : null;
         Visibility = w == null ? Visibility.Collapsed : Visibility.Visible;
         if (w == null) { Key = ""; return false; }
 

@@ -14,14 +14,18 @@ namespace ZaxLet;
 static class AgyLog
 {
     static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-    static readonly Dictionary<string, (DateTime Mt, long Len, List<(long Ts, long Tok)> Ev)> _cache = new();
+    static readonly Dictionary<string, (DateTime DbMt, long DbLen, DateTime WalMt, long WalLen, List<(long Ts, long Tok)> Ev)> _cache = new();
 
-    public static (long Today, long Week, long Month) Scan()
+    public static bool Available =>
+        Directory.Exists(Path.Combine(Home, ".gemini", "antigravity", "conversations"))
+        || Directory.Exists(Path.Combine(Home, ".gemini", "antigravity-cli", "conversations"));
+
+    public static AgySummary Scan()
     {
         var now = DateTime.Now;
         long today = new DateTimeOffset(now.Date).ToUnixTimeSeconds(), week = new DateTimeOffset(UsagePeriod.WeekStart(now)).ToUnixTimeSeconds(),
              month = new DateTimeOffset(UsagePeriod.MonthStart(now)).ToUnixTimeSeconds(), oldest = Math.Min(week, month);
-        long t = 0, w = 0, m = 0;
+        var activeSessions = new List<IReadOnlyList<(long Ts, long Tok)>>();
         var live = new HashSet<string>();
         foreach (var dir in new[] { Path.Combine(Home, ".gemini", "antigravity", "conversations"), Path.Combine(Home, ".gemini", "antigravity-cli", "conversations") })
         {
@@ -30,18 +34,29 @@ static class AgyLog
             {
                 if (Path.GetFileName(f).StartsWith("conversation_summaries")) continue;
                 var fi = new FileInfo(f); live.Add(f);
-                // files last modified before the oldest period cannot contain its steps
-                if (new DateTimeOffset(fi.LastWriteTime).ToUnixTimeSeconds() < oldest) continue;
-                if (!_cache.TryGetValue(f, out var c) || c.Mt != fi.LastWriteTimeUtc || c.Len != fi.Length)
+                var walPath = f + "-wal";
+                DateTime walMt = DateTime.MinValue;
+                long walLen = 0;
+                DateTime latestLocal = fi.LastWriteTime;
+                if (File.Exists(walPath))
                 {
-                    c = (fi.LastWriteTimeUtc, fi.Length, Read(f));
+                    var wfi = new FileInfo(walPath);
+                    walMt = wfi.LastWriteTimeUtc;
+                    walLen = wfi.Length;
+                    if (wfi.LastWriteTime > latestLocal) latestLocal = wfi.LastWriteTime;
+                }
+                // files last modified before the oldest period cannot contain its steps
+                if (new DateTimeOffset(latestLocal).ToUnixTimeSeconds() < oldest) continue;
+                if (!_cache.TryGetValue(f, out var c) || c.DbMt != fi.LastWriteTimeUtc || c.DbLen != fi.Length || c.WalMt != walMt || c.WalLen != walLen)
+                {
+                    c = (fi.LastWriteTimeUtc, fi.Length, walMt, walLen, Read(f));
                     _cache[f] = c;
                 }
-                foreach (var (ts, tok) in c.Ev) { if (ts >= today) t += tok; if (ts >= week) w += tok; if (ts >= month) m += tok; }
+                activeSessions.Add(c.Ev);
             }
         }
         foreach (var k in _cache.Keys.Where(k => !live.Contains(k)).ToList()) _cache.Remove(k);
-        return (t, w, m);
+        return AiSlots.AggregateAgySessions(activeSessions, today, week, month);
     }
 
     static List<(long, long)> Read(string path)

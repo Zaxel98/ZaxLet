@@ -78,9 +78,8 @@ public static class UiTest
 
         try
         {
-            var prevClaudeOn = Settings.Cur.ClaudeOn; var prevCodexOn = Settings.Cur.CodexOn;
-            var prevSlot2 = Settings.Cur.Slot2; var prevCost = Settings.Cur.ShowCost;
-            Settings.Cur.ClaudeOn = true; Settings.Cur.CodexOn = true; Settings.Cur.Slot2 = "antigravity";
+            var prevSlot1 = Settings.Cur.Slot1; var prevSlot2 = Settings.Cur.Slot2; var prevCost = Settings.Cur.ShowCost;
+            Settings.Cur.Slot1 = "claude"; Settings.Cur.Slot2 = "antigravity";
             Settings.Cur.ShowCost = true;
             var now = DateTimeOffset.Now;
             var claude = new ProviderUsage
@@ -110,8 +109,8 @@ public static class UiTest
                     ? new BurnProjection(true, true, TimeSpan.FromMinutes(45), 18.5)
                     : new BurnProjection(true, false, null, 2.0));
             Shot(aiBig, "tab-ai-big", 660, 262);
-            Settings.Cur.ClaudeOn = prevClaudeOn; Settings.Cur.CodexOn = prevCodexOn;
-            Settings.Cur.Slot2 = prevSlot2; Settings.Cur.ShowCost = prevCost;
+            Settings.Cur.Slot1 = prevSlot1; Settings.Cur.Slot2 = prevSlot2; Settings.Cur.ShowCost = prevCost;
+            Settings.Cur.EnsureSlots();
             log.AppendLine("ok tab ai-big");
         }
         catch (Exception ex) { log.AppendLine("GAGAL tab ai-big: " + ex); }

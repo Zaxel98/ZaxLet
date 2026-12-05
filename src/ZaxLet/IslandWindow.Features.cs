@@ -269,18 +269,12 @@ public partial class IslandWindow
             var dt = di.DriveType;
             if (dt is not (System.IO.DriveType.Removable or System.IO.DriveType.Fixed))
             {
-                if (UsbDrives.NoteArrival(drv))
-                {
-                    UsbDrives.IsRemovable(drv, out var skipDiag);
-                    App.Log(new Exception(skipDiag));
-                }
+                UsbDrives.NoteArrival(drv);
                 return;
             }
             if (!di.IsReady) return;
             if (!UsbDrives.NoteArrival(drv)) return;
-            bool ok = UsbDrives.IsRemovable(drv, out var diag);
-            App.Log(new Exception(diag));
-            if (!ok) return;
+            if (!UsbDrives.IsRemovable(drv)) return;
             string label = "";
             try { label = di.VolumeLabel?.Trim() ?? ""; } catch { }
             string msg = L.F("Flashdisk {0}:", drv) + (label.Length > 0 ? $" · {label}" : "");

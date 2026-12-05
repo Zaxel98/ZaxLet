@@ -62,25 +62,75 @@ public static class FileCompress
 
     /// <summary>Compress image to JPEG with size <= targetBytes. Output is always JPEG.</summary>
     public static string ImageToTarget(string src, long targetBytes, CancellationToken ct) =>
-        ImageToTarget(src, targetBytes, ct, keepResolution: true, out _);
+        ImageToTarget(src, targetBytes, ct, keepResolution: true, out _, null, null, ImageFitMode.Crop);
 
     public static string ImageToTarget(string src, long targetBytes, CancellationToken ct, bool keepResolution) =>
-        ImageToTarget(src, targetBytes, ct, keepResolution, out _);
+        ImageToTarget(src, targetBytes, ct, keepResolution, out _, null, null, ImageFitMode.Crop);
 
-    public static string ImageToTarget(string src, long targetBytes, CancellationToken ct, bool keepResolution, out string methodNote)
+    public static string ImageToTarget(string src, long targetBytes, CancellationToken ct, bool keepResolution, out string methodNote) =>
+        ImageToTarget(src, targetBytes, ct, keepResolution, out methodNote, null, null, ImageFitMode.Crop);
+
+    public static bool TryReadImageDimensions(string src, out int width, out int height)
+    {
+        width = height = 0;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(src) || !File.Exists(src)) return false;
+            using var fs = new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var dec = BitmapDecoder.Create(fs, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+            if (dec.Frames.Count == 0) return false;
+            var f = dec.Frames[0];
+            width = f.PixelWidth;
+            height = f.PixelHeight;
+            ushort orientation = 1;
+            if (f.Metadata is BitmapMetadata meta)
+            {
+                try
+                {
+                    var q = meta.GetQuery("/app1/ifd/{ushort=274}") ?? meta.GetQuery("/ifd/{ushort=274}");
+                    if (q != null) orientation = Convert.ToUInt16(q, CultureInfo.InvariantCulture);
+                }
+                catch { }
+            }
+            if (orientation is 5 or 6 or 7 or 8) (width, height) = (height, width);
+            return width > 0 && height > 0;
+        }
+        catch { return false; }
+    }
+
+    public static string ImageToTarget(
+        string src, long targetBytes, CancellationToken ct, bool keepResolution, out string methodNote,
+        int? resizeWidth, int? resizeHeight, ImageFitMode fitMode = ImageFitMode.Crop)
     {
         ValidateSource(src, ref targetBytes);
         ct.ThrowIfCancellationRequested();
 
         long srcBytes = new FileInfo(src).Length;
-        long searchTarget = srcBytes > 1 ? Math.Min(targetBytes, srcBytes - 1) : targetBytes;
+        bool hasManualResize = resizeWidth != null || resizeHeight != null;
+        long searchTarget = (!hasManualResize && srcBytes > 1) ? Math.Min(targetBytes, srcBytes - 1) : targetBytes;
 
-        var (baseBmp, origLongSide) = DecodeImageNormalized(src, allowDecodeCap: !keepResolution);
+        var (baseBmp, origLongSide) = DecodeImageNormalized(src, allowDecodeCap: !hasManualResize && !keepResolution);
+        int targetW = baseBmp.PixelWidth, targetH = baseBmp.PixelHeight;
+        bool aspectChanged = false;
+        if (hasManualResize)
+        {
+            if (!ImageResize.TryResolveDimensions(baseBmp.PixelWidth, baseBmp.PixelHeight, resizeWidth, resizeHeight, out targetW, out targetH))
+                throw new InvalidOperationException(L.T("Isi lebar atau tinggi minimal 16 px."));
+            aspectChanged = ImageResize.AspectDiffers(baseBmp.PixelWidth, baseBmp.PixelHeight, targetW, targetH);
+            if (targetW != baseBmp.PixelWidth || targetH != baseBmp.PixelHeight)
+            {
+                var raw = CopyToBgr32(baseBmp, out int rw, out int rh, out int rStride);
+                var resized = ImageResize.ResizeBgr32(raw, rw, rh, rStride, targetW, targetH, fitMode);
+                baseBmp = CreateBgr32(resized, targetW, targetH, targetW * 4);
+            }
+        }
+
+        bool effectiveKeepRes = keepResolution || hasManualResize;
         long smallest = long.MaxValue;
         byte[] bestBytes = null;
         methodNote = null;
 
-        if (keepResolution)
+        if (effectiveKeepRes)
         {
             var sw = Stopwatch.StartNew();
             byte[] origRaw = CopyToBgr32(baseBmp, out int origW, out int origH, out int origStride);
@@ -197,13 +247,19 @@ public static class FileCompress
             }
         }
 
-        if (bestBytes == null || bestBytes.Length >= srcBytes)
+        if (bestBytes == null || (!hasManualResize && bestBytes.Length >= srcBytes))
         {
-            if (smallest >= srcBytes)
+            if (!hasManualResize && smallest >= srcBytes)
                 throw new InvalidOperationException(L.F("File sudah paling kecil ({0}); hasil kompresi tidak lebih kecil dari file asli.", FmtSize(srcBytes)));
-            if (keepResolution)
+            if (!hasManualResize && keepResolution)
                 throw new InvalidOperationException(L.F("Target tidak tercapai pada resolusi penuh. Ukuran terkecil: {0}. Hapus centang \"Pertahankan resolusi\" untuk mengecilkan ukuran piksel.", FmtSize(smallest)));
             throw new InvalidOperationException(L.F("Target tidak tercapai. Ukuran terkecil: {0}.", FmtSize(smallest)));
+        }
+
+        if (hasManualResize)
+        {
+            string fitNote = aspectChanged ? (fitMode == ImageFitMode.Crop ? " (crop)" : " (stretch)") : "";
+            methodNote = $"{targetW}×{targetH} px{fitNote}" + (string.IsNullOrEmpty(methodNote) ? "" : $" · {methodNote}");
         }
 
         var outPath = UniqueOutputPath(src, bestBytes.Length, ".jpg");
