@@ -7,14 +7,9 @@ using System.Windows.Threading;
 
 namespace ZaxLet;
 
-/// <summary>Clipboard history: click a row to copy it again, pin icon to pin, cross to delete.</summary>
-public sealed class ClipboardView : TabView
+/// <summary>Clipboard section of the Shelf tab: click a row to copy it again, pin icon to pin, cross to delete.</summary>
+public sealed class ClipboardView : Grid
 {
-    public override string Key => "clip";
-    public override string Glyph => "";
-    public override string Label => "Clipboard";
-    public override bool CenterV => false;
-
     readonly StackPanel _list = new();
     readonly TextBlock _hint = UI.T("", 11, UI.Faint);
     readonly TextBox _find;
@@ -22,24 +17,25 @@ public sealed class ClipboardView : TabView
 
     public ClipboardView()
     {
-        var root = UI.Rows(0, 0, -1);
-        var head = UI.Cols(-1, 0);
-        head.Children.Add(UI.T("Riwayat clipboard", 15, null, true));
-        head.Children.Add(UI.Btn(UI.T("Hapus semua", 11.5, UI.Dim), ClipboardHistory.Clear, UI.Card, 9, new Thickness(9, 3, 9, 3)).At(0, 1));
-        root.Children.Add(head);
+        var root = UI.Rows(0, -1);
         _find = new TextBox { FontSize = 12.5, Padding = new Thickness(8, 3, 8, 3) };
         var ph = new TextBlock { Text = L.T("Cari di riwayat…"), FontSize = 12.5, Foreground = UI.Faint, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(9, 0, 0, 0) };
         _find.TextChanged += (_, _) => { ph.Visibility = _find.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; Render(); };
-        var findBox = new Grid { Margin = new Thickness(0, 6, 0, 0) };
+        var findBox = new Grid();
         findBox.Children.Add(_find); findBox.Children.Add(ph);
-        root.Children.Add(findBox.At(1));
+        var head = UI.Cols(-1, 0);
+        head.Children.Add(findBox);
+        var clear = UI.Btn(UI.T("Hapus semua", 11.5, UI.Dim), ClipboardHistory.Clear, UI.Card, 9, new Thickness(9, 3, 9, 3));
+        clear.Margin = new Thickness(6, 0, 0, 0);
+        head.Children.Add(clear.At(0, 1));
+        root.Children.Add(head);
         var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Content = _list, Margin = new Thickness(0, 8, 0, 0) };
-        root.Children.Add(UI.Fade(scroll).At(2));
+        root.Children.Add(UI.Fade(scroll).At(1));
         Children.Add(root);
     }
 
-    public override void OnShow() { ClipboardHistory.Changed += OnChanged; Render(); }
-    public override void OnHide() => ClipboardHistory.Changed -= OnChanged;
+    public void OnShow() { ClipboardHistory.Changed += OnChanged; Render(); }
+    public void OnHide() => ClipboardHistory.Changed -= OnChanged;
 
     void OnChanged() { if (_dirty) return; _dirty = true; Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { _dirty = false; Render(); }); }
 

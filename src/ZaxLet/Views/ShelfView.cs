@@ -20,7 +20,9 @@ public sealed class ShelfView : TabView
     public override bool CenterV => false;
     public override double H => 188;
 
-    readonly TextBlock _title = UI.T("", 14, null, true);
+    readonly TextBlock _fileSeg = UI.T("File", 12, null, true), _clipSeg = UI.T("Clipboard", 12, null, true);
+    readonly Border _fileBtn, _clipBtn;
+    readonly ClipboardView _clip = new();
     readonly Border _chip;
     readonly TextBlock _chipText = UI.T("Sambung HP", 12), _camText = UI.T("Kamera", 12), _flipText = UI.T("", 12);
     readonly Border _camChip, _flipChip, _textChip;
@@ -30,22 +32,26 @@ public sealed class ShelfView : TabView
     public ShelfView()
     {
         var root = UI.Rows(0, -1);
-        var head = UI.Cols(-1, 0, 0, 0, 0);
+        var head = UI.Cols(0, -1, 0, 0, 0, 0);
         head.Margin = new Thickness(0, 0, 0, 8);
-        head.Children.Add(_title);
-        // chips grouped: [text] [camera · flip] [phone]; 12px gap between groups, 6px within a group; radius 8 like other buttons
+        _fileBtn = UI.Btn(_fileSeg, () => Pick(false), Brushes.Transparent, 8, new Thickness(12, 3, 12, 3));
+        _clipBtn = UI.Btn(_clipSeg, () => Pick(true), Brushes.Transparent, 8, new Thickness(12, 3, 12, 3));
+        var seg = new StackPanel { Orientation = Orientation.Horizontal };
+        seg.Children.Add(_fileBtn);
+        seg.Children.Add(_clipBtn);
+        head.Children.Add(new Border { Background = UI.Card, CornerRadius = new CornerRadius(10), Padding = new Thickness(2), Child = seg });
+        // File section: [camera · flip] [phone]; Clipboard section: [text to phone]. 12px gap between groups, 6px within a group
         _camChip = UI.Btn(_camText, ToggleCam, UI.CardOn, 8, new Thickness(10, 4, 10, 4));
         _camChip.Margin = new Thickness(0, 0, 6, 0);
         _textChip = UI.Btn(UI.T("Teks ke HP", 12), SendText, UI.CardOn, 8, new Thickness(10, 4, 10, 4));
-        _textChip.Margin = new Thickness(0, 0, 12, 0);
         _textChip.ToolTip = L.T("Kirim teks yang ada di clipboard PC ke clipboard HP");
-        head.Children.Add(_textChip.At(0, 1));
-        head.Children.Add(_camChip.At(0, 2));
+        head.Children.Add(_textChip.At(0, 2));
+        head.Children.Add(_camChip.At(0, 3));
         _flipChip = UI.Btn(_flipText, FlipCam, UI.CardOn, 8, new Thickness(10, 4, 10, 4));
         _flipChip.Margin = new Thickness(0, 0, 12, 0);
-        head.Children.Add(_flipChip.At(0, 3));
+        head.Children.Add(_flipChip.At(0, 4));
         _chip = UI.Btn(_chipText, TogglePhone, UI.CardOn, 8, new Thickness(10, 4, 10, 4));
-        head.Children.Add(_chip.At(0, 4));
+        head.Children.Add(_chip.At(0, 5));
         root.Children.Add(head);
         _body.AllowDrop = true;
         _body.Background = Brushes.Transparent;
@@ -65,12 +71,29 @@ public sealed class ShelfView : TabView
             }
         };
         root.Children.Add(_body.At(1));
+        root.Children.Add(_clip.At(1));
         Children.Add(root);
     }
 
     readonly System.Windows.Threading.DispatcherTimer _camT = new() { Interval = TimeSpan.FromSeconds(1) };
-    public override void OnShow() { Shelf.Changed += Render; _camT.Tick -= CamTick; _camT.Tick += CamTick; _camT.Start(); Render(); }
-    public override void OnHide() { Shelf.Changed -= Render; _camT.Stop(); }
+    public override void OnShow() { Shelf.Changed += Render; _camT.Tick -= CamTick; _camT.Tick += CamTick; _camT.Start(); Section(); }
+    public override void OnHide() { Shelf.Changed -= Render; _camT.Stop(); _clip.OnHide(); }
+
+    void Pick(bool clip)
+    {
+        if (Settings.Cur.ShelfClip == clip) return;
+        Settings.Cur.ShelfClip = clip;
+        UsageHook.Hit(clip ? "shelf:clipboard" : "shelf:file");
+        Section();
+    }
+
+    // clipboard history is only watched while its section is on screen
+    void Section()
+    {
+        _clip.OnHide();
+        if (Settings.Cur.ShelfClip) _clip.OnShow();
+        Render();
+    }
     void CamTick(object s, EventArgs e) => RefreshCam();
 
     // phone camera: toggle on/off and switch front/back directly from the tab
@@ -90,7 +113,10 @@ public sealed class ShelfView : TabView
 
     void RefreshCam()
     {
-        _camChip.Visibility = _flipChip.Visibility = _textChip.Visibility = _phone ? Visibility.Visible : Visibility.Collapsed;
+        bool clip = Settings.Cur.ShelfClip;
+        _textChip.Visibility = _phone && clip ? Visibility.Visible : Visibility.Collapsed;
+        _camChip.Visibility = _flipChip.Visibility = _phone && !clip ? Visibility.Visible : Visibility.Collapsed;
+        _chip.Visibility = clip ? Visibility.Collapsed : Visibility.Visible;
         _camText.Text = L.T(PhoneCam.Active ? "Matikan kamera" : "Nyalakan kamera");
         _flipText.Text = L.T(Settings.Cur.CamFront ? "Depan" : "Belakang") + " ⇄";
         _camChip.Background = PhoneCam.Active ? UI.AccentBg : UI.CardOn;
@@ -112,7 +138,14 @@ public sealed class ShelfView : TabView
     void Render()
     {
         var items = Shelf.Snapshot();
-        _title.Text = L.F("Shelf · {0} file", items.Count);
+        bool clip = Settings.Cur.ShelfClip;
+        _fileSeg.Text = items.Count == 0 ? "File" : $"File · {items.Count}";
+        _fileSeg.Foreground = clip ? UI.Dim : UI.Fg;
+        _clipSeg.Foreground = clip ? UI.Fg : UI.Dim;
+        _fileBtn.Background = clip ? Brushes.Transparent : UI.AccentBg;
+        _clipBtn.Background = clip ? UI.AccentBg : Brushes.Transparent;
+        _body.Visibility = clip ? Visibility.Collapsed : Visibility.Visible;
+        _clip.Visibility = clip ? Visibility.Visible : Visibility.Collapsed;
         _chipText.Text = L.T(_phone ? "Putuskan HP" : "Sambung HP");
         _chip.Background = _phone ? UI.AccentBg : UI.CardOn;
         RefreshCam();

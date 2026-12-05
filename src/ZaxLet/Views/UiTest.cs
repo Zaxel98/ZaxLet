@@ -64,10 +64,10 @@ public static class UiTest
         Settings.Cur.ClipboardOn = true;
         foreach (var (name, make) in new (string, Func<TabView>)[]
         {
-            ("timer", () => new TimerView()), ("shelf", () => new ShelfView()),
+            ("timer", () => new TimerView()), ("shelf", () => { Settings.Cur.ShelfClip = false; return new ShelfView(); }),
             ("water", () => new WaterView()), ("music", () => new MusicView()), ("ctrl", () => new ControlView()),
             ("usage", () => new UsageView()), ("monitor", () => MonitorView.Preview()), ("today", () => new CalendarView()),
-            ("prayer", () => new PrayerView()), ("comm", () => new AppsView()), ("clipboard", () => new ClipboardView()),
+            ("prayer", () => new PrayerView()), ("comm", () => new AppsView()), ("clipboard", () => { Settings.Cur.ShelfClip = true; return new ShelfView(); }),
             ("capture", () => new ToolsView()),
         })
         {

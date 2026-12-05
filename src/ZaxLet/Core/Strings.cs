@@ -201,7 +201,7 @@ public static class Strings
         ["Urutan dan tab yang ditampilkan."] = "Tab order and which tabs are shown.", ["Unduhan tambahan yang hanya diambil bila kamu memintanya."] = "Extra downloads that are only fetched when you ask.",
 
         // clipboard, OSD, privacy, downloads
-        ["Riwayat clipboard"] = "Clipboard history", ["Hapus semua"] = "Clear all", ["Disalin ✓"] = "Copied ✓",
+        ["Hapus semua"] = "Clear all", ["Disalin ✓"] = "Copied ✓",
         ["Belum ada yang disalin. Teks yang kamu salin muncul di sini (hanya di memori)."] = "Nothing copied yet. Text you copy appears here (memory only).",
         ["Riwayat clipboard dimatikan di Pengaturan > Alat."] = "Clipboard history is turned off in Settings > Tools.",
         ["HURUF BESAR"] = "UPPERCASE", ["huruf kecil"] = "lowercase", ["Judul Kata"] = "Title Case",

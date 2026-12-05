@@ -28,7 +28,7 @@ public partial class IslandWindow
 
     static readonly Guid GUID_DEVINTERFACE_VOLUME = new("53f5630d-b6bf-11d0-94f2-00a0c91efb8b");
 
-    static IslandWindow() { TabMeta["ctrl"] = ("", "Control Panel");TabMeta["clip"] = ("", "Clipboard"); }
+    static IslandWindow() { TabMeta["ctrl"] = ("", "Control Panel");}
 
     // ---------- themes, display mode, music in fullscreen ----------
     static readonly Dictionary<string, Brush> ThemeBrushes = BuildThemes();

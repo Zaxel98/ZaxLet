@@ -29,7 +29,7 @@ public partial class IslandWindow : Window
         ["settings"] = ("", "Atur"),
         ["water"] = ("\U0001F4A7", "Minum"), ["apps"] = ("", "Komunikasi"),
     };
-    public static readonly string[] DefaultOrder = { "music", "usage", "monitor", "calendar", "prayer", "water", "apps", "ctrl", "shelf", "clip", "tools", "timer", "toolbox", "settings" };
+    public static readonly string[] DefaultOrder = { "music", "usage", "monitor", "calendar", "prayer", "water", "apps", "ctrl", "shelf", "tools", "timer", "toolbox", "settings" };
     /// <summary>Tab bar buttons that open their own window instead of showing a tab in the island.</summary>
     public static bool OpensWindow(string key) => key is "settings" or "toolbox";
     /// <summary>Tab order per user preference; unsaved tabs (e.g. new tabs) follow the default order, "settings" is always last.</summary>
@@ -112,7 +112,6 @@ public partial class IslandWindow : Window
         _make["water"] = () => new WaterView();
         _make["apps"] = () => new AppsView();
         _make["ctrl"] = () => new ControlView();
-        _make["clip"] = () => new ClipboardView();
         BuildTabBar();
         BuildIdleWidgets();
         _closeT.Interval = TimeSpan.FromMilliseconds(Math.Clamp(Settings.Cur.CloseDelayMs, 50, 600000));
@@ -145,7 +144,15 @@ public partial class IslandWindow : Window
         };
         Deactivated += (_, _) => { if (_open && !Dragging) Close_(); };
 
-        Pill.DragEnter += (_, e) => { _closeT.Stop(); Open(); Select("shelf"); e.Effects = DragDropEffects.Copy; e.Handled = true; };
+        Pill.DragEnter += (_, e) =>
+        {
+            _closeT.Stop();
+            e.Handled = true;
+            // text dragged out of the clipboard section passes through here too: only files switch to the File section
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop)) { e.Effects = DragDropEffects.None; return; }
+            Settings.Cur.ShelfClip = false;
+            Open(); Select("shelf"); e.Effects = DragDropEffects.Copy;
+        };
         Pill.DragOver += (_, e) => { e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
         Pill.DragLeave += (_, _) => { if (_open) _closeT.Start(); };
         Pill.Drop += (_, e) =>

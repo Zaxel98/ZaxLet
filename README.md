@@ -41,7 +41,7 @@
 - Rarely used features are kept out of the build in `extras/` (eye-break reminder, Pomodoro with Focus mode, quiet hours, meeting mode, and the Wishlist with its browser extension); `extras/README.md` explains how to bring one back.
 - Optional weather (open-meteo) with a rain alert, imsak and break-fast reminders, a JAKIM method, and a weekly schedule for other worship.
 - Calendar with to-dos, and prayer times computed offline, with an optional adhan sound of your own choosing.
-- Clipboard history (kept in memory only; copies from password managers are skipped).
+- The Shelf tab has two sections: **File** (drag files in to keep them at hand) and **Clipboard** (history kept in memory only; copies from password managers are skipped).
 - Screenshots (full, area, window) and screen recording.
 - Quick action box (own shortcut): `t 10m`, `catat <text>`, `minum 250`, `tema neon`, `buka monitor`, `perf`, `bt`, plus a calculator and unit converter (`= 12*5`, `5 km mi`).
 - Performance overlay for games (FPS, CPU, GPU, VRAM, RAM, disk, network; click-through, off by default), optionally in the Monitor tab too.

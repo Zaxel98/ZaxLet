@@ -46,6 +46,17 @@ public sealed class Settings
     public string LastTab { get; set; } = "music";
     public string OpenTab { get; set; } = "last";                // tab opened first: last (last used) or tab key
     public List<string> TabOrder { get; set; } = new();         // tab order in bar (empty = default)
+    public bool ShelfClip { get; set; }                          // Shelf tab section last shown: false = files, true = clipboard
+    public bool ClipMerged { get; set; }                         // one-time: the separate clipboard tab was folded into Shelf
+
+    public void MergeClipTab()
+    {
+        if (ClipMerged) return;
+        ClipMerged = true;
+        if (LastTab == "clip") { LastTab = "shelf"; ShelfClip = true; }
+        if (OpenTab == "clip") { OpenTab = "shelf"; ShelfClip = true; }
+        if (!HiddenTabs.Remove("clip")) HiddenTabs.Remove("shelf");   // clipboard was visible: keep it reachable
+    }
 
     // idle pill
     public bool IdleBattery { get; set; } = true;
@@ -243,6 +254,7 @@ public sealed class Settings
         var s = Store.Load<Settings>("settings.json");
         Cur = s ?? new Settings();
         Cur.EnsureSlots();
+        Cur.MergeClipTab();
         UI.SetAccent(Cur.Accent); L.Init(Cur.Lang);
         if (s != null) Save();   // rewrite legacy plaintext secrets as encrypted (one-time migration)
     }
@@ -251,7 +263,7 @@ public sealed class Settings
     /// <summary>Save then notify windows/tabs to refresh.</summary>
     public static void Apply() { Cur.EnsureSlots(); UI.SetAccent(Cur.Accent); Save(); Applied?.Invoke(); }
 
-    public static void Reset() { Cur = new Settings { Slot1 = "claude", Slot2 = "codex" }; Apply(); }
+    public static void Reset() { Cur = new Settings { Slot1 = "claude", Slot2 = "codex", ClipMerged = true }; Apply(); }
 }
 
 /// <summary>Small JSON store in %LOCALAPPDATA%\ZaxLet; read/write failures must not crash the app.</summary>
