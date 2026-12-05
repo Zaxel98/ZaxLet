@@ -871,5 +871,26 @@ public static class Strings
         ["Gambar atau PDF"] = "Image or PDF",
         ["Semua file"] = "All files",
         ["Vertikal"] = "Vertical",
+
+        // Tools window pages
+        ["Beranda"] = "Home",
+        ["Kategori"] = "Categories",
+        ["Unggulan"] = "Featured",
+        ["Buka →"] = "Open →",
+        ["Semua tool {0}"] = "All {0} tools",
+        ["{0} tool"] = "{0} tools",
+        ["Semua jalan di PC ini"] = "Everything runs on this PC",
+        ["Pilih kategori, atau cari tool yang kamu butuhkan."] = "Pick a category, or search for the tool you need.",
+        ["Ubah, potong, gabung, dan kompres gambar."] = "Convert, crop, combine and compress images.",
+        ["Gabung, pisah, susun, dan kunci PDF."] = "Merge, split, reorder and lock PDFs.",
+        ["Rapikan dan ubah JSON, CSV, XML, dan angka."] = "Tidy and convert JSON, CSV, XML and numbers.",
+        ["Encode, hash, regex, warna, dan waktu."] = "Encoding, hashes, regex, colors and time.",
+        ["Hitung, ubah huruf, bandingkan, dan bersihkan teks."] = "Count, recase, compare and clean text.",
+        ["Duplikat, ZIP, ganti nama, dan hash."] = "Duplicates, ZIP, renaming and hashes.",
+        ["OCR, pipet warna, QR, kata sandi, dan tanggal."] = "OCR, color picker, QR, passwords and dates.",
+        ["Potong, kompres, dan ubah video serta audio."] = "Trim, compress and convert video and audio.",
+        ["Masih memproses tool lain, tunggu sebentar"] = "Another tool is still running, one moment",
+        ["Pratinjau hasil"] = "Result preview",
+        ["Terlalu besar untuk pratinjau"] = "Too large to preview",
     };
 }
