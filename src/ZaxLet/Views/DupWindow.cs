@@ -112,6 +112,7 @@ public sealed class DupWindow : Window
 
     public static void Show(string folder)
     {
+        UsageHook.Hit("duplicates");
         if (_cur != null) _cur.Close();
         _cur = new DupWindow(folder);
         _cur.Show();

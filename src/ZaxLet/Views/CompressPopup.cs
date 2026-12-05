@@ -42,6 +42,7 @@ public sealed class CompressPopup : Window
 
     public static void Show(string src)
     {
+        UsageHook.Hit("compress:open");
         _cur?.SafeClose();
         _cur = new CompressPopup(src);
         _cur.Show();
@@ -455,6 +456,7 @@ public sealed class CompressPopup : Window
     {
         if (_running) return;
         if (!File.Exists(_src) || _srcBytes > FileCompress.MaxSourceBytes) return;
+        UsageHook.Hit(_isPdf ? "compress:pdf" : "compress:image");
 
         int? reqW = null, reqH = null;
         if (!_isPdf && _resizeCheck.IsChecked == true)

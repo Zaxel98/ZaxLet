@@ -40,6 +40,7 @@ public sealed class SettingsWindow : Window
 
     public static void ShowIt()
     {
+        UsageHook.Hit("settings");
         _i ??= new SettingsWindow();
         _i.Show();
         if (_i.WindowState == WindowState.Minimized) _i.WindowState = WindowState.Normal;

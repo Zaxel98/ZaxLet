@@ -14,6 +14,7 @@ public static class ColorPick
 {
     public static void Pick() => CaptureService.HideAndCapture(() =>
     {
+        UsageHook.Hit("colorpick");
         var overlay = new CrosshairOverlay();
         overlay.ShowDialog();
         if (overlay.Picked is { } c)

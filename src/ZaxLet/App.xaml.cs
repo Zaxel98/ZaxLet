@@ -269,6 +269,7 @@ public partial class App : Application
         auto.Click += (_, _) => SetAutostart(!IsAutostart());
         menu.Opening += (_, _) => auto.Checked = IsAutostart();
         menu.Items.Add(auto);
+        UsageHook.Start(menu);
         menu.Items.Add(L.T("Keluar"), null, (_, _) => { _tray.Visible = false; Shutdown(); });
         SD.Icon icon = null;
         try { if (!string.IsNullOrEmpty(Environment.ProcessPath)) icon = SD.Icon.ExtractAssociatedIcon(Environment.ProcessPath); } catch { }

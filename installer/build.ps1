@@ -10,6 +10,10 @@ Remove-Item $zip -ErrorAction SilentlyContinue
 
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $dist = if ($Dist) { (Resolve-Path $Dist).Path } else { Join-Path $root 'dist' }
+# never package a private tester build for release
+if ([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Join-Path $dist 'ZaxLet.dll'))).Contains('TesterUsageStore')) {
+    throw "$dist holds a tester build. Publish a clean folder and pass it with -Dist."
+}
 $za = [System.IO.Compression.ZipFile]::Open($zip, 'Create')
 foreach ($f in Get-ChildItem $dist -Recurse -File | Where-Object { $_.Extension -ne '.pdb' }) {
     $rel = $f.FullName.Substring($dist.Length + 1).Replace('\', '/')

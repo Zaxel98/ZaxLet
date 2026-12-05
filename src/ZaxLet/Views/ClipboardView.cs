@@ -75,7 +75,7 @@ public sealed class ClipboardView : TabView
                 body.Children.Add(info.At(0, 1));
                 cell = new Border { Background = UI.Card, CornerRadius = new CornerRadius(9), Padding = new Thickness(8, 6, 10, 6), Cursor = System.Windows.Input.Cursors.Hand, Child = body };
                 cell.ToolTip = L.F("Gambar {0}×{1}\nKlik: salin", item.Width, item.Height);
-                cell.MouseLeftButtonUp += (_, _) => { ClipboardHistory.CopyBack(item); info.Text = L.T("Disalin ✓"); };
+                cell.MouseLeftButtonUp += (_, _) => { UsageHook.Hit("clipboard:copy"); ClipboardHistory.CopyBack(item); info.Text = L.T("Disalin ✓"); };
             }
             else
             {
@@ -83,7 +83,7 @@ public sealed class ClipboardView : TabView
                 cell = new Border { Background = UI.Card, CornerRadius = new CornerRadius(9), Padding = new Thickness(10, 6, 10, 6), Cursor = System.Windows.Input.Cursors.Hand, Child = text };
                 if (!item.IsSecret) cell.ContextMenu = BuildTextMenu(item);
                 cell.ToolTip = (item.Text.Length > 400 ? item.Text[..400] + "…" : item.Text) + L.T("\nKlik: salin · seret: ke aplikasi lain");
-                cell.MouseLeftButtonUp += (_, _) => { ClipboardHistory.CopyBack(item); text.Text = L.T("Disalin ✓"); };
+                cell.MouseLeftButtonUp += (_, _) => { UsageHook.Hit("clipboard:copy"); ClipboardHistory.CopyBack(item); text.Text = L.T("Disalin ✓"); };
                 Point? down = null;   // drag to another app: same pattern as ShelfView
                 cell.PreviewMouseLeftButtonDown += (_, e) => down = e.GetPosition(cell);
                 cell.MouseMove += (_, e) =>
@@ -119,6 +119,7 @@ public sealed class ClipboardView : TabView
             mi.Click += (_, _) =>
             {
                 var result = transform();
+                UsageHook.Hit("clipboard:transform");
                 if (ClipboardHistory.CopyTransformed(item, result))
                     IslandWindow.Instance?.Alert(L.T("Disalin ✓"), 2);
                 else

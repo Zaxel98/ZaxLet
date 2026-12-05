@@ -83,10 +83,11 @@ public static class CaptureService
         finally { shot.Dispose(); }
     });
 
-    public static void Full() => HideAndCapture(() => Finish(Grab(Screen)));
+    public static void Full() => HideAndCapture(() => { UsageHook.Hit("capture:full"); Finish(Grab(Screen)); });
 
     public static void Window() => HideAndCapture(() =>
     {
+        UsageHook.Hit("capture:window");
         var r = Native.ForegroundBounds();
         if (r == null) { Finish(Grab(Screen)); return; }
         var b = System.Drawing.Rectangle.Intersect(Screen, System.Drawing.Rectangle.FromLTRB(r.Value.Left, r.Value.Top, r.Value.Right, r.Value.Bottom));
@@ -95,6 +96,7 @@ public static class CaptureService
 
     public static void Area() => HideAndCapture(() =>
     {
+        UsageHook.Hit("capture:area");
         var scr = Screen;
         var shot = Grab(scr);
         var picker = new AreaPicker(shot);
@@ -123,6 +125,7 @@ public static class CaptureService
 
     public static void PinArea() => HideAndCapture(() =>
     {
+        UsageHook.Hit("capture:pin");
         var scr = Screen;
         var shot = Grab(scr);
         try
@@ -144,12 +147,14 @@ public static class CaptureService
     public static void ToggleRecord()
     {
         if (Recording) { StopRecord(); return; }
+        UsageHook.Hit("record:screen");
         HideAndCapture(() => StartRecord(null));
     }
 
     public static void ToggleRecordArea()
     {
         if (Recording) { StopRecord(); return; }
+        UsageHook.Hit("record:area");
         if (FindFfmpeg() == null)
         {
             IslandWindow.Instance?.Alert(L.T("Rekam layar butuh ffmpeg (belum ditemukan)"), 8);

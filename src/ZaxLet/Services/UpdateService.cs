@@ -65,6 +65,7 @@ public static class UpdateService
     {
         var rel = Available;
         if (rel == null || Busy) return;
+        if (UsageHook.UpdateBlock is { } blocked) { Set(blocked); return; }
         Busy = true;
         try
         {
@@ -115,7 +116,7 @@ public static class UpdateService
     /// <summary>Auto-check at most once every ±20 hours; if a new version exists, the pill offers an update (click to install).</summary>
     public static async Task AutoCheckAsync()
     {
-        if (!Settings.Cur.AutoUpdate || (DateTime.Now - Settings.Cur.UpdateCheckedAt).TotalHours < 20) return;
+        if (UsageHook.UpdateBlock != null || !Settings.Cur.AutoUpdate || (DateTime.Now - Settings.Cur.UpdateCheckedAt).TotalHours < 20) return;
         await CheckAsync();
         if (Available != null)
             IslandWindow.Instance?.Alert(L.F("ZaxLet {0} tersedia · klik untuk memperbarui", Available.Version), 20, () => _ = ApplyAsync());

@@ -458,6 +458,7 @@ public partial class IslandWindow : Window
         if (!_views.TryGetValue(key, out var v)) _views[key] = v = MakeView(key);
         _cur = v;
         Settings.Cur.LastTab = key;
+        UsageHook.Hit("tab:" + key);
         Host.Children.Add(v);
         // transition: new tab fades in while sliding from the target tab's direction (right if index is larger)
         int dir = prevKey == null || prevKey == key ? 0 : Array.IndexOf(TabOrder, key) > Array.IndexOf(TabOrder, prevKey) ? 1 : -1;

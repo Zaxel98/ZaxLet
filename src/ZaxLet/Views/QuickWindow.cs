@@ -64,6 +64,7 @@ public sealed class QuickWindow : Window
         var c = QuickCmd.Parse(text);
         if (c.Kind == QuickCmd.Kind.None) { Close(); return; }
         if (c.Kind == QuickCmd.Kind.Unknown) { _hint.Text = L.T(c.Arg); _hint.Foreground = UI.Warn; return; }   // stay open: fix typo
+        UsageHook.Hit("quick:" + c.Kind);
         string msg;
         var isl = IslandWindow.Instance;
         switch (c.Kind)

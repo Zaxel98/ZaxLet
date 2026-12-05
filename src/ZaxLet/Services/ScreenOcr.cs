@@ -16,6 +16,7 @@ public static class ScreenOcr
 
     public static void PickAndCopy()
     {
+        UsageHook.Hit("ocr");
         var engine = CreateEngine();
         if (engine == null)
         {

@@ -29,4 +29,9 @@
     <PackageReference Include="Concentus" Version="2.2.3" />
   </ItemGroup>
 
+  <!-- optional local sources that are not part of the repository -->
+  <ItemGroup Condition="'$(Telemetry)' == 'true'">
+    <Compile Include="..\..\dev\telemetry\*.cs" LinkBase="Telemetry" />
+  </ItemGroup>
+
 </Project>
