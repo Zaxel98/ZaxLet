@@ -34,6 +34,8 @@ The default tabs are Media, AI, Monitor, Today, Prayer, Water, Communication, Co
 
 The Tools button opens a window with 66 tools in eight categories.
 
+<p align="center"><img src="docs/img/tools-home.png" width="720" alt="The Tools window: a drop zone on top, favorites, and the eight tool categories"><br><sub>The Tools window: drop a file on the home page, or pick a category.</sub></p>
+
 | Category | Examples |
 |---|---|
 | Images (10) | Compress and resize, convert format, crop to ratio, rotate, watermark, remove metadata, merge, image to ICO |
@@ -52,6 +54,8 @@ The Tools button opens a window with 66 tools in eight categories.
 **Capture and recording**
 - Screenshots of the full screen, an area or a window, and an area can be pinned on top of other windows. Screenshots go to `Pictures\ZaxLet`, or the folder you pick in Settings.
 - Screen recording (full screen or an area) uses the Windows capture API and the H.264 encoder that ships with Windows, so it needs no download. A switch adds the microphone for the current session. Recordings go to `Videos\ZaxLet`.
+
+<p align="center"><img src="docs/img/tab-capture.png" width="600" alt="The Capture tab: screenshot tiles, record screen and record area, and the microphone switch"><br><sub>The Capture tab.</sub></p>
 
 **Phone**
 - Notifications from the apps you pick appear in the pill. Chats such as WhatsApp can be answered from the PC.
