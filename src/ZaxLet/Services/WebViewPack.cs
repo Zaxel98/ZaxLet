@@ -27,8 +27,8 @@ public static class WebViewPack
     public static string Status = "";
     public static bool Busy;
 
-    public static bool Installed => !File.Exists(Marker) && File.Exists(Loader)
-        && File.Exists(Path.Combine(Dir, "Microsoft.Web.WebView2.Core.dll")) && File.Exists(Path.Combine(Dir, "Microsoft.Web.WebView2.Wpf.dll"));
+    static bool Complete() => File.Exists(Loader) && File.Exists(Path.Combine(Dir, "Microsoft.Web.WebView2.Core.dll")) && File.Exists(Path.Combine(Dir, "Microsoft.Web.WebView2.Wpf.dll"));
+    public static bool Installed => !File.Exists(Marker) && Complete();
 
     static bool _hooked;
 
@@ -57,7 +57,12 @@ public static class WebViewPack
         try
         {
             CleanPending();
-            if (Directory.Exists(Dir)) throw new IOException(L.T("Berkas WebView lama masih dipakai: mulai ulang ZaxLet lalu coba lagi"));
+            if (Directory.Exists(Dir))
+            {
+                // removed earlier in this session but the DLLs are still loaded: they are the pinned files, so just cancel the removal
+                if (Complete()) { if (File.Exists(Marker)) File.Delete(Marker); return; }
+                throw new IOException(L.T("Berkas WebView lama masih dipakai: mulai ulang ZaxLet lalu coba lagi"));
+            }
             using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) })
             using (var resp = await http.GetAsync(Url, HttpCompletionOption.ResponseHeadersRead))
             {

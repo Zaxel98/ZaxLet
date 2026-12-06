@@ -23,7 +23,7 @@
 - A "Shazam-style" button identifies a song with no usable title by listening to the PC's audio (needs your own free AudD token).
 - Lyrics in other scripts can be shown in Latin letters: romaji (Japanese), pinyin (Mandarin), Korean, Russian and other Cyrillic, Greek and Arabic. Only Japanese kanji and Mandarin need the optional Latin script pack (one download).
 - Lyric timing can be shifted per song (saved), and a "Wrong lyrics?" button throws out the shown lyrics and looks for another version.
-- Volume and shuffle in the Media tab, Spotify ads recognised (no lyrics lookup, not counted), and a weekly recap of your top songs and artists, kept only on this PC. With nothing playing, the tab shows the last song, the recap and an Open player button.
+- Volume and shuffle in the Media tab, Spotify ads recognised (no lyrics lookup, not counted), and a weekly recap of your top songs and artists, kept only on this PC. With nothing playing, the tab shows the last song, the recap and the YouTube and Spotify buttons.
 - YouTube and Spotify buttons in the Media tab open the sites in a locked ZaxLet window. This needs the optional WebView addon (about 8 MB, Settings > Addons, or the first button press asks). Without it ZaxLet carries no WebView at all. The window is created on demand and fully closed with it, and while it plays the island shows the song and its position.
 - Complex features come with a step-by-step guide that opens the first time (phone connection, Discord), and an info button to open it again. Advanced users get extra rows through Settings > General > Advanced mode.
 

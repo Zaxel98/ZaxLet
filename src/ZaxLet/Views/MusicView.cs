@@ -271,9 +271,7 @@ public sealed class MusicView : TabView
         var span = UI.Btn(UI.T(_recapDays == 7 ? "30 hari" : "7 hari", 11.5, UI.Dim), () => { _recapDays = _recapDays == 7 ? 30 : 7; _recapDirty = true; Render(); }, UI.Card, 9, new Thickness(9, 3, 9, 3));
         span.Margin = new Thickness(0, 0, 6, 0);
         head.Children.Add(span.At(0, 2));
-        head.Children.Add(idle
-            ? UI.Btn(UI.T("Buka pemutar", 11.5, UI.Dim), OpenPlayer, UI.Card, 9, new Thickness(9, 3, 9, 3)).At(0, 3)
-            : UI.Btn(UI.T("Kembali", 11.5, UI.Dim), () => { _recapOn = false; Render(); }, UI.Card, 9, new Thickness(9, 3, 9, 3)).At(0, 3));
+        if (!idle) head.Children.Add(UI.Btn(UI.T("Kembali", 11.5, UI.Dim), () => { _recapOn = false; Render(); }, UI.Card, 9, new Thickness(9, 3, 9, 3)).At(0, 3));
         root.Children.Add(head);
         if (idle && all.Count > 0)
         {
@@ -305,14 +303,6 @@ public sealed class MusicView : TabView
             root.Children.Add(cols);
         }
         _recap.Children.Add(root);
-    }
-
-    /// <summary>Open Spotify (spotify: URI) if installed; otherwise YouTube Music in the default browser.</summary>
-    static void OpenPlayer()
-    {
-        foreach (var uri in new[] { "spotify:", "https://music.youtube.com" })
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri) { UseShellExecute = true }); return; }
-            catch (Exception ex) { App.Log(ex); }
     }
 
     static StackPanel RecapList(string title, List<PlayStats.Row> rows, bool withSub)

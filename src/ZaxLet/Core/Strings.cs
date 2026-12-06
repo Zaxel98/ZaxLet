@@ -441,7 +441,7 @@ public static class Strings
         ["Dijeda: headset terputus · klik untuk lanjut"] = "Paused: headset disconnected · click to resume",
         ["Jeda notifikasi 1 jam"] = "Pause notifications for 1 hour", ["Periksa pembaruan"] = "Check for updates",
         ["Baterai HP {0} tinggal {1}%"] = "Phone {0} battery is down to {1}%",
-        ["Terakhir diputar: {0}"] = "Last played: {0}", ["Buka pemutar"] = "Open player",
+        ["Terakhir diputar: {0}"] = "Last played: {0}",
         ["Pintasan tidak bisa dipakai (bentrok atau salah ketik): {0}"] = "Shortcut not usable (taken by another app or mistyped): {0}",
         ["Baterai {0} tinggal {1}%"] = "{0} battery is down to {1}%",["Tidak ada perangkat Bluetooth yang melaporkan baterai"] = "No Bluetooth device reports its battery",
         ["Pintasan Aksi cepat"] = "Quick action shortcut", ["Kolom ketik perintah singkat: t 10m, fokus 25, catat beli susu, w link, minum 250, tema neon. Mis. ctrl+alt+k; kosongkan untuk mematikan"] = "A box for short commands: t 10m, fokus 25, catat buy milk, w link, minum 250, tema neon. E.g. ctrl+alt+k; leave empty to turn off",
