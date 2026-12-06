@@ -207,7 +207,7 @@ public sealed class MonitorView : TabView
         s.NetDownKb = 340;
         s.NetUpKb = 1.2 * 1024;
         s.BatPct = 0.84;
-        s.BatLeft = "2j 15m";
+        s.BatLeft = "2h 15m left";
         s.Top = new List<(string, long, string)>
         {
             ("Code", 2_576_980_378L, ""),
