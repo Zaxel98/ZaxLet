@@ -9,42 +9,48 @@ using Microsoft.Web.WebView2.Wpf;
 namespace ZaxLet;
 
 /// <summary>
-/// YouTube or Spotify in one locked WebView2 window (the Windows Edge runtime, nothing shipped). The WebView only exists while this window
-/// is open: its browser processes are children of ZaxLet and are gone when it closes. Minimized = music mode: view hidden (no painting or
-/// video decoding, audio continues), low memory target, periodic garbage collection. Login lives in <c>Settings.Dir\web</c>.
+/// YouTube and Spotify, each in its own locked WebView2 window (the Windows Edge runtime, nothing shipped); both can be open at once. The two
+/// windows share one WebView2 environment, so one browser process group and one sign-in (<c>Settings.Dir\web</c>), and all the code below.
+/// A WebView only exists while its window is open: the browser processes are children of ZaxLet and are gone when the last window closes.
+/// Minimized = music mode and off to the tray: view hidden (no painting or video decoding, audio continues), low memory target, periodic
+/// garbage collection.
 /// </summary>
 public sealed class WebPlayerWindow : Window
 {
-    static WebPlayerWindow _cur;
+    static readonly System.Collections.Generic.Dictionary<string, WebPlayerWindow> Wins = new();
+    static System.Threading.Tasks.Task<CoreWebView2Environment> _envTask;   // one environment for every window
 
     // Third-party ad hosts only. First-party YouTube/Spotify ad endpoints stay open: blocking them triggers YouTube's anti-adblock wall.
     static readonly string[] AdHosts = { "doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.com" };
 
     sealed record Snap(string Title, YtProgress.Reading R, DateTime At);
-    static volatile Snap _snap;
+    volatile Snap _snap;
 
     readonly WebView2 _wv = new();
     readonly DispatcherTimer _posT = new() { Interval = TimeSpan.FromSeconds(2) };
     readonly DispatcherTimer _gcT = new() { Interval = TimeSpan.FromSeconds(30) };
     CoreWebView2Environment _env;
-    string _site;
+    readonly string _site;
     bool _hidden, _closed;
 
-    public static void CloseIt() => _cur?.Close();
+    public static void CloseIt() { foreach (var w in new System.Collections.Generic.List<WebPlayerWindow>(Wins.Values)) w.Close(); }
 
-    /// <summary>"YouTube" / "Spotify" while the window exists (shown or minimized to the tray), else null.</summary>
-    public static string OpenSiteName => _cur == null ? null : SiteName(_cur._site);
+    /// <summary>True while that site's window exists (shown, or minimized to the tray).</summary>
+    public static bool IsOpen(string site) => Wins.ContainsKey(site);
 
     public static void Open(string site)
     {
         UsageHook.Hit("web-" + site);
-        if (_cur == null)
-        {
-            _cur = new WebPlayerWindow();
-            _cur.Closed += (_, _) => _cur = null;
-        }
-        _cur.Go(site);
-        Restore();
+        if (!Wins.ContainsKey(site)) Wins[site] = new WebPlayerWindow(site);
+        Restore(site);
+    }
+
+    // The island reads the position of the playing window's player from here (Windows reports 0 for WebView2 media sessions).
+    static YtProgress.Reading External(string title)
+    {
+        foreach (var w in Wins.Values)
+            if (w._snap is { } s && s.Title == title && DateTime.UtcNow - s.At < TimeSpan.FromSeconds(6)) return s.R;
+        return null;
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
@@ -54,19 +60,28 @@ public sealed class WebPlayerWindow : Window
     /// Brings the window back from the tray (minimizing hides it there). Used by the tray menu and the Media tab buttons.
     /// Plain Win32 on purpose: WPF's Hide()/Show() leaves its own window state out of step, so a second minimize raises no StateChanged.
     /// </summary>
-    public static void Restore()
+    public static void Restore(string site)
     {
-        if (_cur == null) return;
-        var h = new System.Windows.Interop.WindowInteropHelper(_cur).EnsureHandle();
-        if (!_cur.IsVisible) _cur.Show();   // first time only: WPF never shows it again once it has, the hide below is raw Win32
-        ShowWindow(h, _cur._full ? SW_SHOWMAXIMIZED : SW_RESTORE);
+        if (!Wins.TryGetValue(site, out var w)) return;
+        var h = new System.Windows.Interop.WindowInteropHelper(w).EnsureHandle();
+        if (!w.IsVisible) w.Show();   // first time only: WPF never shows it again once it has, the hide below is raw Win32
+        ShowWindow(h, w._full ? SW_SHOWMAXIMIZED : SW_RESTORE);
         Native.SetForegroundWindow(h);
     }
 
-    WebPlayerWindow()
+    WebPlayerWindow(string site)
     {
+        _site = site;
+        Title = "ZaxLet · " + SiteName(site);
         Width = 1100; Height = Math.Min(740, SystemParameters.WorkArea.Height - 20); MinWidth = 640; MinHeight = 420;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        if (Wins.Count > 0)   // second window: offset from the first so they do not sit exactly on top of each other
+        {
+            var b = System.Linq.Enumerable.First(Wins.Values).RestoreBounds;
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = Math.Min(b.Left + 40, SystemParameters.WorkArea.Right - Width);
+            Top = Math.Min(b.Top + 40, SystemParameters.WorkArea.Bottom - Height);
+        }
+        else WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = UI.WinBg;
         Icon = IslandWindow.Instance?.Icon;
         Content = _wv;
@@ -76,36 +91,30 @@ public sealed class WebPlayerWindow : Window
         Closed += (_, _) => Cleanup();
         _posT.Tick += async (_, _) => await ReadPosAsync();
         _gcT.Tick += async (_, _) => await CollectAsync();
-        // The island reads the position of this window's player from here (Windows reports 0 for WebView2 media sessions).
-        YtProgress.External = title => _snap is { } s && s.Title == title && DateTime.UtcNow - s.At < TimeSpan.FromSeconds(6) ? s.R : null;
+        YtProgress.External = External;
     }
 
     static string SiteName(string site) => site == "spotify" ? "Spotify" : "YouTube";
     static string Home(string site) => site == "spotify" ? "https://open.spotify.com/" : "https://www.youtube.com/";
 
-    void Go(string site)
+    static System.Threading.Tasks.Task<CoreWebView2Environment> SharedEnv()
     {
-        bool same = _site == site;
-        _site = site;
-        Title = "ZaxLet · " + SiteName(site);
-        var c = _wv.CoreWebView2;
-        if (c == null || same) return;   // not ready yet: InitAsync navigates to _site
-        c.Navigate(Home(site));
+        var args = "--autoplay-policy=no-user-gesture-required --enable-low-end-device-mode --disable-background-networking --disable-sync";
+        return _envTask ??= CoreWebView2Environment.CreateAsync(null, Path.Combine(Settings.Dir, "web"), new CoreWebView2EnvironmentOptions(args));
     }
 
     async System.Threading.Tasks.Task InitAsync()
     {
         try
         {
-            var args = "--autoplay-policy=no-user-gesture-required --enable-low-end-device-mode --disable-background-networking --disable-sync";
-            var dir = Path.Combine(Settings.Dir, "web");
-            _env = await CoreWebView2Environment.CreateAsync(null, dir, new CoreWebView2EnvironmentOptions(args));
+            _env = await SharedEnv();
             await _wv.EnsureCoreWebView2Async(_env);
             if (_closed) return;
         }
         catch (Exception ex)
         {
             App.Log(ex);
+            _envTask = null;   // do not cache a failed environment: the next press tries again
             IslandWindow.Instance?.Alert(L.T("WebView2 belum terpasang di Windows ini"), 6, null, false);
             Close();
             return;
@@ -217,9 +226,10 @@ public sealed class WebPlayerWindow : Window
     {
         _closed = true;
         _posT.Stop(); _gcT.Stop();
-        YtProgress.External = null;
+        if (Wins.TryGetValue(_site, out var me) && me == this) Wins.Remove(_site);
+        if (Wins.Count == 0) { YtProgress.External = null; _envTask = null; }
         _snap = null;
-        _wv.Dispose();   // ends the WebView2 browser processes: nothing of this stays under ZaxLet while the window is closed
+        _wv.Dispose();   // the last window to close ends the WebView2 browser processes: nothing of this stays under ZaxLet
     }
 
     // Written from scratch (no extension code is copied or loaded):

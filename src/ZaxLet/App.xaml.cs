@@ -257,14 +257,12 @@ public partial class App : Application
     {
         var menu = new WF.ContextMenuStrip();
         menu.Items.Add(L.T("Buka"), null, (_, _) => IslandWindow.Instance?.OpenNow());
-        var web = new WF.ToolStripMenuItem("", null, (_, _) => WebPlayer.Restore());
-        menu.Items.Add(web);
-        menu.Opening += (_, _) =>
+        foreach (var (site, name) in new[] { ("youtube", "YouTube"), ("spotify", "Spotify") })   // one item per player window that exists (minimized ones live in the tray)
         {
-            var name = WebPlayer.OpenSiteName;
-            web.Visible = name != null;
-            if (name != null) web.Text = L.F("Buka jendela {0}", name);
-        };
+            var web = new WF.ToolStripMenuItem(L.F("Buka jendela {0}", name), null, (_, _) => WebPlayer.Restore(site)) { Visible = false };
+            menu.Items.Add(web);
+            menu.Opening += (_, _) => web.Visible = WebPlayer.IsOpen(site);
+        }
         menu.Items.Add(L.T("Sembunyikan / tampilkan pill"), null, (_, _) => IslandWindow.Instance?.ToggleHidden());
         menu.Items.Add("Tools", null, (_, _) => ToolboxWindow.ShowIt());
         menu.Items.Add(L.T("Pengaturan"), null, (_, _) => SettingsWindow.ShowIt());

@@ -26,7 +26,7 @@ The default tabs are Media, AI, Monitor, Today, Prayer, Water, Communication, Co
 - Lyrics in other scripts can be shown in Latin letters: romaji, pinyin, Korean, Cyrillic, Greek and Arabic. Only Japanese kanji and Mandarin need the optional script pack (one download).
 - Lyric timing can be shifted per song, and a "Wrong lyrics?" button throws out the shown lyrics and looks for another version.
 - Spotify ads are recognised (no lyrics lookup, not counted), and a weekly recap shows your top songs and artists, kept only on this PC.
-- The YouTube and Spotify buttons open the sites in a locked ZaxLet window. They need the optional WebView add-on (about 8 MB), and the first press offers to install it. Minimize the window and it moves to the tray for music mode: the view is hidden, memory stays low, and the island keeps showing the song and its position. Bring it back from the tray menu or with the YouTube or Spotify button in the Media tab.
+- The YouTube and Spotify buttons open each site in its own locked ZaxLet window, and both can be open at the same time. They share one browser process and one sign-in. The buttons need the optional WebView add-on (about 8 MB), and the first press offers to install it. Minimize a window and it moves to the tray for music mode: the view is hidden, memory stays low, and the island keeps showing the song and its position. Bring it back from the tray menu or with the YouTube or Spotify button in the Media tab.
 
 <p align="center"><img src="docs/img/island-music.png" width="600" alt="ZaxLet island on the Media tab: track, progress bar, controls and synced lyrics"><br><sub>The Media tab (real app; cover art and lyrics are placeholders here).</sub></p>
 
