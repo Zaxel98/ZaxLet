@@ -109,6 +109,7 @@ public sealed class WebPlayerWindow : Window
         c.NavigationStarting += (_, e) => { if (!WebHosts.IsAllowed(e.Uri)) e.Cancel = true; };
         c.NewWindowRequested += (_, e) => { e.Handled = true; if (WebHosts.IsAllowed(e.Uri)) c.Navigate(e.Uri); };
         c.DownloadStarting += (_, e) => e.Cancel = true;
+        c.ContainsFullScreenElementChanged += (_, _) => SetFullScreen(c.ContainsFullScreenElement);   // the page's fullscreen button covers the whole screen, not just this window
         c.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
         var s = c.Settings;
         s.AreDefaultContextMenusEnabled = false; s.AreBrowserAcceleratorKeysEnabled = false; s.IsZoomControlEnabled = false;
@@ -118,6 +119,26 @@ public sealed class WebPlayerWindow : Window
         c.Navigate(Home(_site));
         _posT.Start();
         if (_hidden) _gcT.Start();
+    }
+
+    WindowState _preState;
+    bool _full;
+
+    void SetFullScreen(bool on)
+    {
+        if (on == _full) return;
+        _full = on;
+        if (on)
+        {
+            _preState = WindowState == WindowState.Minimized ? WindowState.Normal : WindowState;
+            WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; Topmost = true;
+            WindowState = WindowState.Normal; WindowState = WindowState.Maximized;   // re-maximize so the borderless window takes the whole monitor, taskbar included
+        }
+        else
+        {
+            Topmost = false; ResizeMode = ResizeMode.CanResize; WindowStyle = WindowStyle.SingleBorderWindow;
+            WindowState = _preState;
+        }
     }
 
     protected override void OnStateChanged(EventArgs e)
