@@ -11,7 +11,7 @@ How the main pieces work, for anyone reading or extending the code. The general 
 
 ## Idle pill and hiding
 
-- Idle shows the battery icon (filled to the charge level) and the clock; the second row is for lyrics, timers and alerts. Tabs: Music, Usage, Monitor, Today, Prayer, Shelf (with phone link), Capture, Timer, Settings, plus Water and Communication.
+- Idle shows the battery icon (filled to the charge level) and the clock; the second row is for lyrics, timers and alerts. Tabs: Media, AI, Monitor, Today, Prayer, Water, Communication, Control Panel, Shelf (File and Clipboard), Capture and Timer. Tools and Settings are pinned to the corners of the bar and open their own windows.
 - A phone notification uses one row in idle (it replaces lyrics/timers); the full conversation (last few messages, three visible, the rest scrolls) lives in the Communication tab.
 - Fullscreen app or hidden pill: a new notification shows the pill briefly (Settings > Phone notifications).
 - Temporary hide: hold Alt while hovering over the pill area (release to restore; hover opens it fully). For longer: the `ctrl+alt+i` hotkey (configurable) or the tray menu; it returns by itself after N minutes. Hover-open is skipped while Alt is down, and Alt also collapses an open pill.
