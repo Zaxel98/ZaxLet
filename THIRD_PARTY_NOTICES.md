@@ -20,7 +20,7 @@ These are fetched on the user's request from Settings > Add-ons, checked against
 | Add-on | Source | Note |
 |---|---|---|
 | LibNMeCab 0.10.1 and IPAdic dictionary | nuget.org | Kanji to romaji. Each package carries its own license terms. |
-| ffmpeg (gyan.dev build) | gyan.dev | Screen recording. Licensed under the LGPL/GPL terms of that build. |
+| ffmpeg (gyan.dev build) | gyan.dev | Microphone recording and Media tools (optional add-on). Licensed under the LGPL/GPL terms of that build. |
 
 ## Online services
 

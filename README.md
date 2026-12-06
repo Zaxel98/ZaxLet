@@ -85,7 +85,7 @@ Requires Windows 11 and the [.NET 8 Desktop Runtime](https://dotnet.microsoft.co
 2. Run it. It installs for the current user and does not need admin rights.
 3. If SmartScreen warns that the publisher is unknown, choose **More info**, then **Run anyway**. The installer is not code-signed.
 
-Two features download extra files only when you ask, from Settings > Add-ons: the Latin script pack (about 15 MB, one download that adds the Japanese kanji dictionary and the Mandarin pinyin table; Korean, Cyrillic, Greek and Arabic are already built in) and ffmpeg for screen recording (about 100 MB). Each file is verified against a pinned SHA-256.
+Two features download extra files only when you ask, from Settings > Add-ons: the Latin script pack (about 15 MB, one download that adds the Japanese kanji dictionary and the Mandarin pinyin table; Korean, Cyrillic, Greek and Arabic are already built in) and ffmpeg for recording with a microphone and for the Media tools (about 100 MB; screen recording without sound is built in). Each file is verified against a pinned SHA-256.
 
 **Uninstall:** Windows Settings > Apps > Installed apps > ZaxLet. You are asked whether to delete your data as well.
 

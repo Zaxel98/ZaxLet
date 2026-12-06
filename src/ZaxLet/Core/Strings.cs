@@ -92,7 +92,7 @@ public static class Strings
         ["{0} · langsung"] = "{0} · live", ["Menunggu kamera HP… buka halaman ZaxLet di HP → Pakai kamera HP"] = "Waiting for the phone camera… open the ZaxLet page on the phone → Use phone camera",
         ["Tangkap layar"] = "Screenshot", ["Layar penuh"] = "Full screen", ["Area"] = "Area", ["Jendela"] = "Window", ["Rekam layar"] = "Record screen",
         ["Tangkapan tersimpan · {0}"] = "Screenshot saved · {0}", ["Rekaman tersimpan di Videos\\ZaxLet"] = "Recording saved to Videos\\ZaxLet",
-        ["Rekam layar butuh ffmpeg (belum ditemukan)"] = "Screen recording needs ffmpeg (not found)", ["Merekam layar…"] = "Recording the screen…",
+        ["Merekam layar…"] = "Recording the screen…",
         ["HP tersambung · {0}"] = "Phone connected · {0}", ["Diterima dari HP · {0}"] = "Received from phone · {0}", ["Memori terbanyak"] = "Top memory",
 
         // settings window
@@ -175,7 +175,7 @@ public static class Strings
         ["1. Unduh APK"] = "1. Download APK", ["2. Pasangkan"] = "2. Pair", ["Belum ada HP yang tersambung"] = "No phone connected yet", ["(diblokir)"] = "(blocked)", ["Buka blokir"] = "Unblock", ["Blokir"] = "Block", ["Lupakan"] = "Forget",
         ["Ketik bebas, contoh: 30dtk, 10m, 1.5 jam, 1j30m. Tanpa satuan = {0}"] = "Type freely, e.g. 30s, 10m, 1.5h, 1h30m. No unit = {0}", ["menit"] = "minutes", ["detik"] = "seconds",
         ["Romaji untuk kanji (Addon)"] = "Romaji for kanji", ["Mengubah kanji di lirik Jepang menjadi romaji (MeCab + kamus IPAdic). Huruf kana sudah berromaji tanpa addon ini."] = "Turns kanji in Japanese lyrics into romaji (MeCab + IPAdic dictionary). Kana already works without this add-on.",
-        ["ffmpeg (rekam layar)"] = "ffmpeg (screen recording)", ["Dibutuhkan tombol Rekam di tab Tangkap. Tangkapan layar biasa tidak memerlukannya."] = "Needed by the Record button in the Capture tab. Normal screenshots do not need it.",
+        ["ffmpeg (mikrofon dan alat Media)"] = "ffmpeg (microphone and Media tools)", ["Untuk merekam layar dengan mikrofon dan untuk alat Media (kompres video, potong, GIF, ubah format). Rekam layar tanpa suara dan tangkapan layar tidak memerlukannya."] = "For recording the screen with a microphone and for the Media tools (compress video, trim, GIF, convert). Screen recording without sound and screenshots do not need it.", ["Mikrofon butuh ffmpeg (Pengaturan > Add-on): merekam tanpa audio…"] = "The microphone needs ffmpeg (Settings > Add-ons): recording without audio…",
         ["Mengambil sidik jari…"] = "Fetching checksum…", ["Memeriksa berkas…"] = "Checking file…", ["Memasang ffmpeg…"] = "Installing ffmpeg…", ["Mengunduh ffmpeg… {0}%"] = "Downloading ffmpeg… {0}%",
         ["Mengunduh {0}…"] = "Downloading {0}…", ["Mengunduh {0}… {1}%"] = "Downloading {0}… {1}%", ["Memasang {0}…"] = "Installing {0}…",
 
