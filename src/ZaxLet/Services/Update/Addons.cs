@@ -40,8 +40,8 @@ public static class Addons
         },
         new Addon
         {
-            Id = "ffmpeg", Name = "ffmpeg (mikrofon dan alat Media)", Size = "±100 MB",
-            Desc = "Untuk merekam layar dengan mikrofon dan untuk alat Media (kompres video, potong, GIF, ubah format). Rekam layar tanpa suara dan tangkapan layar tidak memerlukannya.",
+            Id = "ffmpeg", Name = "ffmpeg (alat Media)", Size = "±100 MB",
+            Desc = "Untuk alat Media (ambil audio, kompres video, ubah ke MP4, potong video, video ke GIF, ubah format audio). Rekam layar, termasuk dengan mikrofon, dan tangkapan layar tidak memerlukannya.",
             Installed = () => CaptureService.FindFfmpeg() != null,
             Detail = () => File.Exists(FfmpegPack.Exe) ? "" : CaptureService.FindFfmpeg() is { } p ? "terdeteksi: " + p : "",
             Install = FfmpegPack.DownloadAsync,

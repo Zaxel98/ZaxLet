@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using Windows.Foundation;
 using Windows.Graphics.Capture;
@@ -11,16 +12,23 @@ using Windows.Media.Core;
 using Windows.Media.Effects;
 using Windows.Media.MediaProperties;
 using Windows.Media.Transcoding;
+using Windows.Storage.Streams;
 
 namespace ZaxLet;
 
 /// <summary>
 /// Screen recording without ffmpeg: Windows.Graphics.Capture delivers the frames, the H.264 encoder that ships with Windows
-/// (hardware when the GPU has one) writes the MP4. Video only; recording with a microphone still goes through ffmpeg.
+/// (hardware when the GPU has one) writes the MP4. The microphone (default capture device) comes in through WASAPI, the same way AudioFlow reads PC audio.
 /// </summary>
 public static class ScreenRecorder
 {
     public static bool Active => _tc != null;
+    /// <summary>True when the last started recording carries microphone audio.</summary>
+    public static bool MicOn { get; private set; }
+
+    static BlockingCollection<(byte[] Pcm, TimeSpan At, TimeSpan Len)> _aq;
+    static Thread _micTh;
+    static volatile bool _micRun;
 
     static MediaTranscoder _tc;
     static Direct3D11CaptureFramePool _pool;
@@ -32,7 +40,7 @@ public static class ScreenRecorder
     static Direct3D11CaptureFrame _held;   // the frame behind the sample the encoder is still using
 
     /// <summary>area = pixel rectangle in screen coordinates (even width and height), null = the whole primary monitor.</summary>
-    public static async Task<bool> StartAsync(System.Drawing.Rectangle? area, int fps, string file)
+    public static async Task<bool> StartAsync(System.Drawing.Rectangle? area, int fps, string file, bool withMic = false)
     {
         if (Active) return false;
         try
@@ -56,12 +64,19 @@ public static class ScreenRecorder
                 _last = f.SystemRelativeTime;
             };
 
-            var source = new MediaStreamSource(new VideoStreamDescriptor(VideoEncodingProperties.CreateUncompressed(
-                MediaEncodingSubtypes.Bgra8, (uint)full.Width, (uint)full.Height))) { BufferTime = TimeSpan.Zero };
+            int rate = 0, ch = 0;
+            _aq = new BlockingCollection<(byte[], TimeSpan, TimeSpan)>();
+            MicOn = withMic && StartMic(out rate, out ch);   // no mic or an unsupported format: record without audio
+
+            var vd = new VideoStreamDescriptor(VideoEncodingProperties.CreateUncompressed(MediaEncodingSubtypes.Bgra8, (uint)full.Width, (uint)full.Height));
+            var source = MicOn
+                ? new MediaStreamSource(vd, new AudioStreamDescriptor(AudioEncodingProperties.CreatePcm((uint)rate, (uint)ch, 16)))
+                : new MediaStreamSource(vd);
+            source.BufferTime = TimeSpan.Zero;
             source.SampleRequested += OnSample;
 
             var profile = MediaEncodingProfile.CreateMp4(VideoEncodingQuality.HD1080p);
-            profile.Audio = null;
+            profile.Audio = MicOn ? AudioEncodingProperties.CreateAac((uint)rate, (uint)ch, 128_000) : null;
             profile.Video.Width = (uint)w; profile.Video.Height = (uint)h;
             profile.Video.FrameRate.Numerator = (uint)fps; profile.Video.FrameRate.Denominator = 1;
             profile.Video.Bitrate = (uint)Math.Clamp(w * (double)h * fps * 0.08, 2_000_000, 40_000_000);
@@ -102,6 +117,7 @@ public static class ScreenRecorder
         _stopping = true;
         try { _session?.Dispose(); } catch { }
         _q?.CompleteAdding();
+        _micRun = false;
         try { if (_done != null) await Task.WhenAny(_done, Task.Delay(15000)); }
         catch (Exception ex) { App.Log(ex); }
         Cleanup();
@@ -109,6 +125,20 @@ public static class ScreenRecorder
 
     static void OnSample(MediaStreamSource sender, MediaStreamSourceSampleRequestedEventArgs e)
     {
+        if (e.Request.StreamDescriptor is AudioStreamDescriptor)
+        {
+            var aq = _aq;
+            while (aq != null && !aq.IsCompleted)
+            {
+                if (!aq.TryTake(out var a, 100)) continue;
+                var w = new DataWriter();
+                w.WriteBytes(a.Pcm);
+                e.Request.Sample = MediaStreamSample.CreateFromBuffer(w.DetachBuffer(), a.At);
+                e.Request.Sample.Duration = a.Len;
+                return;
+            }
+            return;   // no sample = end of stream
+        }
         _held?.Dispose(); _held = null;
         Direct3D11CaptureFrame f = null;
         while (f == null)
@@ -121,8 +151,85 @@ public static class ScreenRecorder
         e.Request.Sample = MediaStreamSample.CreateFromDirect3D11Surface(f.Surface, f.SystemRelativeTime - _t0);
     }
 
+    // ---- microphone: WASAPI shared-mode capture on its own thread (COM objects must stay on the thread that created them) ----
+
+    /// <summary>Starts the capture thread and waits until the default microphone is open. False = no usable microphone.</summary>
+    static bool StartMic(out int rate, out int ch)
+    {
+        int r = 0, c = 0;
+        var ready = new ManualResetEventSlim();   // not disposed: the thread may still Set() it after this method returns
+        _micRun = true;
+        _micTh = new Thread(() => MicLoop(ready, ref r, ref c)) { IsBackground = true, Name = "zaxlet-mic" };
+        _micTh.Start();
+        bool ok = ready.Wait(3000) && r > 0;
+        if (!ok) _micRun = false;
+        rate = r; ch = c;
+        return ok;
+    }
+
+    static void MicLoop(ManualResetEventSlim ready, ref int rate, ref int ch)
+    {
+        AudioFlow.IAudioClient ac = null;
+        try
+        {
+            var en = (AudioEndpoint.IEnumerator)new AudioEndpoint.MMDeviceEnumeratorCom();
+            Marshal.ThrowExceptionForHR(en.GetDefaultAudioEndpoint(1, 0, out var dev));   // eCapture, eConsole
+            var iidAc = typeof(AudioFlow.IAudioClient).GUID;
+            Marshal.ThrowExceptionForHR(dev.Activate(ref iidAc, 23, IntPtr.Zero, out var o));
+            ac = (AudioFlow.IAudioClient)o;
+            Marshal.ThrowExceptionForHR(ac.GetMixFormat(out var pf));
+            int tag = Marshal.ReadInt16(pf, 0) & 0xFFFF, c = Marshal.ReadInt16(pf, 2), r = Marshal.ReadInt32(pf, 4), bits = Marshal.ReadInt16(pf, 14);
+            bool isFloat = tag == 3 || (tag == 0xFFFE && Marshal.ReadInt32(pf, 24) == 3);
+            bool fmtOk = (r == 44100 || r == 48000) && c is 1 or 2 && (isFloat ? bits == 32 : bits == 16);   // what the AAC encoder takes
+            if (fmtOk) Marshal.ThrowExceptionForHR(ac.Initialize(0, 0, 2_000_000, 0, pf, IntPtr.Zero));   // shared, 200 ms buffer
+            Marshal.FreeCoTaskMem(pf);
+            if (!fmtOk) throw new NotSupportedException($"mic format {tag}/{bits} bit {r} Hz {c} ch");
+            var iidCap = typeof(AudioFlow.IAudioCaptureClient).GUID;
+            Marshal.ThrowExceptionForHR(ac.GetService(ref iidCap, out var cs));
+            var cap = (AudioFlow.IAudioCaptureClient)cs;
+            Marshal.ThrowExceptionForHR(ac.Start());
+            rate = r; ch = c;
+            ready.Set();
+
+            long samples = 0;
+            TimeSpan baseAt = TimeSpan.MinValue;
+            while (_micRun)
+            {
+                Thread.Sleep(10);
+                while (_micRun && cap.GetNextPacketSize(out var n) == 0 && n > 0)
+                {
+                    Marshal.ThrowExceptionForHR(cap.GetBuffer(out var data, out var frames, out var flags, out _, out var qpc));
+                    var pcm = new byte[frames * c * 2];
+                    if ((flags & 2) == 0)   // AUDCLNT_BUFFERFLAGS_SILENT: leave zeros
+                        for (int i = 0; i < frames * c; i++)
+                        {
+                            short s = isFloat ? (short)Math.Clamp(BitConverter.Int32BitsToSingle(Marshal.ReadInt32(data, i * 4)) * 32767f, -32768f, 32767f) : Marshal.ReadInt16(data, i * 2);
+                            pcm[2 * i] = (byte)s; pcm[2 * i + 1] = (byte)(s >> 8);
+                        }
+                    Marshal.ThrowExceptionForHR(cap.ReleaseBuffer(frames));
+                    var t0 = _t0;
+                    if (t0 == TimeSpan.MinValue) continue;   // the first video frame sets time zero; earlier audio is dropped
+                    // qpc is in 100 ns units on the same clock as the capture frames' SystemRelativeTime
+                    if (baseAt == TimeSpan.MinValue) baseAt = TimeSpan.FromTicks(Math.Max(0, (long)qpc - t0.Ticks));
+                    _aq?.TryAdd((pcm, baseAt + TimeSpan.FromSeconds(samples / (double)r), TimeSpan.FromSeconds(frames / (double)r)));
+                    samples += frames;
+                }
+            }
+            ac.Stop();
+        }
+        catch (Exception ex) { App.Log(ex); }
+        finally
+        {
+            ready.Set();
+            _micRun = false;
+            try { _aq?.CompleteAdding(); } catch { }
+            if (ac != null) Marshal.ReleaseComObject(ac);
+        }
+    }
+
     static void Cleanup()
     {
+        _micRun = false; MicOn = false; _aq = null;
         try { _pool?.Dispose(); } catch { }
         try { _held?.Dispose(); } catch { }
         _pool = null; _session = null; _tc = null; _held = null; _done = null;

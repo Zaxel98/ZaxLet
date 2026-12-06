@@ -7,7 +7,7 @@ How the main pieces work, for anyone reading or extending the code. The general 
 - Windows app: `src/ZaxLet` (C#, WPF, `net8.0-windows10.0.19041.0`). One NuGet package only (QRCoder); everything else is built-in .NET or Windows APIs. WPF renders in software mode to avoid loading a graphics driver (tens of MB of RAM).
 - User data: `%LOCALAPPDATA%\ZaxLet` (`settings.json`, `tasks.json`, `shelf.json`, `devices.json`, `inbox\`, `lyrics\`, `error.log`). A folder from the earlier name `Island` is moved there on first start.
 - Dev flags (not needed for normal use): `--tab=<name>` open and hold one tab, `--shot` screenshot, `--timer=<seconds>`, `--settings`, `--page=<phone|water|idle|prayer…>`, `--camera`, `--demo-notifs=N`, `--romaji-test`, `--lyrics-test=Title|Artist|seconds`, `--flow-test[=seconds]`, `--karaoke-trace=seconds[,songs]`. Env `ZAXLET_URL_FILE=<file>` writes the phone-link URL to a file.
-- Screen recording uses Windows.Graphics.Capture and the H.264 encoder that ships with Windows (`ScreenRecorder`), video only, no download. Recording with a microphone, and the Media tools, need `ffmpeg.exe` on PATH or in the data folder (or the ffmpeg add-on).
+- Screen recording uses Windows.Graphics.Capture and the H.264 encoder that ships with Windows (`ScreenRecorder`), no download. The microphone is read through WASAPI (default capture device, AAC at 44.1 or 48 kHz, mono or stereo). Only the Media tools need `ffmpeg.exe` on PATH or in the data folder (or the ffmpeg add-on); the Capture tab falls back to it if the built-in recorder cannot start.
 
 ## Idle pill and hiding
 

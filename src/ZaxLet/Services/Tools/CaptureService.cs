@@ -14,7 +14,7 @@ using SDI = System.Drawing.Imaging;
 
 namespace ZaxLet;
 
-/// <summary>Screen capture via GDI (fullscreen / area / last window) + screen recording through the built-in ScreenRecorder (ffmpeg only for the microphone).</summary>
+/// <summary>Screen capture via GDI (fullscreen / area / last window) + screen recording through the built-in ScreenRecorder (ffmpeg only as a fallback).</summary>
 public static class CaptureService
 {
     const int FfmpegListTimeoutMs = 3000, FfmpegStartCheckMs = 150, FfmpegStopTimeoutMs = 4000;
@@ -204,18 +204,19 @@ public static class CaptureService
         IslandWindow.Instance?.Alert(L.T("Rekaman tersimpan di Videos\\ZaxLet"), 6);
     }
 
-    /// <summary>The built-in recorder (no ffmpeg) handles everything it can; ffmpeg is the fallback when it is not supported or fails.</summary>
+    /// <summary>The built-in recorder (video + microphone, no ffmpeg) goes first; ffmpeg is only the fallback when it is not supported or fails.</summary>
     static async void StartRecord(System.Drawing.Rectangle? area)
     {
         var ffmpeg = FindFfmpeg();
         var file = Path.Combine(Dir("v", "ZaxLet"), $"ZaxLet_{DateTime.Now:yyyyMMdd_HHmmss_fff}.mp4");
         int fps = Math.Clamp(Settings.Cur.RecFps, 5, 60);
-        // ffmpeg is only needed for the microphone; the built-in recorder is video only
-        if ((ffmpeg == null || !RecMic) && await ScreenRecorder.StartAsync(area, fps, file))
+        if (await ScreenRecorder.StartAsync(area, fps, file, RecMic))
         {
-            var m = RecMic ? "Mikrofon butuh ffmpeg (Pengaturan > Add-on): merekam tanpa audio…"
+            bool noMic = RecMic && !ScreenRecorder.MicOn;
+            var m = noMic ? "Mikrofon tidak ditemukan atau gagal, merekam tanpa audio…"
+                : RecMic ? (area != null ? "Merekam area (REC + mic)…" : "Merekam layar (REC + mic)…")
                 : area != null ? "Merekam area…" : "Merekam layar…";
-            IslandWindow.Instance?.Alert(L.T(m), RecMic ? 5 : 4);
+            IslandWindow.Instance?.Alert(L.T(m), noMic ? 5 : 4);
             return;
         }
         if (ffmpeg == null)
