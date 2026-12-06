@@ -45,7 +45,7 @@ public partial class IslandWindow : Window
     public bool Fullscreen => _fs;
     public FrameworkElement PillElement => Pill;
 
-    const double OpenW = 640, TabH = 200, TabBarH = 46, Flare = 12, IdleH = 36, IdleH2 = 60;   // TabH is the same for all tabs
+    const double OpenW = 640, TabH = 200, TabBarH = 46, Flare = 12, IdleH = 36;   // TabH is the same for all tabs
     static readonly Brush BattGreen = UI.B("#FF22D35A"), ArrowBlue = UI.B("#FF3B82F6"), UpTeal = UI.B("#FF2DD4BF"), ClaudeCol = UI.B("#FFE8967A"), CodexCol = UI.B("#FF86EFAC"), AgyCol = UI.B("#FF8AB4F8");
 
     readonly Dictionary<string, Func<TabView>> _make = new();

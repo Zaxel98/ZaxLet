@@ -188,7 +188,7 @@ public static class BtBattery
 
     [StructLayout(LayoutKind.Sequential)] struct DevKey { public Guid Id; public uint Pid; }
 
-    const uint FilterEnumerator = 1, FilterPresent = 0x100, HfpType = 0x3;   // DEVPROP_TYPE_BYTE
+    const uint FilterEnumerator = 1, FilterPresent = 0x100;   // DEVPROP_TYPE_BYTE
     static DevKey Battery = new() { Id = new Guid("104EA319-6EE2-4701-BD47-8DDBF425BBE5"), Pid = 2 };
     static DevKey FriendlyName = new() { Id = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), Pid = 14 };
 

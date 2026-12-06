@@ -51,7 +51,6 @@ public sealed class PrayerView : TabView
     {
         if (_times != null && _day == DateTime.Today) return;
         _day = DateTime.Today;
-        var s = Settings.Cur;
         _times = PrayerAlerts.For(_day);
         BuildTiles();
     }

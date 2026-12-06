@@ -4,7 +4,6 @@ using System.Runtime.InteropServices;
 
 namespace ZaxLetCam;
 
-public static class K_Test { public static readonly Guid Sub = new("f7e34c9a-42e8-4714-b74b-cb29d72c35e5"); }
 static class K
 {
     public const string Clsid = "6F1B3C20-4B7E-4C58-9D0A-15A4D3C0E501";

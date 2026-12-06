@@ -97,7 +97,7 @@ static class AgyLog
             else if (w == 2)
             {
                 int l = (int)Var(); if (l < 0 || i + l > b.Length) return false;
-                if (f == field) { sub = b[i..(i + l)]; i += l; return true; }
+                if (f == field) { sub = b[i..(i + l)]; return true; }
                 i += l;
             }
             else if (w == 1) i += 8;

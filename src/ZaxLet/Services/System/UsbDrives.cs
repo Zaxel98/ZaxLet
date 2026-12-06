@@ -23,25 +23,6 @@ public static class UsbDrives
         return list;
     }
 
-    /// <summary>Extract drive letter from command argument ("e", "E:", "e:\").</summary>
-    public static bool TryParseDriveLetter(string arg, out char letter)
-    {
-        letter = '\0';
-        var s = (arg ?? "").Trim().TrimEnd('\\', '/').TrimEnd(':');
-        if (s.Length != 1) return false;
-        char c = char.ToUpperInvariant(s[0]);
-        if (c < 'A' || c > 'Z') return false;
-        letter = c;
-        return true;
-    }
-
-    public static string FormatSize(long bytes)
-    {
-        if (bytes >= 1024L * 1024 * 1024) return $"{Math.Round(bytes / (1024.0 * 1024 * 1024))} GB";
-        if (bytes >= 1024L * 1024) return $"{Math.Round(bytes / (1024.0 * 1024))} MB";
-        return $"{Math.Max(1, bytes / 1024)} KB";
-    }
-
     public static bool IsSeen(char letter)
     {
         var c = char.ToUpperInvariant(letter);

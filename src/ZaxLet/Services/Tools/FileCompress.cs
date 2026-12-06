@@ -441,7 +441,7 @@ public static class FileCompress
         if (!TryGetColorChannels(dict, out int channels)) return;
         bool isGray = channels == 1;
 
-        BitmapSource decoded = null;
+        BitmapSource decoded;
         try
         {
             decoded = filter == "/DCTDecode"
