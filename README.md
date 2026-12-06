@@ -9,24 +9,25 @@
 
 ## Why ZaxLet
 
-- **Light.** About 75 MB of RAM at idle, a 7 MB installer and no WebView.
+- **Light.** An installer of about 8 MB and no WebView unless you add the optional addon.
 - **Yours.** No account, no server, no telemetry. Heavy extras are optional downloads you start yourself.
 - **Connected.** An Android companion app brings phone notifications to the PC and lets you answer chats from the keyboard.
 - **Out of the way.** Hold Alt or right-click the pill to hide it, and it steps back by itself when a fullscreen app is running. Open it by hovering or, if you prefer, by left click.
 
 ## Features
 
-**Music and lyrics**
+**Media and lyrics**
 - Track, cover art and controls for Spotify, YouTube and any player Windows can see.
 - Synced lyrics that fill word by word, following the singer. The fill listens to the audio playing on your PC (never recorded) so instrumental breaks hold still.
 - Lyrics are found automatically across several sources, even for YouTube videos with messy titles such as "Artist - Song (Audio)". Click or drag the progress bar to jump around, also for YouTube in a browser. For compilation videos with a track list in the description, the title, lyrics and progress bar follow the song that is playing now.
 - A "Shazam-style" button identifies a song with no usable title by listening to the PC's audio (needs your own free AudD token).
 - Lyrics in other scripts can be shown in Latin letters: romaji (Japanese), pinyin (Mandarin), Korean, Russian and other Cyrillic, Greek and Arabic. Only Japanese kanji and Mandarin need the optional Latin script pack (one download).
 - Lyric timing can be shifted per song (saved), and a "Wrong lyrics?" button throws out the shown lyrics and looks for another version.
-- Volume and shuffle in the Music tab, Spotify ads recognised (no lyrics lookup, not counted), and a weekly recap of your top songs and artists, kept only on this PC. With nothing playing, the tab shows the last song, the recap and an Open player button.
+- Volume and shuffle in the Media tab, Spotify ads recognised (no lyrics lookup, not counted), and a weekly recap of your top songs and artists, kept only on this PC. With nothing playing, the tab shows the last song, the recap and an Open player button.
+- YouTube and Spotify buttons in the Media tab open the sites in a locked ZaxLet window. This needs the optional WebView addon (about 8 MB, Settings > Addons, or the first button press asks). Without it ZaxLet carries no WebView at all. The window is created on demand and fully closed with it, and while it plays the island shows the song and its position.
 - Complex features come with a step-by-step guide that opens the first time (phone connection, Discord), and an info button to open it again. Advanced users get extra rows through Settings > General > Advanced mode.
 
-<p align="center"><img src="docs/img/island-music.png" width="600" alt="ZaxLet island on the Music tab: track, progress bar, controls and synced lyrics"><br><sub>The Music tab (real app; cover art and lyrics are placeholders here).</sub></p>
+<p align="center"><img src="docs/img/island-music.png" width="600" alt="ZaxLet island on the Media tab: track, progress bar, controls and synced lyrics"><br><sub>The Media tab (real app; cover art and lyrics are placeholders here).</sub></p>
 
 **Phone**
 - Notifications from the apps you pick appear in the pill. Chats such as WhatsApp can be replied to from the PC.

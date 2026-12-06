@@ -42,6 +42,7 @@ public partial class App : Application
 
         MigrateLegacy();
         Settings.Load();
+        WebViewPack.CleanPending();
         // background animations (equalizer, scrolling text, ring) 30 fps is smooth enough at half the load; open/close/tab switch use 60 fps (IslandWindow.Fast)
         if (Settings.Cur.AnimFps != "full")
             System.Windows.Media.Animation.Timeline.DesiredFrameRateProperty.OverrideMetadata(typeof(System.Windows.Media.Animation.Timeline), new FrameworkPropertyMetadata(30));

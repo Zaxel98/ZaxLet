@@ -48,6 +48,15 @@ public static class Addons
             Remove = FfmpegPack.Remove,
             Progress = () => FfmpegPack.Status,
         },
+        new Addon
+        {
+            Id = "webview", Name = "WebView (YouTube dan Spotify)", Size = "±8 MB",
+            Desc = "Membuka YouTube dan Spotify di jendela ZaxLet lewat tombol di tab Media. Memakai Edge WebView2 yang sudah ada di Windows; mati total selama jendelanya tertutup.",
+            Installed = () => WebViewPack.Installed,
+            Install = WebViewPack.DownloadAsync,
+            Remove = () => { WebPlayer.Close(); WebViewPack.Remove(); },
+            Progress = () => WebViewPack.Status,
+        },
     };
 }
 

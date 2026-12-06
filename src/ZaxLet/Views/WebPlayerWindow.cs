@@ -17,12 +17,6 @@ public sealed class WebPlayerWindow : Window
 {
     static WebPlayerWindow _cur;
 
-    // The only places a page may navigate to: the two sites and the sign-in providers they offer.
-    static readonly string[] Allowed =
-    {
-        "youtube.com", "google.com", "gstatic.com", "googleapis.com", "googlevideo.com", "ytimg.com", "ggpht.com",
-        "spotify.com", "scdn.co", "spotifycdn.com", "apple.com", "facebook.com",
-    };
     // Third-party ad hosts only. First-party YouTube/Spotify ad endpoints stay open: blocking them triggers YouTube's anti-adblock wall.
     static readonly string[] AdHosts = { "doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.com" };
 
@@ -34,7 +28,9 @@ public sealed class WebPlayerWindow : Window
     readonly DispatcherTimer _gcT = new() { Interval = TimeSpan.FromSeconds(30) };
     CoreWebView2Environment _env;
     string _site;
-    bool _hidden;
+    bool _hidden, _closed;
+
+    public static void CloseIt() => _cur?.Close();
 
     public static void Open(string site)
     {
@@ -87,6 +83,7 @@ public sealed class WebPlayerWindow : Window
             var dir = Path.Combine(Settings.Dir, "web");
             _env = await CoreWebView2Environment.CreateAsync(null, dir, new CoreWebView2EnvironmentOptions(args));
             await _wv.EnsureCoreWebView2Async(_env);
+            if (_closed) return;
         }
         catch (Exception ex)
         {
@@ -95,9 +92,11 @@ public sealed class WebPlayerWindow : Window
             Close();
             return;
         }
+        if (_closed) return;
         var c = _wv.CoreWebView2;
         c.MemoryUsageTargetLevel = _hidden ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal;
         await c.AddScriptToExecuteOnDocumentCreatedAsync(Script);
+        if (_closed) return;
 
         foreach (var h in AdHosts) c.AddWebResourceRequestedFilter("*://*." + h + "/*", CoreWebView2WebResourceContext.All);
         c.WebResourceRequested += (_, e) =>
@@ -107,8 +106,8 @@ public sealed class WebPlayerWindow : Window
         };
 
         // Locked shell: no other sites, popups, downloads, permission prompts, menus or browser shortcuts.
-        c.NavigationStarting += (_, e) => { if (!IsAllowed(e.Uri)) e.Cancel = true; };
-        c.NewWindowRequested += (_, e) => { e.Handled = true; if (IsAllowed(e.Uri)) c.Navigate(e.Uri); };
+        c.NavigationStarting += (_, e) => { if (!WebHosts.IsAllowed(e.Uri)) e.Cancel = true; };
+        c.NewWindowRequested += (_, e) => { e.Handled = true; if (WebHosts.IsAllowed(e.Uri)) c.Navigate(e.Uri); };
         c.DownloadStarting += (_, e) => e.Cancel = true;
         c.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
         var s = c.Settings;
@@ -119,17 +118,6 @@ public sealed class WebPlayerWindow : Window
         c.Navigate(Home(_site));
         _posT.Start();
         if (_hidden) _gcT.Start();
-    }
-
-    static bool IsAllowed(string uri)
-    {
-        if (uri.StartsWith("about:", StringComparison.Ordinal)) return true;
-        try
-        {
-            var h = new Uri(uri).Host;
-            return Array.Exists(Allowed, d => h == d || h.EndsWith("." + d, StringComparison.Ordinal));
-        }
-        catch (UriFormatException) { return false; }
     }
 
     protected override void OnStateChanged(EventArgs e)
@@ -170,11 +158,12 @@ public sealed class WebPlayerWindow : Window
             if (dur < 5) return;
             _snap = new Snap(a[0].GetString()?.Trim() ?? "", new YtProgress.Reading(Math.Floor(pos), dur), DateTime.UtcNow);
         }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException or System.Runtime.InteropServices.COMException) { }
+        catch (Exception) { /* page is navigating, the browser is busy or the window is closing: the next tick tries again */ }
     }
 
     void Cleanup()
     {
+        _closed = true;
         _posT.Stop(); _gcT.Stop();
         YtProgress.External = null;
         _snap = null;

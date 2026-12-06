@@ -40,7 +40,7 @@ Automatic, no settings, tried in this order: LRCLIB (most accurate, matched by d
 
 ## Karaoke follows the vocals ("flow")
 
-While the Music tab is open the app reads the PC's audio output (WASAPI loopback, local, never recorded) and detects vocals from the 300–3400 Hz band energy relative to the song's level range. The lyric fill only advances while vocals are heard: instrumental gaps hold it, a line whose vocals stopped completes immediately, and how long each line takes is learned from earlier lines. With no audio or total silence it falls back to timing. Capture is off outside the Music tab.
+While the Media tab is open the app reads the PC's audio output (WASAPI loopback, local, never recorded) and detects vocals from the 300–3400 Hz band energy relative to the song's level range. The lyric fill only advances while vocals are heard: instrumental gaps hold it, a line whose vocals stopped completes immediately, and how long each line takes is learned from earlier lines. With no audio or total silence it falls back to timing. Capture is off outside the Media tab.
 
 The vocal/instrument pattern is learned per song: lyric timing provides labels (inside a line = vocal; intro, blank lines and long gaps = instrumental), and a small logistic model on five spectral features is retrained every 3 s on that song's own audio and used once its accuracy reaches 0.72. A tolerance (Settings > Music, default ±1.5 s) keeps the audio result close to the timing estimate; if 88% or more (or 12% or fewer) of frames read as voiced, the song is treated as unreadable and uses timing.
 
@@ -118,3 +118,18 @@ Sources in `android/` (package `com.zaxlet.hp`), built by `android/build.ps1` wi
 ## Installer
 
 `installer/build.ps1` zips `dist\` (without `.pdb`) and embeds it in `installer/Setup.cs`, compiled with the .NET Framework `csc.exe` (C# 5, WinForms). It installs per user to `%LOCALAPPDATA%\Programs\ZaxLet`, adds Start Menu and desktop shortcuts, optional autostart, a copy of itself as `Uninstall.exe` and an uninstall registry entry. If the .NET 8 Desktop Runtime is missing it offers to download the official installer from Microsoft.
+ The downloaded runtime installer is run only after Windows reports a valid Microsoft signature (`WinVerifyTrust` plus a "Microsoft Corporation" subject). `DisplayVersion` in the uninstall entry is read from the installed `ZaxLet.dll`, and `Uninstall.exe` refuses to run from anywhere but the registered install folder, so it cannot delete the folder it is running from.
+
+## YouTube and Spotify window (WebView addon)
+
+The Media tab buttons open a locked WebView2 window. The WebView2 managed DLLs are compile-only references (`Private=false`, nothing is copied to `dist\`); at run time `WebViewPack` downloads the pinned `Microsoft.Web.WebView2` nupkg from nuget.org (SHA-256 checked) into `%LOCALAPPDATA%\ZaxLet\addons\webview2` when the user asks (Settings > Addons, or the first press of a button). `AppDomain.AssemblyResolve` loads the DLLs from there and `WebView2Loader.dll` is loaded by path first. Every WebView2 type is touched only inside `[NoInlining]` methods that run after `WebViewPack.Installed`, so a copy without the addon never loads them. The window is created on demand and disposed on close. Navigation is limited to the hosts in `WebHosts` (https only, subdomains count, look-alike hosts do not) and the sign-in providers the two sites offer. While it is open, its player position feeds `YtProgress.External`, because Windows reports position 0 for WebView2.
+
+## Update authenticity
+
+`ZaxLet-update.zip` must come with `ZaxLet-update.zip.sha256` (integrity) and `ZaxLet-update.zip.sig` (authenticity). The signature is ECDSA P-256 over the SHA-256 of the whole zip, 64 bytes (r then s) in base64. The public key is embedded in `UpdateCheck.PublicKeyB64`; the private key lives only in `dev\keys\update-signing.key` on the maintainer's PC (backed up, never in the repository) and `installer/build.ps1` signs through `dev\sign-update.ps1`. A release without a valid signature is refused, so a hijacked release page cannot push code to installed copies. Losing the private key means installed copies can only be moved forward by a fresh installer.
+
+## Security notes
+
+- **Elevated launches.** The FPS helper (`FpsEtw`) re-launches `ZaxLet.exe` itself as administrator, `VirtualCam` runs elevated `cmd` lines, and the updater asks for UAC only when the install folder is not writable (for example `Program Files`). The default per-user install folder is writable by any process of the same user, so malware running as that user could replace `ZaxLet.exe` and be elevated the next time the user accepts one of those UAC prompts. Installing to `Program Files` would close this but turns every update into an elevated install; the current choice favours silent per-user updates.
+- **Phone uploads.** Files from the phone are saved with a `Zone.Identifier` (ZoneId 3), so Windows treats them like downloads (SmartScreen / "Mark of the Web"). WebSocket frame sizes are checked by one function (`ShareRules.WsLength`) on all three channels, and connections from outside the home network or Tailscale are refused before a request is read.
+- **Tests.** `tests/ZaxLet.Tests` covers `ShareRules`, `WebHosts`, the update archive checks and the signature round trip; the sockets themselves are not tested.

@@ -16,7 +16,10 @@ public static class UpdateCheck
 {
     public const string AssetName = "ZaxLet-update.zip";
 
-    public sealed record Release(string Tag, Version Version, string Url, string Sha256, string Notes) { public string ShaUrl { get; init; } }
+    /// <summary>Public half (ECCPUBLICBLOB: "ECS1", 32, X, Y) of the key that signs every update archive. The private half stays on the maintainer's PC (devkeys), so a hijacked release page alone cannot push code to installed copies.</summary>
+    public const string PublicKeyB64 = "RUNTMSAAAABYw+llWrSdrg37b/0wQIrDc2zynU2vi0Q+jwq5tKpYel8lAPxugne9Yk+BiwEKLXzrGDj79uYwL9Hr68OltZdg";
+
+    public sealed record Release(string Tag, Version Version, string Url, string Sha256, string Notes) { public string ShaUrl { get; init; } public string SigUrl { get; init; } }
 
     public static Version ParseVersion(string tag)
     {
@@ -40,7 +43,7 @@ public static class UpdateCheck
         using var doc = JsonDocument.Parse(json);
         var r = doc.RootElement;
         if (!r.TryGetProperty("tag_name", out var tag) || ParseVersion(tag.GetString()) is not { } ver) return null;
-        string url = null, sha = "", shaUrl = null;
+        string url = null, sha = "", shaUrl = null, sigUrl = null;
         if (r.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
             foreach (var a in assets.EnumerateArray())
             {
@@ -52,10 +55,11 @@ public static class UpdateCheck
                     if (a.TryGetProperty("digest", out var dg) && dg.ValueKind == JsonValueKind.String && dg.GetString() is { } s && s.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) sha = s[7..];
                 }
                 else if (name == AssetName + ".sha256") shaUrl = dl;
+                else if (name == AssetName + ".sig") sigUrl = dl;
             }
         if (url == null) return null;
         var notes = r.TryGetProperty("body", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString() : "";
-        return new Release(tag.GetString(), ver, url, sha.Trim().ToLowerInvariant(), notes) { ShaUrl = shaUrl };
+        return new Release(tag.GetString(), ver, url, sha.Trim().ToLowerInvariant(), notes) { ShaUrl = shaUrl, SigUrl = sigUrl };
     }
 
     public static bool IsNewer(Version latest, Version current) => latest != null && current != null && latest > current;
@@ -65,6 +69,16 @@ public static class UpdateCheck
     {
         var t = (text ?? "").Trim().Split(' ', '\t', '\r', '\n').FirstOrDefault() ?? "";
         return t.Length == 64 && t.All(Uri.IsHexDigit) ? t.ToLowerInvariant() : "";
+    }
+
+    /// <summary>ECDSA P-256 / SHA-256 signature (64 bytes, r then s) of the whole archive against the embedded public key (or <paramref name="blob"/> in tests).</summary>
+    public static bool VerifySignature(string file, byte[] sig, byte[] blob = null)
+    {
+        blob ??= Convert.FromBase64String(PublicKeyB64);
+        if (blob.Length != 72 || sig == null || sig.Length != 64) return false;
+        using var ec = ECDsa.Create(new ECParameters { Curve = ECCurve.NamedCurves.nistP256, Q = new ECPoint { X = blob[8..40], Y = blob[40..72] } });
+        using var fs = File.OpenRead(file);
+        return ec.VerifyData(fs, sig, HashAlgorithmName.SHA256);
     }
 
     public static bool Verify(string file, string expectedSha256)

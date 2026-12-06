@@ -675,4 +675,39 @@ if (!miscOk) fail++;
     if (Array.TrueForAll(cases, c => c.Ok)) Console.WriteLine($"TOOLOPS OK ({cases.Length})");
 }
 
+
+// Phone-server rules, YouTube/Spotify window allow-list and update signature
+{
+    static byte[] Ext(ulong v) { var b = new byte[8]; System.Buffers.Binary.BinaryPrimitives.WriteUInt64BigEndian(b, v); return b; }
+    System.Net.IPAddress ip(string s) => System.Net.IPAddress.Parse(s);
+    string tmp = Path.Combine(Path.GetTempPath(), "zx-sig-" + Guid.NewGuid().ToString("N"));
+    File.WriteAllBytes(tmp, new byte[] { 1, 2, 3, 4, 5 });
+    using var ec = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+    var pu = ec.ExportParameters(false);
+    var blob = new byte[72]; System.Text.Encoding.ASCII.GetBytes("ECS1").CopyTo(blob, 0); blob[4] = 32;
+    pu.Q.X.CopyTo(blob, 8); pu.Q.Y.CopyTo(blob, 40);
+    byte[] sig; using (var fs = File.OpenRead(tmp)) sig = ec.SignData(fs, System.Security.Cryptography.HashAlgorithmName.SHA256);
+    var badSig = (byte[])sig.Clone(); badSig[10] ^= 1;
+    File.WriteAllBytes(tmp, new byte[] { 1, 2, 3, 4, 6 });
+    bool tamperedRejected = !UpdateCheck.VerifySignature(tmp, sig, blob);
+    File.WriteAllBytes(tmp, new byte[] { 1, 2, 3, 4, 5 });
+    bool goodOk = UpdateCheck.VerifySignature(tmp, sig, blob), badRejected = !UpdateCheck.VerifySignature(tmp, badSig, blob), shortRejected = !UpdateCheck.VerifySignature(tmp, new byte[63], blob);
+    File.Delete(tmp);
+
+    var cases = new (string Name, bool Ok)[]
+    {
+        ("webhosts", WebHosts.IsAllowed("https://www.youtube.com/watch?v=x") && WebHosts.IsAllowed("https://open.spotify.com/") && WebHosts.IsAllowed("https://accounts.google.com/x") && WebHosts.IsAllowed("about:blank")
+                     && !WebHosts.IsAllowed("https://evilgoogle.com/") && !WebHosts.IsAllowed("https://google.com.evil.net/") && !WebHosts.IsAllowed("http://www.youtube.com/") && !WebHosts.IsAllowed("file:///C:/x") && !WebHosts.IsAllowed(null)),
+        ("local", ShareRules.IsLocal(ip("192.168.1.5")) && ShareRules.IsLocal(ip("10.0.0.1")) && ShareRules.IsLocal(ip("172.16.0.1")) && ShareRules.IsLocal(ip("172.31.255.1")) && ShareRules.IsLocal(ip("100.64.0.1")) && ShareRules.IsLocal(ip("100.127.1.1")) && ShareRules.IsLocal(ip("::ffff:192.168.0.2")) && ShareRules.IsLocal(ip("127.0.0.1"))
+                  && !ShareRules.IsLocal(ip("8.8.8.8")) && !ShareRules.IsLocal(ip("172.32.0.1")) && !ShareRules.IsLocal(ip("100.128.0.1")) && !ShareRules.IsLocal(ip("2001:db8::1"))),
+        ("uploadname", ShareRules.SafeUploadName(@"..\..\x.txt") == "x.txt" && ShareRules.SafeUploadName("a/b/c.png") == "c.png" && ShareRules.SafeUploadName("") == "file" && ShareRules.SafeUploadName(null) == "file" && !ShareRules.SafeUploadName("a:b*c?.txt").Any(ch => Path.GetInvalidFileNameChars().Contains(ch))),
+        ("wslen", ShareRules.WsLength(5, null, 100) == 5 && ShareRules.WsLength(126, new byte[] { 1, 0 }, 1000) == 256 && ShareRules.WsLength(126, new byte[] { 0xFF, 0xFF }, 1000) == -1
+                 && ShareRules.WsLength(127, Ext(70000), 1 << 20) == 70000 && ShareRules.WsLength(127, Ext(1UL << 40), 1 << 20) == -1 && ShareRules.WsLength(127, Ext(0x8000000000000000UL), long.MaxValue) == -1 && ShareRules.WsLength(127, Ext(ulong.MaxValue), 1 << 20) == -1),
+        ("signature", goodOk && tamperedRejected && badRejected && shortRejected),
+    };
+    foreach (var c in cases)
+        if (!c.Ok) { Console.WriteLine($"SHARE/WEB/SIG GAGAL: {c.Name}"); fail++; }
+    if (Array.TrueForAll(cases, c => c.Ok)) Console.WriteLine($"SHARE/WEB/SIG OK ({cases.Length})");
+}
+
 return fail;

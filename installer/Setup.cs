@@ -7,6 +7,8 @@ using System.IO;
 using System.IO.Compression;
 using System.Net;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography.X509Certificates;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
@@ -123,6 +125,17 @@ static class Setup
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Title + ".lnk");
     }
 
+    /// <summary>Version of the files just installed (single source: the project version), shown in Windows Apps.</summary>
+    static string InstalledVersion(string dir)
+    {
+        try
+        {
+            Version v = new Version(FileVersionInfo.GetVersionInfo(Path.Combine(dir, "ZaxLet.dll")).FileVersion);
+            return v.Major + "." + v.Minor + "." + Math.Max(0, v.Build);
+        }
+        catch { return ""; }
+    }
+
     /// <summary>Install. report(percent, text) is called from the installer thread.</summary>
     public static void Install(string dir, bool autostart, bool desktop, Action<int, string> report)
     {
@@ -168,12 +181,46 @@ static class Setup
             k.SetValue("DisplayIcon", exe);
             k.SetValue("InstallLocation", dir);
             k.SetValue("Publisher", "ZaxLet");
-            k.SetValue("DisplayVersion", "1.3.0");
+            k.SetValue("DisplayVersion", InstalledVersion(dir));
             k.SetValue("UninstallString", "\"" + uninst + "\" /uninstall");
             k.SetValue("NoModify", 1, RegistryValueKind.DWord);
             k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
         }
         report(100, "Selesai");
+    }
+
+    [DllImport("wintrust.dll", CharSet = CharSet.Unicode)]
+    static extern int WinVerifyTrust(IntPtr hwnd, ref Guid action, ref WinTrustData data);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct WinTrustFileInfo { public int cbStruct; public string pcwszFilePath; public IntPtr hFile; public IntPtr pgKnownSubject; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct WinTrustData
+    {
+        public int cbStruct; public IntPtr pPolicyCallbackData; public IntPtr pSIPClientData; public int dwUIChoice; public int fdwRevocationChecks;
+        public int dwUnionChoice; public IntPtr pFile; public int dwStateAction; public IntPtr hWVTStateData; public IntPtr pwszURLReference;
+        public int dwProvFlags; public int dwUIContext;
+    }
+
+    /// <summary>Authenticode check (the file is intact and its certificate chains to a trusted root) and the signer is Microsoft.</summary>
+    static bool SignedByMicrosoft(string path)
+    {
+        IntPtr p = IntPtr.Zero;
+        try
+        {
+            WinTrustFileInfo fi = new WinTrustFileInfo();
+            fi.cbStruct = Marshal.SizeOf(typeof(WinTrustFileInfo)); fi.pcwszFilePath = path;
+            p = Marshal.AllocHGlobal(fi.cbStruct);
+            Marshal.StructureToPtr(fi, p, false);
+            WinTrustData d = new WinTrustData();
+            d.cbStruct = Marshal.SizeOf(typeof(WinTrustData)); d.dwUIChoice = 2 /* none */; d.dwUnionChoice = 1 /* file */; d.pFile = p;
+            Guid action = new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");   // WINTRUST_ACTION_GENERIC_VERIFY_V2
+            if (WinVerifyTrust(IntPtr.Zero, ref action, ref d) != 0) return false;
+            return X509Certificate.CreateFromSignedFile(path).Subject.IndexOf("O=Microsoft Corporation", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+        catch { return false; }
+        finally { if (p != IntPtr.Zero) Marshal.FreeHGlobal(p); }
     }
 
     /// <summary>Download and run the official .NET 8 Desktop Runtime installer (Microsoft). Requests admin permission (UAC) itself.</summary>
@@ -183,6 +230,11 @@ static class Setup
         ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | (SecurityProtocolType)768;   // TLS 1.2 / 1.1
         report(2, "Mengunduh .NET 8 Desktop Runtime dari Microsoft…");
         using (WebClient wc = new WebClient()) wc.DownloadFile(RuntimeUrl, tmp);
+        if (!SignedByMicrosoft(tmp))
+        {
+            try { File.Delete(tmp); } catch { }
+            throw new InvalidDataException("Berkas unduhan runtime tidak bertanda tangan Microsoft yang sah; pemasangan dibatalkan.");
+        }
         report(4, "Memasang .NET 8 Desktop Runtime…");
         ProcessStartInfo psi = new ProcessStartInfo(tmp, "/install /quiet /norestart");
         psi.UseShellExecute = true;
@@ -198,6 +250,13 @@ static class Setup
     static int Uninstall()
     {
         string dir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+        // only the copy inside the registered install folder may uninstall: this deletes the folder it runs from
+        string known = ExistingDir();
+        if (known == null || !string.Equals(Path.GetFullPath(known).TrimEnd('\\'), Path.GetFullPath(dir), StringComparison.OrdinalIgnoreCase))
+        {
+            MessageBox.Show("Pencopot ini tidak berada di folder pemasangan ZaxLet, jadi tidak dijalankan. Copot lewat Pengaturan Windows > Aplikasi.", "Copot ZaxLet", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return 1;
+        }
         if (MessageBox.Show("Copot ZaxLet dari komputer ini?", "Copot ZaxLet", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 0;
         bool wipe = MessageBox.Show("Hapus juga pengaturan dan data ZaxLet (tugas, Shelf, lirik tersimpan)?", "Copot ZaxLet", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
         KillRunning();

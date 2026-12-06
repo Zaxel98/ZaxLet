@@ -43,6 +43,7 @@ public static class YtProgress
     {
         if (string.IsNullOrWhiteSpace(title)) return null;
         if (External?.Invoke(title.Trim()) is { } own) return own;
+        if (!Settings.Cur.YtProgress) return null;   // the accessibility scan below stays opt-in
         try
         {
             var h = FindWindow(title.Trim());

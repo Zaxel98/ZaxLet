@@ -201,9 +201,9 @@ public sealed class MusicView : TabView
     static StackPanel WebButtons()
     {
         var p = new StackPanel { Orientation = Orientation.Horizontal };
-        var yt = UI.Btn(UI.T("YouTube", 11, UI.Dim), () => WebPlayerWindow.Open("youtube"), UI.Card, 9, new Thickness(8, 2, 8, 3));
+        var yt = UI.Btn(UI.T("YouTube", 11, UI.Dim), () => WebPlayer.Open("youtube"), UI.Card, 9, new Thickness(8, 2, 8, 3));
         yt.ToolTip = L.T("Buka YouTube di jendela ZaxLet");
-        var sp = UI.Btn(UI.T("Spotify", 11, UI.Dim), () => WebPlayerWindow.Open("spotify"), UI.Card, 9, new Thickness(8, 2, 8, 3));
+        var sp = UI.Btn(UI.T("Spotify", 11, UI.Dim), () => WebPlayer.Open("spotify"), UI.Card, 9, new Thickness(8, 2, 8, 3));
         sp.ToolTip = L.T("Buka Spotify di jendela ZaxLet");
         sp.Margin = new Thickness(6, 0, 0, 0);
         p.Children.Add(yt);
@@ -254,11 +254,11 @@ public sealed class MusicView : TabView
         _recap.Children.Clear();
         var all = Settings.Cur.PlayLogOn ? PlayLog.Load() : new List<PlayEntry>();
         var now = DateTime.Now;
-        var songs = PlayStats.TopSongs(all, now, _recapDays, 4);   // two-line song rows: 4 fit in the tab height
+        var songs = PlayStats.TopSongs(all, now, _recapDays, !_m.HasSession ? 3 : 4);   // two-line song rows: 4 fit in the tab height, 3 when the idle header and last-played line share it
         var artists = PlayStats.TopArtists(all, now, _recapDays, 5);
         _recapHasData = songs.Count > 0;
 
-        var root = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 4, 0) };
+        var root = new StackPanel { VerticalAlignment = !_m.HasSession ? VerticalAlignment.Top : VerticalAlignment.Center, Margin = new Thickness(4, !_m.HasSession ? 4 : 0, 4, 0) };   // idle: pinned to the top so the buttons in the header are never cut off
         var head = UI.Cols(-1, 0, 0, 0);
         bool idle = !_m.HasSession;   // no player: this tab becomes a useful empty state (last song, recap, launch player button)
         head.Children.Add(UI.T(idle ? "Tidak ada musik yang diputar" : _recapDays == 7 ? "Rekap 7 hari terakhir" : "Rekap 30 hari terakhir", 15, null, true));

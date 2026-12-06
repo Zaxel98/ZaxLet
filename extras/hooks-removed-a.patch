@@ -96,7 +96,7 @@ index 1af9e91..ee62523 100644
 +++ b/src/ZaxLet/IslandWindow.xaml.cs
 @@ -24,11 +24,11 @@ public partial class IslandWindow : Window
      {
-         ["music"] = ("", "Musik"), ["usage"] = ("", "AI"), ["monitor"] = ("", "Monitor"),
+         ["music"] = ("", "Media"), ["usage"] = ("", "AI"), ["monitor"] = ("", "Monitor"),
          ["calendar"] = ("", "Hari ini"), ["prayer"] = ("", "Sholat"), ["shelf"] = ("", "Shelf"),
 -        ["tools"] = ("", "Tangkap"), ["timer"] = ("", "Timer"), ["eye"] = ("", "Mata"),
 +        ["tools"] = ("", "Tangkap"), ["timer"] = ("", "Timer"),

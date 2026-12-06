@@ -53,6 +53,7 @@ public static class UpdateService
             if (rel.Sha256.Length != 64 && rel.ShaUrl != null && UpdateCheck.HostAllowed(rel.ShaUrl))
                 rel = rel with { Sha256 = UpdateCheck.ReadShaFile(await http.GetStringAsync(rel.ShaUrl)) };
             if (rel.Sha256.Length != 64) { Available = null; Set(L.T("Rilis tidak menyertakan SHA-256: pembaruan ditolak")); return; }
+            if (rel.SigUrl == null || !UpdateCheck.HostAllowed(rel.SigUrl)) { Available = null; Set(L.T("Rilis tidak bertanda tangan: pembaruan ditolak")); return; }
             Available = rel;
             Set(L.F("Versi {0} tersedia", rel.Version));
         }
@@ -85,6 +86,11 @@ public static class UpdateService
                 await resp.Content.CopyToAsync(fs);
             }
             if (!UpdateCheck.Verify(zip, rel.Sha256)) { File.Delete(zip); Set(L.T("File unduhan rusak (SHA-256 tidak cocok)")); return; }
+            using (var h2 = Http())
+            {
+                var sig = Convert.FromBase64String((await h2.GetStringAsync(rel.SigUrl)).Trim());
+                if (!UpdateCheck.VerifySignature(zip, sig)) { File.Delete(zip); Set(L.T("Tanda tangan pembaruan tidak sah: dibatalkan")); return; }
+            }
             var src = Path.Combine(work, "files");
             UpdateCheck.ExtractSafe(zip, src);
 

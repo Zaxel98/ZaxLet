@@ -230,7 +230,7 @@ public sealed class ShareServer
         catch (Exception ex) { App.Log(ex); }
     }
 
-    static bool IsTailscale(IPAddress a) { var b = a.GetAddressBytes(); return b.Length == 4 && b[0] == 100 && b[1] >= 64 && b[1] <= 127; }
+    static bool IsTailscale(IPAddress a) => ShareRules.IsTailscale(a);
 
     // ---------- self-signed cert for HTTPS (camera) ----------
     static X509Certificate2 LoadCert()
@@ -291,14 +291,7 @@ public sealed class ShareServer
         return fallback;
     }
 
-    static bool IsLocal(IPAddress a)
-    {
-        if (IPAddress.IsLoopback(a)) return true;
-        if (a.IsIPv4MappedToIPv6) a = a.MapToIPv4();
-        if (a.AddressFamily != AddressFamily.InterNetwork) return false;
-        var b = a.GetAddressBytes();
-        return b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254) || IsTailscale(a);
-    }
+    static bool IsLocal(IPAddress a) => ShareRules.IsLocal(a);
 
     async Task Handle(TcpClient c, bool tls)
     {
@@ -451,8 +444,8 @@ public sealed class ShareServer
                 using var frameCts = new CancellationTokenSource(45000);
                 await ReadExact(ns, hdr, 2, frameCts.Token);
                 int op = hdr[0] & 0x0F; bool masked = (hdr[1] & 0x80) != 0; long len = hdr[1] & 0x7F;
-                if (len == 126) { await ReadExact(ns, hdr, 2, frameCts.Token); len = (hdr[0] << 8) | hdr[1]; }
-                else if (len == 127) return;
+                if (len >= 126) { var e = new byte[len == 126 ? 2 : 8]; await ReadExact(ns, e, e.Length, frameCts.Token); len = ShareRules.WsLength((int)len, e, 65535); }
+                if (len < 0) return;
                 var mask = new byte[4];
                 if (masked) await ReadExact(ns, mask, 4, frameCts.Token);
                 var data = new byte[len];
@@ -548,9 +541,8 @@ public sealed class ShareServer
                 using var frameCts = new CancellationTokenSource(75000);   // allow idle gap >= 60s when phone screen is paused
                 await ReadExact(ns, hdr, 2, frameCts.Token);
                 int op = hdr[0] & 0x0F; bool masked = (hdr[1] & 0x80) != 0; long len = hdr[1] & 0x7F;
-                if (len == 126) { await ReadExact(ns, hdr, 2, frameCts.Token); len = (hdr[0] << 8) | hdr[1]; }
-                else if (len == 127) { var e = new byte[8]; await ReadExact(ns, e, 8, frameCts.Token); len = (long)System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(e); }
-                if (len < 0 || len > (4 << 20)) return;   // 4 MB frame limit
+                if (len >= 126) { var e = new byte[len == 126 ? 2 : 8]; await ReadExact(ns, e, e.Length, frameCts.Token); len = ShareRules.WsLength((int)len, e, 4 << 20); }
+                if (len < 0) return;   // above the 4 MB frame limit
                 var mask = new byte[4];
                 if (masked) await ReadExact(ns, mask, 4, frameCts.Token);
                 var data = new byte[len];
@@ -582,9 +574,8 @@ public sealed class ShareServer
             using var frameCts = new CancellationTokenSource(45000);
             await ReadExact(ns, hdr, 2, frameCts.Token);
             int op = hdr[0] & 0x0F; bool masked = (hdr[1] & 0x80) != 0; long len = hdr[1] & 0x7F;
-            if (len == 126) { await ReadExact(ns, hdr, 2, frameCts.Token); len = (hdr[0] << 8) | hdr[1]; }
-            else if (len == 127) { var e = new byte[8]; await ReadExact(ns, e, 8, frameCts.Token); len = (long)System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(e); }
-            if (len > (8 << 20)) return;   // unreasonable frame
+            if (len >= 126) { var e = new byte[len == 126 ? 2 : 8]; await ReadExact(ns, e, e.Length, frameCts.Token); len = ShareRules.WsLength((int)len, e, 8 << 20); }
+            if (len < 0) return;   // above the 8 MB frame limit
             var mask = new byte[4];
             if (masked) await ReadExact(ns, mask, 4, frameCts.Token);
             var data = new byte[len];
@@ -669,9 +660,7 @@ public sealed class ShareServer
     {
         if (!hdr.TryGetValue("content-length", out var cls) || !long.TryParse(cls, out var len) || len < 0 || len > MaxUpload)
         { await Send(ns, 403, "text/plain", "ukuran tidak valid"); return; }
-        var name = Path.GetFileName(q.GetValueOrDefault("n") ?? "file");
-        foreach (var ch in Path.GetInvalidFileNameChars()) name = name.Replace(ch, '_');
-        if (name.Length == 0) name = "file";
+        var name = ShareRules.SafeUploadName(q.GetValueOrDefault("n"));
         Directory.CreateDirectory(Shelf.Inbox);
         var dest = Path.Combine(Shelf.Inbox, name);
         for (int i = 1; File.Exists(dest); i++)
@@ -696,6 +685,8 @@ public sealed class ShareServer
             }
         }
         catch { try { File.Delete(dest); } catch { } throw; }
+        // no "downloaded from the internet" mark would let an .exe or .lnk from the phone run on a click without Windows asking
+        try { File.WriteAllText(dest + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n"); } catch { /* not NTFS */ }
         Shelf.Add(dest);
         IslandWindow.Instance?.Alert(L.F("Diterima dari HP · {0}", Path.GetFileName(dest)), 6);
         await Send(ns, 200, "text/plain", "ok");
