@@ -422,6 +422,20 @@ public sealed class UsageView : TabView
         return v;
     }
 
+    /// <summary>For <c>--ui-test</c>: single-provider layout (quota on the left, session statistics and workers on the right) with sample data.</summary>
+    internal static UsageView PreviewSingle(ProviderUsage claude, (PonytailStats Today, PonytailStats Week, PonytailStats Month) pt, List<WorkerRow> workers)
+    {
+        var v = new UsageView { _workerRows = workers };
+        v.SetColumns(true);
+        Fill(v._left, claude, showTable: true);
+        v.FillPonytail(v._right, pt, canSwitch: false);
+        var hdr = UI.T("Workers", 12, UI.Dim, true);
+        hdr.Margin = new Thickness(0, 8, 0, 0);
+        v._right.Children.Add(hdr);
+        v.AppendWorkers(v._right, 2, addSpacer: false);
+        return v;
+    }
+
     static readonly Brush AgyBrush = new SolidColorBrush(Color.FromRgb(0x8A, 0xB4, 0xF8));
     const double LabW = 42, CodeW = 56, AgyW = 52;   // usage table column widths; token and cost columns auto-size to content so numbers are never clipped
 

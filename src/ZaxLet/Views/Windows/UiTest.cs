@@ -112,6 +112,19 @@ public static class UiTest
             Settings.Cur.Slot1 = prevSlot1; Settings.Cur.Slot2 = prevSlot2; Settings.Cur.ShowCost = prevCost;
             Settings.Cur.EnsureSlots();
             log.AppendLine("ok tab ai-big");
+
+            var n = DateTimeOffset.Now;
+            WorkerRow W(string name, string repo, string state, string phase, int minAgo, string title)
+                => new(new WorkerInfo(name, repo, state, phase, "", 30, n.AddMinutes(-minAgo), n, 0, System.Array.Empty<string>(), title), state);
+            var workers = new System.Collections.Generic.List<WorkerRow>
+            {
+                W("worker-1", "ZaxLet", "BERJALAN", "coding", 12, "Screen recorder"),
+                W("worker-2", "ZaxLet", "SELESAI", "review", 31, "Tools audit"),
+            };
+            PonytailStats P(int sessions, long tok, double cost) => new() { Sessions = sessions, Tokens = tok, Cost = cost };
+            var aiWork = UsageView.PreviewSingle(claude, (P(6, 12_400_000, 8.4), P(31, 61_200_000, 41.2), P(118, 240_000_000, 160.9)), workers);
+            Shot(aiWork, "tab-ai-workers", 660, 262);
+            log.AppendLine("ok tab ai-workers");
         }
         catch (Exception ex) { log.AppendLine("GAGAL tab ai-big: " + ex); }
 
