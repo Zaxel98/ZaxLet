@@ -10,44 +10,44 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="..\..\src\ZaxLet\Services\PrayerCalc.cs" Link="PrayerCalc.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\Lrc.cs" Link="Lrc.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\Romaji.cs" Link="Romaji.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\Dsp.cs" Link="Dsp.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\VocalModel.cs" Link="VocalModel.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Life\PrayerCalc.cs" Link="PrayerCalc.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Media\Lrc.cs" Link="Lrc.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Media\Romaji.cs" Link="Romaji.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Media\Dsp.cs" Link="Dsp.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Media\VocalModel.cs" Link="VocalModel.cs" />
     <Compile Include="..\..\src\ZaxLet\Core\DurText.cs" Link="DurText.cs" />
     <Compile Include="..\..\src\ZaxLet\Core\ProcGuard.cs" Link="ProcGuard.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\Translit.cs" Link="Translit.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\TrackId.cs" Link="TrackId.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\YtChapters.cs" Link="YtChapters.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\SongId.cs" Link="SongId.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\DesktopUsage.cs" Link="DesktopUsage.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\DownloadWatch.cs" Link="DownloadWatch.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\UpdateCheck.cs" Link="UpdateCheck.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\SettingsBackup.cs" Link="SettingsBackup.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\Otp.cs" Link="Otp.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\Worship.cs" Link="Worship.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\MediaFilter.cs" Link="MediaFilter.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\PerfFormat.cs" Link="PerfFormat.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Media\Translit.cs" Link="Translit.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Media\TrackId.cs" Link="TrackId.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Media\YtChapters.cs" Link="YtChapters.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Media\SongId.cs" Link="SongId.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\System\DesktopUsage.cs" Link="DesktopUsage.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Tools\DownloadWatch.cs" Link="DownloadWatch.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Update\UpdateCheck.cs" Link="UpdateCheck.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Update\SettingsBackup.cs" Link="SettingsBackup.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Tools\Otp.cs" Link="Otp.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Life\Worship.cs" Link="Worship.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Media\MediaFilter.cs" Link="MediaFilter.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\System\PerfFormat.cs" Link="PerfFormat.cs" />
     <Compile Include="..\..\src\ZaxLet\Core\AccentColor.cs" Link="AccentColor.cs" />
     <Compile Include="..\..\src\ZaxLet\Core\QuickCmd.cs" Link="QuickCmd.cs" />
     <Compile Include="..\..\src\ZaxLet\Core\Calc.cs" Link="Calc.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\ToolOps*.cs" Link="%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\ZaxLet\Services\Tools\ToolOps*.cs" Link="%(Filename)%(Extension)" />
     <Compile Include="..\..\src\ZaxLet\Core\PillVisibility.cs" Link="PillVisibility.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\PlayStats.cs" Link="PlayStats.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\IdleContext.cs" Link="IdleContext.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\WeatherParse.cs" Link="WeatherParse.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Media\PlayStats.cs" Link="PlayStats.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\System\IdleContext.cs" Link="IdleContext.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Life\WeatherParse.cs" Link="WeatherParse.cs" />
     <Compile Include="..\..\src\ZaxLet\Core\L.cs" Link="L.cs" />
     <Compile Include="..\..\src\ZaxLet\Core\Strings.cs" Link="Strings.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\PinyinPack.cs" Link="PinyinPack.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Media\PinyinPack.cs" Link="PinyinPack.cs" />
     <Compile Include="..\..\src\ZaxLet\Core\AiSlots.cs" Link="AiSlots.cs" />
     <Compile Include="..\..\src\ZaxLet\Core\ImageResize.cs" Link="ImageResize.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\AiTaskParse.cs" Link="AiTaskParse.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\AiTaskScan.cs" Link="AiTaskScan.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\BurnRate.cs" Link="BurnRate.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\ReminderLogic.cs" Link="ReminderLogic.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\ShareRules.cs" Link="ShareRules.cs" />
-    <Compile Include="..\..\src\ZaxLet\Services\WebHosts.cs" Link="WebHosts.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Ai\AiTaskParse.cs" Link="AiTaskParse.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Ai\AiTaskScan.cs" Link="AiTaskScan.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Ai\BurnRate.cs" Link="BurnRate.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Life\ReminderLogic.cs" Link="ReminderLogic.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Connect\ShareRules.cs" Link="ShareRules.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Media\WebHosts.cs" Link="WebHosts.cs" />
   </ItemGroup>
 
 </Project>

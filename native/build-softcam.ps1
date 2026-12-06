@@ -31,7 +31,7 @@ foreach ($f in $files) {
 }
 if ($failed) { Write-Host "`n$failed file gagal. Log lengkap: $log  (salin yang di atas ke Claude)" -ForegroundColor Yellow; exit 1 }
 
-$dll = Join-Path $root "dist\softcam.dll"
+$dll = Join-Path $root "artifacts\dev\softcam.dll"
 $objList = ($objs | ForEach-Object { "`"$_`"" }) -join " "
 $txt = & cmd /c "clang++ -target x86_64-w64-mingw32 -shared -static -o `"$dll`" $objList `"$src\softcam\softcam.def`" -lwinmm -lole32 -loleaut32 -luuid -lstrmiids -lgdi32 -luser32 -ladvapi32 -lshell32 -lcomdlg32 2>&1" | Out-String
 if ($LASTEXITCODE -ne 0) { Add-Content $log "=== LINK ===`r`n$txt"; Write-Host "Link gagal:" -ForegroundColor Yellow; Write-Host ($txt -split "`r?`n" | Select-Object -First 15); exit 1 }

@@ -4,6 +4,7 @@
 !/.gitattributes
 !/.github/
 !/LICENSE
+!/Directory.Build.props
 !/README.md
 !/THIRD_PARTY_NOTICES.md
 !/src/
@@ -11,7 +12,7 @@
 !/installer/
 !/native/
 !/tests/
-!/tools/
+!/eng/
 !/docs/
 !/extras/
 
@@ -31,6 +32,3 @@
 *.pem
 *.key
 **/.env*
-
-# one-off patch scripts from development
-tools/*.pl

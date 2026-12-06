@@ -136,11 +136,11 @@ Needs the .NET 8 SDK.
 ```powershell
 git clone https://github.com/Zaxel98/ZaxLet.git
 cd ZaxLet
-tools\build.cmd
-dist\ZaxLet.exe
+eng\build.cmd
+artifacts\dev\ZaxLet.exe
 ```
 
-Run the self-checks with `dotnet run` inside `tests\ZaxLet.Tests`. The Android app, installer and virtual-camera build scripts are in `android`, `installer` and `native`; how everything fits together is in [docs/technical.md](docs/technical.md).
+Run the self-checks with `dotnet run` inside `tests\ZaxLet.Tests`. The Android app, installer and virtual-camera build scripts are in `android`, `installer` and `native`, and `eng\release.ps1` builds the installer and the signed update archive into `artifacts\release`; how everything fits together is in [docs/technical.md](docs/technical.md).
 
 ## Contributing
 

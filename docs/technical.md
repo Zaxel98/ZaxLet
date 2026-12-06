@@ -103,7 +103,7 @@ Right-click on the pill (outside text boxes and items that handle right-click th
 
 ## Android app
 
-Sources in `android/` (package `com.zaxlet.hp`), built by `android/build.ps1` with aapt2, javac, d8, zipalign and apksigner (no Gradle). The APK is copied to `dist\` and embedded in the installer so the PC can serve it over HTTP for the first QR code.
+Sources in `android/` (package `com.zaxlet.hp`), built by `android/build.ps1` with aapt2, javac, d8, zipalign and apksigner (no Gradle). The APK is copied to the app folder (`artifacts\dev`, `artifacts\release\app`) and embedded in the installer so the PC can serve it over HTTP for the first QR code.
 
 ## Combined features (OTP, themes, weather)
 
@@ -117,12 +117,12 @@ Sources in `android/` (package `com.zaxlet.hp`), built by `android/build.ps1` wi
 - Not in the build: eye-break reminder, Pomodoro with Focus mode, quiet hours, meeting mode and the Wishlist with its browser extension live in `extras/` (see `extras/README.md`); their earlier design notes are in git history.
 ## Installer
 
-`installer/build.ps1` zips `dist\` (without `.pdb`) and embeds it in `installer/Setup.cs`, compiled with the .NET Framework `csc.exe` (C# 5, WinForms). It installs per user to `%LOCALAPPDATA%\Programs\ZaxLet`, adds Start Menu and desktop shortcuts, optional autostart, a copy of itself as `Uninstall.exe` and an uninstall registry entry. If the .NET 8 Desktop Runtime is missing it offers to download the official installer from Microsoft.
+`eng/release.ps1` publishes a clean copy to `artifacts\release\app` and `installer/build.ps1` zips it (without `.pdb`) and embeds it in `installer/Setup.cs`, compiled with the .NET Framework `csc.exe` (C# 5, WinForms). It installs per user to `%LOCALAPPDATA%\Programs\ZaxLet`, adds Start Menu and desktop shortcuts, optional autostart, a copy of itself as `Uninstall.exe` and an uninstall registry entry. If the .NET 8 Desktop Runtime is missing it offers to download the official installer from Microsoft.
  The downloaded runtime installer is run only after Windows reports a valid Microsoft signature (`WinVerifyTrust` plus a "Microsoft Corporation" subject). `DisplayVersion` in the uninstall entry is read from the installed `ZaxLet.dll`, and `Uninstall.exe` refuses to run from anywhere but the registered install folder, so it cannot delete the folder it is running from.
 
 ## YouTube and Spotify window (WebView addon)
 
-The Media tab buttons open a locked WebView2 window. The WebView2 managed DLLs are compile-only references (`Private=false`, nothing is copied to `dist\`); at run time `WebViewPack` downloads the pinned `Microsoft.Web.WebView2` nupkg from nuget.org (SHA-256 checked) into `%LOCALAPPDATA%\ZaxLet\addons\webview2` when the user asks (Settings > Addons, or the first press of a button). `AppDomain.AssemblyResolve` loads the DLLs from there and `WebView2Loader.dll` is loaded by path first. Every WebView2 type is touched only inside `[NoInlining]` methods that run after `WebViewPack.Installed`, so a copy without the addon never loads them. The window is created on demand and disposed on close. Navigation is limited to the hosts in `WebHosts` (https only, subdomains count, look-alike hosts do not) and the sign-in providers the two sites offer. While it is open, its player position feeds `YtProgress.External`, because Windows reports position 0 for WebView2.
+The Media tab buttons open a locked WebView2 window. The WebView2 managed DLLs are compile-only references (`Private=false`, nothing is copied to the app folder); at run time `WebViewPack` downloads the pinned `Microsoft.Web.WebView2` nupkg from nuget.org (SHA-256 checked) into `%LOCALAPPDATA%\ZaxLet\addons\webview2` when the user asks (Settings > Addons, or the first press of a button). `AppDomain.AssemblyResolve` loads the DLLs from there and `WebView2Loader.dll` is loaded by path first. Every WebView2 type is touched only inside `[NoInlining]` methods that run after `WebViewPack.Installed`, so a copy without the addon never loads them. The window is created on demand and disposed on close. Navigation is limited to the hosts in `WebHosts` (https only, subdomains count, look-alike hosts do not) and the sign-in providers the two sites offer. While it is open, its player position feeds `YtProgress.External`, because Windows reports position 0 for WebView2.
 
 ## Update authenticity
 

@@ -1,0 +1,7 @@
+<Project>
+  <!-- bin, obj and package output of every project go to artifacts\ (dotnet/runtime style); artifacts\dev and artifacts\release hold the runnable folders -->
+  <PropertyGroup>
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+    <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts</ArtifactsPath>
+  </PropertyGroup>
+</Project>
