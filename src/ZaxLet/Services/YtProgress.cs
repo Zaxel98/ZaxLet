@@ -15,6 +15,9 @@ public static class YtProgress
 {
     public sealed record Reading(double Pos, double Max);
 
+    /// <summary>Set while ZaxLet's own YouTube/Spotify window is open: returns its player position for that title (null = not ours). Takes priority over the window scan.</summary>
+    public static Func<string, Reading> External;
+
     delegate bool EnumProc(IntPtr h, IntPtr l);
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
@@ -39,6 +42,7 @@ public static class YtProgress
     public static Reading Read(string title, double durSec)
     {
         if (string.IsNullOrWhiteSpace(title)) return null;
+        if (External?.Invoke(title.Trim()) is { } own) return own;
         try
         {
             var h = FindWindow(title.Trim());

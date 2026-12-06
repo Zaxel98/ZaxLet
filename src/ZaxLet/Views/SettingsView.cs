@@ -439,14 +439,14 @@ public sealed class SettingsView : TabView
             case "music":
                 yield return ("§Sumber musik", null);
                 yield return ("Abaikan musik dari aplikasi\nIsi nama aplikasi dipisah koma, mis. discord, zoom; island tidak akan menampilkannya", Txt(() => s.MediaIgnore, v => s.MediaIgnore = v.Trim(), 190));
-                yield return ("Rekap lagu dan artis teratas\nMencatat lagu yang kamu dengarkan sedikitnya 30 detik, hanya di PC ini (playlog.tsv). Dilihat lewat tombol Rekap di tab Musik", Toggle(() => s.PlayLogOn, v => s.PlayLogOn = v));
+                yield return ("Rekap lagu dan artis teratas\nMencatat lagu yang kamu dengarkan sedikitnya 30 detik, hanya di PC ini (playlog.tsv). Dilihat lewat tombol Rekap di tab Media", Toggle(() => s.PlayLogOn, v => s.PlayLogOn = v));
                 yield return ("~Hapus catatan rekap", Act("Hapus", () => { PlayLog.Clear(); }, UI.Bad));
                 yield return ("§Lirik", null);
                 yield return ("Tampilkan lirik (tab dan idle)", Toggle(() => s.MusicLyrics, v => s.MusicLyrics = v));
                 yield return ("Lirik karaoke (isi per kata)", Toggle(() => s.LyricKaraoke, v => s.LyricKaraoke = v));
-                yield return ("Karaoke mengikuti vokal\nMembaca suara PC secara lokal hanya saat tab Musik terbuka; tidak direkam atau dikirim", Toggle(() => s.LyricFlow, v => s.LyricFlow = v));
+                yield return ("Karaoke mengikuti vokal\nMembaca suara PC secara lokal hanya saat tab Media terbuka; tidak direkam atau dikirim", Toggle(() => s.LyricFlow, v => s.LyricFlow = v));
                 yield return ("~Tempo isi lirik", Choice(new[] { ("fast", "Cepat"), ("normal", "Normal"), ("slow", "Lambat") }, () => s.LyricPace, v => s.LyricPace = v));
-                yield return ("~Offset sinkron bawaan\nDipakai lagu yang belum punya geseran sendiri (atur di tab Musik)", Num(-5000, 5000, 100, " ms", () => s.LyricOffsetMs, v => s.LyricOffsetMs = v));
+                yield return ("~Offset sinkron bawaan\nDipakai lagu yang belum punya geseran sendiri (atur di tab Media)", Num(-5000, 5000, 100, " ms", () => s.LyricOffsetMs, v => s.LyricOffsetMs = v));
                 yield return ("Warna latar dari sampul", Toggle(() => s.TintCover, v => s.TintCover = v));
                 yield return ("§Tulisan Latin untuk lirik berhuruf lain", null);
                 yield return ("Tulisan Latin\nRomaji, pinyin, Hangul, Kiril, Yunani, Arab", Choice(new[] { ("off", "Mati"), ("below", "Di bawah lirik"), ("only", "Ganti lirik asli") },
@@ -456,7 +456,7 @@ public sealed class SettingsView : TabView
                 yield return ("§YouTube", null);
                 yield return ("Baca posisi YouTube dari halaman\nLewat aksesibilitas Windows, hanya saat tab videonya aktif; tidak ada yang dikirim", Toggle(() => s.YtProgress, v => s.YtProgress = v));
                 yield return ("Baca daftar lagu video YouTube panjang\nVideo 8 menit ke atas: judul dan kanal dikirim ke youtube.com untuk mencari daftar lagunya", Toggle(() => s.YtChapters, v => s.YtChapters = v));
-                yield return ("~Token pengenal lagu (AudD)\nUntuk tombol mikrofon di tab Musik: 12 detik suara PC dikirim ke api.audd.io hanya saat ditekan", Txt(() => s.SongIdToken, v => s.SongIdToken = v.Trim(), 200));
+                yield return ("~Token pengenal lagu (AudD)\nUntuk tombol mikrofon di tab Media: 12 detik suara PC dikirim ke api.audd.io hanya saat ditekan", Txt(() => s.SongIdToken, v => s.SongIdToken = v.Trim(), 200));
                 break;
 
             case "phone":

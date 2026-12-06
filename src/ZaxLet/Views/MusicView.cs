@@ -14,7 +14,7 @@ public sealed class MusicView : TabView
 {
     public override string Key => "music";
     public override string Glyph => "";
-    public override string Label => "Musik";
+    public override string Label => "Media";
     public override bool CenterV => false;
 
     readonly MediaService _m = MediaService.I;
@@ -44,6 +44,7 @@ public sealed class MusicView : TabView
     readonly TextBlock _sleepTxt = UI.T("Tidur", 11, UI.Dim);
     readonly Border _sleepBtn;
     bool _volDrag;
+    readonly StackPanel _web;
     int _lastIdx = -2;
     DateTime _lastFull = DateTime.MinValue, _lastPoll = DateTime.MinValue;
 
@@ -185,10 +186,29 @@ public sealed class MusicView : TabView
         recapBtn.HorizontalAlignment = HorizontalAlignment.Right; recapBtn.VerticalAlignment = VerticalAlignment.Top; recapBtn.Margin = new Thickness(0, 2, 2, 0);
         Grid.SetColumnSpan(recapBtn, 3);
         _player.Children.Add(recapBtn);
+        // YouTube / Spotify: top of the lyrics block, starting at the middle divider (PaintLyrics moves them next to Recap when lyrics are off)
+        _web = WebButtons();
+        _web.VerticalAlignment = VerticalAlignment.Top;
+        Grid.SetColumnSpan(_web, 3);
+        _player.Children.Add(_web);
 
         Children.Add(_player);
         Children.Add(_recap);
         _t.Tick += (_, _) => OnTick();
+    }
+
+    /// <summary>Buttons that open YouTube / Spotify in ZaxLet's own browser window (<see cref="WebPlayerWindow"/>).</summary>
+    static StackPanel WebButtons()
+    {
+        var p = new StackPanel { Orientation = Orientation.Horizontal };
+        var yt = UI.Btn(UI.T("YouTube", 11, UI.Dim), () => WebPlayerWindow.Open("youtube"), UI.Card, 9, new Thickness(8, 2, 8, 3));
+        yt.ToolTip = L.T("Buka YouTube di jendela ZaxLet");
+        var sp = UI.Btn(UI.T("Spotify", 11, UI.Dim), () => WebPlayerWindow.Open("spotify"), UI.Card, 9, new Thickness(8, 2, 8, 3));
+        sp.ToolTip = L.T("Buka Spotify di jendela ZaxLet");
+        sp.Margin = new Thickness(6, 0, 0, 0);
+        p.Children.Add(yt);
+        p.Children.Add(sp);
+        return p;
     }
 
     // volume can be changed externally (keyboard keys, mixer): read every second while the tab is open, unless being dragged
@@ -242,6 +262,12 @@ public sealed class MusicView : TabView
         var head = UI.Cols(-1, 0, 0, 0);
         bool idle = !_m.HasSession;   // no player: this tab becomes a useful empty state (last song, recap, launch player button)
         head.Children.Add(UI.T(idle ? "Tidak ada musik yang diputar" : _recapDays == 7 ? "Rekap 7 hari terakhir" : "Rekap 30 hari terakhir", 15, null, true));
+        if (idle)
+        {
+            var web = WebButtons();
+            web.Margin = new Thickness(14, 0, 8, 0); web.VerticalAlignment = VerticalAlignment.Center;
+            head.Children.Add(web.At(0, 1));
+        }
         var span = UI.Btn(UI.T(_recapDays == 7 ? "30 hari" : "7 hari", 11.5, UI.Dim), () => { _recapDays = _recapDays == 7 ? 30 : 7; _recapDirty = true; Render(); }, UI.Card, 9, new Thickness(9, 3, 9, 3));
         span.Margin = new Thickness(0, 0, 6, 0);
         head.Children.Add(span.At(0, 2));
@@ -391,6 +417,9 @@ public sealed class MusicView : TabView
         _left.Width = on ? double.NaN : 400;
         _left.HorizontalAlignment = on ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
         _divider.Visibility = _zone.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        // lyrics on: flush against the middle divider (column 0 is 300 wide); off: just left of the Recap button
+        _web.HorizontalAlignment = on ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        _web.Margin = on ? new Thickness(310, 2, 0, 0) : new Thickness(0, 2, 62, 0);
         if (!on) return;
         _syncRow.Visibility = _m.IsAd ? Visibility.Collapsed : Visibility.Visible;
         var L = _m.Lyrics;
