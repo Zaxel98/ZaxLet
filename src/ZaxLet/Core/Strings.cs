@@ -79,7 +79,7 @@ public static class Strings
         ["Minum hari ini"] = "Water today", ["7 hari"] = "7 days", ["Pengingat mati"] = "Reminders off", ["Target tercapai 🎉"] = "Goal reached 🎉",
         ["Pengingat berikutnya {0}"] = "Next reminder {0}", ["Di luar jam aktif"] = "Outside active hours", ["Waktunya minum · {0}/{1} ml"] = "Time to drink · {0}/{1} ml",
         ["Tambah tugas…"] = "Add a task…", ["Libur: {0}"] = "Holiday: {0}", ["Tidak ada acara."] = "No events.", [" Libur: {0} · {1}, {2} {3}"] = " Holiday: {0} · {1}, {2} {3}", [" ({0} hari lagi)"] = " ({0} days left)",
-        ["Belum ada tugas"] = "No tasks yet", ["selesai"] = "done", ["mati"] = "stopped", ["{0}j {1}m lagi"] = "{0}h {1}m left", ["{0}m {1}d lagi"] = "{0}m {1}s left",
+        ["Belum ada tugas"] = "No tasks yet", ["selesai"] = "done", ["mati"] = "stopped", ["Buka jendela {0}"] = "Show the {0} window", ["{0}j {1}m lagi"] = "{0}h {1}m left", ["{0}m {1}d lagi"] = "{0}m {1}s left",
 
         // shelf, camera, capture
         ["Sambung HP"] = "Link phone", ["Putuskan HP"] = "Unlink phone", ["Matikan kamera"] = "Turn camera off", ["Nyalakan kamera"] = "Turn camera on",

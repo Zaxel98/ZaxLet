@@ -32,6 +32,9 @@ public sealed class WebPlayerWindow : Window
 
     public static void CloseIt() => _cur?.Close();
 
+    /// <summary>"YouTube" / "Spotify" while the window exists (shown or minimized to the tray), else null.</summary>
+    public static string OpenSiteName => _cur == null ? null : SiteName(_cur._site);
+
     public static void Open(string site)
     {
         UsageHook.Hit("web-" + site);
@@ -41,9 +44,23 @@ public sealed class WebPlayerWindow : Window
             _cur.Closed += (_, _) => _cur = null;
         }
         _cur.Go(site);
-        _cur.Show();
-        if (_cur.WindowState == WindowState.Minimized) _cur.WindowState = WindowState.Normal;
-        _cur.Activate();
+        Restore();
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+    const int SW_HIDE = 0, SW_SHOWMAXIMIZED = 3, SW_RESTORE = 9;
+
+    /// <summary>
+    /// Brings the window back from the tray (minimizing hides it there). Used by the tray menu and the Media tab buttons.
+    /// Plain Win32 on purpose: WPF's Hide()/Show() leaves its own window state out of step, so a second minimize raises no StateChanged.
+    /// </summary>
+    public static void Restore()
+    {
+        if (_cur == null) return;
+        var h = new System.Windows.Interop.WindowInteropHelper(_cur).EnsureHandle();
+        if (!_cur.IsVisible) _cur.Show();   // first time only: WPF never shows it again once it has, the hide below is raw Win32
+        ShowWindow(h, _cur._full ? SW_SHOWMAXIMIZED : SW_RESTORE);
+        Native.SetForegroundWindow(h);
     }
 
     WebPlayerWindow()
@@ -54,6 +71,7 @@ public sealed class WebPlayerWindow : Window
         Icon = IslandWindow.Instance?.Icon;
         Content = _wv;
         _wv.DefaultBackgroundColor = System.Drawing.Color.Black;
+        SourceInitialized += (_, _) => System.Windows.Interop.HwndSource.FromHwnd(new System.Windows.Interop.WindowInteropHelper(this).Handle)?.AddHook(WndProc);
         Loaded += async (_, _) => await InitAsync();
         Closed += (_, _) => Cleanup();
         _posT.Tick += async (_, _) => await ReadPosAsync();
@@ -144,6 +162,19 @@ public sealed class WebPlayerWindow : Window
     protected override void OnStateChanged(EventArgs e)
     {
         base.OnStateChanged(e);
+        SyncState();
+    }
+
+    // Minimize -> music mode and off to the tray (SW_HIDE removes the taskbar button too).
+    IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == 0x0005 && wParam == (IntPtr)1)   // WM_SIZE, SIZE_MINIMIZED
+            Dispatcher.BeginInvoke(() => { if (!_closed && WindowState == WindowState.Minimized) ShowWindow(hwnd, SW_HIDE); });
+        return IntPtr.Zero;
+    }
+
+    void SyncState()
+    {
         bool min = WindowState == WindowState.Minimized;
         if (min == _hidden) return;
         _hidden = min;

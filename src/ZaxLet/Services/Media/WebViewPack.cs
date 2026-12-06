@@ -150,6 +150,17 @@ public static class WebPlayer
 
     public static void Close() { if (_used) CloseIt(); }
 
+    /// <summary>Site name of the open player window (also while minimized to the tray), else null. Touches no WebView2 type until a window was opened.</summary>
+    public static string OpenSiteName => _used ? SiteName() : null;
+
+    public static void Restore() { if (_used) RestoreIt(); }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static string SiteName() => WebPlayerWindow.OpenSiteName;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void RestoreIt() => WebPlayerWindow.Restore();
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void CloseIt() => WebPlayerWindow.CloseIt();
 }
