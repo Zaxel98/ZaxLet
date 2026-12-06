@@ -270,13 +270,14 @@ public sealed class SysMon
 
     void SampleTop()
     {
-        // sum per process name; remember largest PID per name to fetch exe path (icon + friendly name)
+        // sum per process name; remember largest PID per name to fetch exe path (icon + friendly name).
+        // Private working set (like Task Manager), not WorkingSet64: shared pages (DLLs) would be counted once per process when summing.
         var map = new Dictionary<string, (long Bytes, int Pid, long Best)>();
         foreach (var p in Process.GetProcesses())
         {
             try
             {
-                long ws = p.WorkingSet64;
+                long ws = Native.PrivateWorkingSet(p.Id);
                 var cur = map.GetValueOrDefault(p.ProcessName);
                 map[p.ProcessName] = (cur.Bytes + ws, ws > cur.Best ? p.Id : cur.Pid, Math.Max(cur.Best, ws));
             }

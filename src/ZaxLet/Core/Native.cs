@@ -21,6 +21,29 @@ static class Native
     [DllImport("ntdll.dll")] public static extern int NtQuerySystemInformation(int cls, IntPtr buf, int len, out int ret);
     [DllImport("kernel32.dll")] public static extern bool GlobalMemoryStatusEx(ref MemStatus m);
     [DllImport("psapi.dll")] public static extern bool EmptyWorkingSet(IntPtr process);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct MemCountersEx2
+    {
+        public uint Cb, PageFaults;
+        public UIntPtr PeakWorkingSet, WorkingSet, QuotaPeakPaged, QuotaPaged, QuotaPeakNonPaged, QuotaNonPaged, Pagefile, PeakPagefile, PrivateUsage, PrivateWorkingSet, SharedCommit;
+    }
+    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("psapi.dll")] static extern bool GetProcessMemoryInfo(IntPtr h, ref MemCountersEx2 c, uint cb);
+
+    /// <summary>Private working set in bytes (the number Task Manager shows as Memory): RAM only this process uses, so sums over processes do not count shared pages twice. 0 when the process cannot be opened.</summary>
+    public static long PrivateWorkingSet(int pid)
+    {
+        var h = OpenProcess(0x1000, false, pid);   // PROCESS_QUERY_LIMITED_INFORMATION
+        if (h == IntPtr.Zero) return 0;
+        try
+        {
+            var c = new MemCountersEx2 { Cb = (uint)Marshal.SizeOf<MemCountersEx2>() };
+            return GetProcessMemoryInfo(h, ref c, c.Cb) ? (long)c.PrivateWorkingSet : 0;
+        }
+        finally { CloseHandle(h); }
+    }
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
