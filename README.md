@@ -96,10 +96,12 @@ The Tools button opens a window with 66 tools in eight categories.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/img/tab-ai-usage.png" alt="AI usage tab with Claude and Antigravity quota"><br><sub>AI usage: quota windows, tokens and cost (sample data)</sub></td>
-<td width="50%"><img src="docs/img/tab-monitor.png" alt="Monitor tab with CPU, RAM, GPU, network and top memory"><br><sub>Monitor: CPU, RAM, GPU, network, battery (sample data)</sub></td>
+<td width="50%"><img src="docs/img/tab-ai-usage.png" alt="AI tab with Claude and Antigravity quota windows and a projection of when one runs out"><br><sub>AI: quota windows, tokens and cost, with a projection of when a window runs out (sample data)</sub></td>
+<td width="50%"><img src="docs/img/tab-ai-workers.png" alt="AI tab with one provider, session statistics and a list of workers"><br><sub>AI with one provider: session statistics and workers (sample data)</sub></td>
 </tr>
 </table>
+
+<p align="center"><img src="docs/img/tab-monitor.png" width="600" alt="Monitor tab with CPU, RAM, GPU, network and top memory"><br><sub>Monitor: CPU, RAM, GPU, network, battery (sample data)</sub></p>
 
 ## Install
 
