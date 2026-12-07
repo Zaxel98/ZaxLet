@@ -921,4 +921,50 @@ if (!miscOk) fail++;
     }
 }
 
+// Claude subagent scanner: active vs stale vs done vs >24h & privacy (R17)
+{
+    var tmpSub = Path.Combine(Path.GetTempPath(), "zx-sub-" + Guid.NewGuid().ToString("N"));
+    var subDir = Path.Combine(tmpSub, "projects", "D--AI-PROJECT-ZaxLet", "sess1", "subagents");
+    Directory.CreateDirectory(subDir);
+    try
+    {
+        var now = DateTimeOffset.UtcNow;
+        // 1) Active: finished=false & recent mtime (1m ago)
+        var p1 = Path.Combine(subDir, "agent-a1.meta.json");
+        var j1 = Path.Combine(subDir, "agent-a1.jsonl");
+        File.WriteAllText(p1, "{\"agentType\":\"research\",\"description\":\"Audit auth\",\"model\":\"claude-sonnet-4\",\"finished\":false}");
+        File.WriteAllText(j1, "{\"type\":\"assistant\",\"message\":\"SECRET_PROMPT_DO_NOT_LEAK\"}\n");
+        File.SetLastWriteTimeUtc(p1, now.AddMinutes(-1).UtcDateTime);
+        File.SetLastWriteTimeUtc(j1, now.AddMinutes(-1).UtcDateTime);
+
+        // 2) Stale: finished=false (or missing) & >5m idle -> SELESAI
+        var p2 = Path.Combine(subDir, "agent-a2.meta.json");
+        File.WriteAllText(p2, "{\"agentType\":\"Explore\",\"description\":\"Stale task\",\"model\":\"claude-haiku-4\"}");
+        File.SetLastWriteTimeUtc(p2, now.AddMinutes(-12).UtcDateTime);
+
+        // 3) Finished=true even if recent -> SELESAI
+        var p3 = Path.Combine(subDir, "agent-a3.meta.json");
+        File.WriteAllText(p3, "{\"agentType\":\"Plan\",\"description\":\"Done task\",\"model\":\"claude-opus-4\",\"finished\":true}");
+        File.SetLastWriteTimeUtc(p3, now.AddSeconds(-20).UtcDateTime);
+
+        // 4) Too old (>24h) -> excluded
+        var p4 = Path.Combine(subDir, "agent-a4.meta.json");
+        File.WriteAllText(p4, "{\"agentType\":\"old\",\"description\":\"Ancient\",\"finished\":false}");
+        File.SetLastWriteTimeUtc(p4, now.AddHours(-26).UtcDateTime);
+
+        var rows = AiTaskScan.ClaudeSubagents(tmpSub, now);
+        bool ok = rows.Count == 3
+            && rows.Any(r => r.Info.Name == "Audit auth" && r.State == "BERJALAN" && r.Info.Model == "claude-sonnet-4" && r.Info.Phase == "sub" && !string.Join(" ", r.Info.Detail).Contains("SECRET_PROMPT"))
+            && rows.Any(r => r.Info.Name == "Stale task" && r.State == "SELESAI")
+            && rows.Any(r => r.Info.Name == "Done task" && r.State == "SELESAI")
+            && !rows.Any(r => r.Info.Name == "Ancient");
+        Console.WriteLine(ok ? "SUBAGENT OK" : $"SUBAGENT GAGAL count={rows.Count}");
+        if (!ok) fail++;
+    }
+    finally
+    {
+        try { Directory.Delete(tmpSub, true); } catch { }
+    }
+}
+
 return fail;

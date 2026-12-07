@@ -25,18 +25,22 @@ static class WorkerRows
         if (rows == null || rows.Count == 0) return;
 
         var now = DateTimeOffset.Now;
-        bool first = true;
-        foreach (var (title, grp) in AiTaskScan.Groups(rows).Take(3))   // only the 3 most recent tasks; the rest are hidden
-        {
-            var hdr = UI.T(title, 11, UI.Dim, true);
-            int running = grp.Count(r => r.State == "BERJALAN");
-            if (running > 0)
-                hdr.Inlines.Add(new Run($" · {running} berjalan") { Foreground = UI.Faint, FontWeight = FontWeights.Normal });
-            hdr.Margin = new Thickness(0, first ? 0 : 9, 0, 0);
-            first = false;
-            host.Children.Add(hdr);
+        var active = rows.Where(r => r.State == "BERJALAN").OrderByDescending(r => r.Info.Updated).ToList();
+        var done = rows.Where(r => r.State != "BERJALAN").OrderByDescending(r => r.Info.Updated).Take(12).ToList();
 
-            foreach (var row in grp)
+        if (active.Count > 0)
+        {
+            host.Children.Add(UI.T($"{L.T("Aktif")} · {active.Count}", 11, UI.Accent, true));
+            foreach (var row in active)
+                AddRow(host, row, now, detail: true);
+        }
+
+        if (done.Count > 0)
+        {
+            var hdr = UI.T($"{L.T("Selesai")} · {done.Count}", 11, UI.Dim, true);
+            if (active.Count > 0) hdr.Margin = new Thickness(0, 8, 0, 0);
+            host.Children.Add(hdr);
+            foreach (var row in done)
                 AddRow(host, row, now, detail: true);
         }
     }
@@ -68,24 +72,38 @@ static class WorkerRows
         }
 
         var phase = detail
-            ? (row.State == "MATI" ? L.T("mati") : w.Phase)
+            ? (row.State == "MATI" ? L.T("mati") : (w.Phase == "sub" ? "sub" : w.Phase))
             : row.State switch
             {
-                "SELESAI" => L.T("selesai"),
+                "SELESAI" => w.Phase == "sub" ? "sub · " + L.T("selesai") : L.T("selesai"),
                 "MATI" => L.T("mati"),
                 _ => w.Phase,
             };
         if (!string.IsNullOrEmpty(phase))
-            left.Inlines.Add(new Run("  " + phase) { FontSize = 10.5, Foreground = UI.Dim });
+            left.Inlines.Add(new Run("  " + phase) { FontSize = 10.5, Foreground = w.Phase == "sub" ? UI.Accent : UI.Dim });
         line.Children.Add(left.At(0, 1));
 
         var right = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
-        if (w.Started != DateTimeOffset.MinValue)
+        if (detail && !string.IsNullOrEmpty(w.Model))
+            right.Inlines.Add(new Run(ShortModel(w.Model)) { FontSize = 10, Foreground = UI.Faint });
+        if (w.Started != DateTimeOffset.MinValue || (w.Phase == "sub" && w.Updated != DateTimeOffset.MinValue))
         {
-            var end = row.State == "BERJALAN" ? now : (w.Updated != DateTimeOffset.MinValue ? w.Updated : now);
-            var dur = end - w.Started;
-            if (dur < TimeSpan.Zero) dur = TimeSpan.Zero;
-            right.Inlines.Add(new Run(UI.Span(dur)) { FontSize = 10.5, Foreground = UI.Dim });
+            string timeText;
+            if (w.Phase == "sub" && row.State != "BERJALAN" && w.Updated != DateTimeOffset.MinValue)
+            {
+                var ago = now - w.Updated;
+                if (ago < TimeSpan.Zero) ago = TimeSpan.Zero;
+                timeText = UI.Span(ago);
+            }
+            else
+            {
+                var start = w.Started != DateTimeOffset.MinValue ? w.Started : w.Updated;
+                var end = row.State == "BERJALAN" ? now : (w.Updated != DateTimeOffset.MinValue ? w.Updated : now);
+                var dur = end - start;
+                if (dur < TimeSpan.Zero) dur = TimeSpan.Zero;
+                timeText = UI.Span(dur);
+            }
+            right.Inlines.Add(new Run((right.Inlines.Count > 0 ? " · " : "") + timeText) { FontSize = 10.5, Foreground = UI.Dim });
         }
         long tok = AiTaskParse.Tokens(w.Detail);
         if (tok > 0)
@@ -109,6 +127,13 @@ static class WorkerRows
                 host.Children.Add(bar);
             }
         }
+    }
+
+    static string ShortModel(string m)
+    {
+        if (string.IsNullOrWhiteSpace(m)) return "";
+        if (m.StartsWith("claude-", StringComparison.OrdinalIgnoreCase)) m = m[7..];
+        return m.Length > 16 ? m[..16] : m;
     }
 
     static Brush StateColor(string state) => state switch

@@ -83,11 +83,13 @@ public sealed class UsageView : TabView
         _workerBusy = true;
         try
         {
+            var now = DateTimeOffset.Now;
             var workersDir = System.IO.Path.Combine(Home, ".config", "ponytail", "workers");
-            var cliTask = Task.Run(() => AiTaskScan.Workers(workersDir, DateTimeOffset.Now, AiTaskScan.PidAlive));
+            var cliTask = Task.Run(() => AiTaskScan.Workers(workersDir, now, AiTaskScan.PidAlive));
+            var subTask = Task.Run(() => AiTaskScan.ClaudeSubagents(UsageService.ClaudeDir, now));
             var agyTask = UsageService.I.FetchAgyWorkersAsync();
-            await Task.WhenAll(cliTask, agyTask);
-            var rows = AiTaskScan.MergeWorkers(cliTask.Result, agyTask.Result);
+            await Task.WhenAll(cliTask, subTask, agyTask);
+            var rows = AiTaskScan.MergeWorkers(AiTaskScan.MergeWorkers(cliTask.Result, subTask.Result), agyTask.Result);
             if (!WorkersEqual(_workerRows, rows))
             {
                 _workerRows = rows;
@@ -184,15 +186,17 @@ public sealed class UsageView : TabView
                 }
                 if (_workerRows.Count > 0)
                 {
+                    bool onlySub = _workerRows.All(r => r.Info.Group == "sub");
+                    string hdrText = onlySub ? "Subagents" : "Workers";
                     if (hasAnyPt)
                     {
-                        var hdr = UI.T("Workers", 12, UI.Dim, true);
+                        var hdr = UI.T(hdrText, 12, UI.Dim, true);
                         hdr.Margin = new Thickness(0, 8, 0, 0);
                         _right.Children.Add(hdr);
                     }
                     else
                     {
-                        _right.Children.Add(UI.T("Workers", 15, null, true));
+                        _right.Children.Add(UI.T(hdrText, 15, null, true));
                     }
                     AppendWorkers(_right, pageMax, addSpacer: !hasAnyPt);
                 }
