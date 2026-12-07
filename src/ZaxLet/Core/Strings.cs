@@ -1023,5 +1023,13 @@ public static class Strings
         ["Perbarui cuaca"] = "Refresh weather",
         ["Deteksi dari perangkat"] = "Detect from device",
         ["Mencari..."] = "Searching...",
+        ["Tugas"] = "Tasks",
+        ["Rutin"] = "Routines",
+        ["Tiap hari"] = "Every day",
+        ["Tiap"] = "Daily",
+        ["+ Pengingat rutin"] = "+ Routine reminder",
+        ["Belum ada pengingat rutin"] = "No routine reminders yet",
+        ["Jam harus HH:mm"] = "Time must be HH:mm",
+        ["Isi nama pengingat"] = "Enter reminder name",
     };
 }

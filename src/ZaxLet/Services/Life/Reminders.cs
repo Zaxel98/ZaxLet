@@ -1,13 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Windows.Threading;
 
 namespace ZaxLet;
 
-/// <summary>One-time labeled reminders (independent of TimerService/Pomodoro), saved to reminders.json.</summary>
+/// <summary>One-time and recurring labeled reminders (independent of TimerService/Pomodoro), saved to reminders.json.</summary>
 public sealed class ReminderService
 {
     public static readonly ReminderService I = new();
@@ -22,12 +20,24 @@ public sealed class ReminderService
         _t.Tick += (_, _) => CheckDue(startup: false);
     }
 
-    public IReadOnlyList<ReminderItem> Pending => _items.OrderBy(x => x.DueAt).ToList();
+    public IReadOnlyList<ReminderItem> Pending => _items.Where(x => x.Enabled).OrderBy(x => x.DueAt).ToList();
+    public IReadOnlyList<ReminderItem> RecurringItems => _items.Where(x => x.Recurring).OrderBy(x => x.Hour).ThenBy(x => x.Minute).ToList();
 
     public void Start()
     {
+        var now = DateTime.Now;
+        bool changed = false;
+        foreach (var it in _items)
+        {
+            if (it.Recurring && it.Enabled && it.DueAt == default)
+            {
+                it.DueAt = ReminderLogic.NextOccurrence(now, it.Hour, it.Minute, it.Days);
+                changed = true;
+            }
+        }
+        if (changed) Store.Save("reminders.json", _items);
         CheckDue(startup: true);
-        if (_items.Count > 0) _t.Start();
+        if (_items.Any(x => x.Enabled)) _t.Start();
     }
 
     public ReminderItem Add(string arg)
@@ -39,6 +49,53 @@ public sealed class ReminderService
         return item;
     }
 
+    public ReminderItem AddRecurring(string label, int hour, int minute, IReadOnlyList<int> days)
+    {
+        var clean = (label ?? "").Trim();
+        if (clean.Length == 0) return null;
+        if (clean.Length > 200) clean = clean[..200];
+        var dList = days?.Distinct().Where(d => d is >= 0 and <= 6).ToList() ?? new List<int>();
+        var item = new ReminderItem
+        {
+            Label = clean,
+            Recurring = true,
+            Enabled = true,
+            Hour = Math.Clamp(hour, 0, 23),
+            Minute = Math.Clamp(minute, 0, 59),
+            Days = dList,
+            DueAt = ReminderLogic.NextOccurrence(DateTime.Now, hour, minute, dList),
+        };
+        _items.Add(item);
+        SaveAndSync();
+        return item;
+    }
+
+    public void UpdateRecurring(string id, string label, int hour, int minute, IReadOnlyList<int> days)
+    {
+        var item = _items.FirstOrDefault(x => x.Id == id && x.Recurring);
+        if (item == null) return;
+        var clean = (label ?? "").Trim();
+        if (clean.Length == 0) return;
+        if (clean.Length > 200) clean = clean[..200];
+        item.Label = clean;
+        item.Hour = Math.Clamp(hour, 0, 23);
+        item.Minute = Math.Clamp(minute, 0, 59);
+        item.Days = days?.Distinct().Where(d => d is >= 0 and <= 6).ToList() ?? new List<int>();
+        item.LastFiredDate = null;
+        item.DueAt = ReminderLogic.NextOccurrence(DateTime.Now, item.Hour, item.Minute, item.Days);
+        SaveAndSync();
+    }
+
+    public void ToggleEnabled(string id)
+    {
+        var item = _items.FirstOrDefault(x => x.Id == id);
+        if (item == null) return;
+        item.Enabled = !item.Enabled;
+        if (item.Enabled && item.Recurring)
+            item.DueAt = ReminderLogic.NextOccurrence(DateTime.Now, item.Hour, item.Minute, item.Days);
+        SaveAndSync();
+    }
+
     public void Remove(string id)
     {
         if (_items.RemoveAll(x => x.Id == id) > 0) SaveAndSync();
@@ -46,11 +103,11 @@ public sealed class ReminderService
 
     void CheckDue(bool startup)
     {
-        if (_items.Count == 0) { _t.Stop(); return; }
+        if (!_items.Any(x => x.Enabled)) { _t.Stop(); return; }
         var now = DateTime.Now;
         var threshold = startup ? TimeSpan.FromSeconds(5) : TimeSpan.FromMinutes(2);
         var (remaining, due) = ReminderLogic.EvaluateDue(_items, now, MaxLate, threshold);
-        if (remaining.Count == _items.Count) return;
+        if (remaining.Count == _items.Count && due.Count == 0 && !remaining.Any(x => x.Recurring && x.DueAt <= now)) return;
 
         _items.Clear();
         _items.AddRange(remaining);
@@ -68,7 +125,7 @@ public sealed class ReminderService
     void SaveAndSync()
     {
         Store.Save("reminders.json", _items);
-        if (_items.Count > 0) _t.Start();
+        if (_items.Any(x => x.Enabled)) _t.Start();
         else _t.Stop();
         Changed?.Invoke();
     }

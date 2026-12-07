@@ -866,4 +866,36 @@ if (!miscOk) fail++;
     if (!ok) fail++;
 }
 
+// Recurring reminders next occurrence, sleep-safe no-burst, disabled, restart (R16)
+{
+    var mon = new DateTime(2026, 12, 7, 10, 0, 0); // Monday
+    var nextSame = ReminderLogic.NextOccurrence(mon, 15, 30, new[] { 1, 3 });
+    var nextWed = ReminderLogic.NextOccurrence(mon, 8, 0, new[] { 1, 3 });
+    var nextDaily = ReminderLogic.NextOccurrence(new DateTime(2026, 12, 7, 22, 0, 0), 7, 0, Array.Empty<int>());
+
+    var rec = new ReminderItem
+    {
+        Label = "Minum vitamin", Recurring = true, Enabled = true, Hour = 8, Minute = 0,
+        Days = new System.Collections.Generic.List<int> { 1, 3 },
+        DueAt = new DateTime(2026, 12, 7, 8, 0, 0)
+    };
+    var dis = new ReminderItem
+    {
+        Label = "Off", Recurring = true, Enabled = false, Hour = 8, Minute = 0,
+        DueAt = new DateTime(2026, 12, 7, 8, 0, 0)
+    };
+    var (rem1, due1) = ReminderLogic.EvaluateDue(new[] { rec, dis }, new DateTime(2026, 12, 7, 9, 0, 0), TimeSpan.FromHours(12), TimeSpan.FromMinutes(2));
+    // Re-evaluating later same day must not burst/re-fire
+    var (rem2, due2) = ReminderLogic.EvaluateDue(rem1, new DateTime(2026, 12, 7, 9, 5, 0), TimeSpan.FromHours(12), TimeSpan.FromMinutes(2));
+
+    bool ok = nextSame == new DateTime(2026, 12, 7, 15, 30, 0)
+        && nextWed == new DateTime(2026, 12, 9, 8, 0, 0)
+        && nextDaily == new DateTime(2026, 12, 8, 7, 0, 0)
+        && rem1.Count == 2 && due1.Count == 1 && due1[0].Item.Label == "Minum vitamin"
+        && rem1[0].DueAt == new DateTime(2026, 12, 9, 8, 0, 0)
+        && rem2.Count == 2 && due2.Count == 0;
+    Console.WriteLine(ok ? "RECURRING OK" : $"RECURRING GAGAL same={nextSame} wed={nextWed} d1={due1.Count} d2={due2.Count}");
+    if (!ok) fail++;
+}
+
 return fail;
