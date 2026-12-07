@@ -763,4 +763,26 @@ if (!miscOk) fail++;
     if (!ok) fail++;
 }
 
+// Shelf drag-enter stability (R6)
+{
+    int switches = 0;
+    bool open = false, clip = false;
+    string tab = "music";
+    for (int i = 0; i < 20; i++)
+    {
+        if (PillVisibility.ShouldSwitchTabForFileDrag(open, tab, clip))
+        {
+            switches++;
+            open = true; tab = "shelf"; clip = false;
+        }
+    }
+    bool ok = switches == 1
+        && PillVisibility.ShouldSwitchTabForFileDrag(false, "shelf", false)
+        && PillVisibility.ShouldSwitchTabForFileDrag(true, "music", false)
+        && PillVisibility.ShouldSwitchTabForFileDrag(true, "shelf", true)
+        && !PillVisibility.ShouldSwitchTabForFileDrag(true, "shelf", false);
+    Console.WriteLine(ok ? "SHELFDRAG OK" : $"SHELFDRAG GAGAL switches={switches}");
+    if (!ok) fail++;
+}
+
 return fail;

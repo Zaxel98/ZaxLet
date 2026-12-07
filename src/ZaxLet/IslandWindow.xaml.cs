@@ -159,11 +159,17 @@ public partial class IslandWindow : Window
             e.Handled = true;
             // text dragged out of the clipboard section passes through here too: only files switch to the File section
             if (!e.Data.GetDataPresent(DataFormats.FileDrop)) { e.Effects = DragDropEffects.None; return; }
-            Settings.Cur.ShelfClip = false;
-            Open(); Select("shelf"); e.Effects = DragDropEffects.Copy;
+            if (PillVisibility.ShouldSwitchTabForFileDrag(_open, _cur?.Key, Settings.Cur.ShelfClip))
+            {
+                Settings.Cur.ShelfClip = false;
+                if (!_open) Open("shelf");
+                else if (_cur?.Key != "shelf") Select("shelf");
+                else if (_cur is ShelfView sv) sv.ShowFiles();
+            }
+            e.Effects = DragDropEffects.Copy;
         };
-        Pill.DragOver += (_, e) => { e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
-        Pill.DragLeave += (_, _) => { if (_open) _closeT.Start(); };
+        Pill.DragOver += (_, e) => { _closeT.Stop(); e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
+        Pill.DragLeave += (_, _) => { if (_open && !_pinned) _closeT.Start(); };
         Pill.Drop += (_, e) =>
         {
             if (e.Data.GetData(DataFormats.FileDrop) is string[] files) foreach (var f in files) Shelf.Add(f);
@@ -446,16 +452,16 @@ public partial class IslandWindow : Window
     /// <summary>Open island directly on a specific tab ("open monitor" command in Quick Actions).</summary>
     public void GoTab(string key) { OpenNow(); if (_open) Select(key); }
 
-    void Open()
+    void Open(string tabKey = null)
     {
         if (_capturing || _open || _fs || _snooze) return;   // in fullscreen the pill only shows clock and battery
         _open = true;
         OpenLayer.Visibility = Visibility.Visible;
         Fade(IdleLayer, 0, 90, () => { if (_open) IdleLayer.Visibility = Visibility.Collapsed; });
         Fade(OpenLayer, 1, 200, null, 70);
-        var key = Settings.Cur.OpenTab != "last" && !OpensWindow(Settings.Cur.OpenTab) && TabMeta.ContainsKey(Settings.Cur.OpenTab)
+        var key = tabKey ?? (Settings.Cur.OpenTab != "last" && !OpensWindow(Settings.Cur.OpenTab) && TabMeta.ContainsKey(Settings.Cur.OpenTab)
             ? Settings.Cur.OpenTab
-            : Settings.Cur.LastTab == "settings" ? "music" : Settings.Cur.LastTab;
+            : Settings.Cur.LastTab == "settings" ? "music" : Settings.Cur.LastTab);
         try { Select(key); }
         catch (Exception ex) { App.Log(ex); Close_(); }
     }
@@ -519,6 +525,7 @@ public partial class IslandWindow : Window
         if (key == "toolbox") { ToolboxWindow.ShowIt(); return; }
         if (!_make.ContainsKey(key) || Settings.Cur.HiddenTabs.Contains(key))
             key = TabOrder.First(k => !Settings.Cur.HiddenTabs.Contains(k));
+        if (_cur != null && _cur.Key == key && Host.Children.Contains(_cur)) return;
         var prevKey = _cur?.Key;
         if (_cur != null) { _cur.OnHide(); Host.Children.Clear(); }
         if (!_views.TryGetValue(key, out var v)) _views[key] = v = MakeView(key);

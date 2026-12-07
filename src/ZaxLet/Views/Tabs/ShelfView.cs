@@ -28,6 +28,14 @@ public sealed class ShelfView : TabView
     readonly Border _camChip, _flipChip, _textChip;
     readonly Grid _body = new();
     bool _phone = ShareServer.I.On;
+    public int RenderCount { get; private set; }
+
+    public void ShowFiles()
+    {
+        if (!Settings.Cur.ShelfClip) return;
+        Settings.Cur.ShelfClip = false;
+        Section();
+    }
 
     public ShelfView()
     {
@@ -137,6 +145,7 @@ public sealed class ShelfView : TabView
 
     void Render()
     {
+        RenderCount++;
         var items = Shelf.Snapshot();
         bool clip = Settings.Cur.ShelfClip;
         _fileSeg.Text = items.Count == 0 ? "File" : $"File · {items.Count}";

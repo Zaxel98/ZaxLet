@@ -16,4 +16,7 @@ public static class PillVisibility
 
     public static bool ShouldAutoClose(bool pinned, bool dragging, bool mouseOver, bool textBoxFocused) =>
         !pinned && !dragging && !mouseOver && !textBoxFocused;
+
+    public static bool ShouldSwitchTabForFileDrag(bool isOpen, string currentKey, bool shelfClip) =>
+        !isOpen || currentKey != "shelf" || shelfClip;
 }
