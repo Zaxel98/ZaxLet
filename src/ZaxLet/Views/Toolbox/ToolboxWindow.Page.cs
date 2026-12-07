@@ -21,7 +21,7 @@ public sealed partial class ToolboxWindow
     static readonly string[] Random = { "uuid", "password", "lorem" };
     const int LiveLimit = 200_000;   // longer text only runs on the button
 
-    void OpenTool(ToolDef tool)
+    void OpenTool(ToolDef tool, string mode = null)
     {
         _tool = tool;
         _lastCat = tool.Cat;
@@ -30,21 +30,25 @@ public sealed partial class ToolboxWindow
         _files.Clear();
         _refreshFiles = null;
         _changed = null;
-        if (tool.Studio) StudioPage(tool);
+        if (tool.Studio) StudioPage(tool, mode);
         else if (tool.Filter != null) FilePage(tool);
         else TextPage(tool);
     }
 
-    /// <summary>PDF Studio lives in the page, under the same header and back button as every tool.</summary>
-    void StudioPage(ToolDef tool)
+    /// <summary>Studio page inside the Tools window, under the same header and back button as every tool.</summary>
+    void StudioPage(ToolDef tool, string mode = null)
     {
         Used(tool);
-        _studio = _studioFiles != null ? PdfStudioView.Preview(_studioFiles, true) : new PdfStudioView();
+        if (tool.Id == "pdf-studio")
+            _studio = _studioFiles != null ? PdfStudioView.Preview(_studioFiles, true) : new PdfStudioView();
+        else
+            _studio = new ToolStudioView(tool, ToolCatalog.StudioModes[tool.Id], mode);
+        if (mode != null) _studio.SelectMode(mode);
         var head = Header(tool);
         DockPanel.SetDock(head, Dock.Top);
         var dock = new DockPanel { LastChildFill = true };
         dock.Children.Add(head);
-        dock.Children.Add(_studio);
+        dock.Children.Add(_studio.Element);
         _main.Content = dock;
     }
 

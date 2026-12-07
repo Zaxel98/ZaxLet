@@ -29,7 +29,7 @@ public sealed partial class ToolboxWindow : Window
     Action _refreshFiles, _changed;
     bool _running;
     int _preview;                  // bumps on every change: late previews are dropped
-    PdfStudioView _studio;         // set while the PDF Studio page is open
+    IToolStudio _studio;           // set while a Studio page is open
     string[] _studioFiles;         // --ui-test: files the studio opens with
 
     public static void ShowIt()
@@ -49,7 +49,11 @@ public sealed partial class ToolboxWindow : Window
     internal static FrameworkElement Preview(string category, string toolId = null, string[] studioFiles = null)
     {
         var w = new ToolboxWindow { _studioFiles = studioFiles };
-        if (toolId != null) w.OpenTool(ToolCatalog.All.First(t => t.Id == toolId));
+        if (toolId != null)
+        {
+            var (t, m) = ToolCatalog.Resolve(toolId);
+            if (t != null) w.OpenTool(t, m);
+        }
         else w.ShowPage(category);
         var c = (FrameworkElement)w.Content;
         w.Content = null;
@@ -198,10 +202,20 @@ public sealed partial class ToolboxWindow : Window
         var panel = new StackPanel { Margin = new Thickness(0, 0, 8, 8) };
         if (query.Length > 0)
         {
-            var found = ToolCatalog.All.Where(t => new[] { t.Name, L.T(t.Name), t.Hint, L.T(t.Hint), t.Id }.Any(s => s.Contains(query, StringComparison.OrdinalIgnoreCase))).ToList();
+            bool Match(ToolDef t) => new[] { t.Name, L.T(t.Name), t.Hint, L.T(t.Hint), t.Id }.Any(s => s.Contains(query, StringComparison.OrdinalIgnoreCase));
+            var found = ToolCatalog.All.Where(Match).ToList();
+            var modeHits = ToolCatalog.StudioModes.Values.SelectMany(x => x).Where(Match).ToList();
             panel.Children.Add(Heading("Hasil pencarian"));
-            if (found.Count == 0) panel.Children.Add(UI.T("Tidak ada tool yang cocok. Coba kata lain.", 12.5, UI.Dim));
-            panel.Children.Add(Grid3(found));
+            if (found.Count == 0 && modeHits.Count == 0) panel.Children.Add(UI.T("Tidak ada tool yang cocok. Coba kata lain.", 12.5, UI.Dim));
+            if (found.Count > 0) panel.Children.Add(Grid3(found));
+            if (modeHits.Count > 0)
+            {
+                panel.Children.Add(Grid3(modeHits, m =>
+                {
+                    var (studio, mode) = ToolCatalog.Resolve(m.Id);
+                    if (studio != null) OpenTool(studio, mode);
+                }));
+            }
         }
         else if (category == null) Home(panel);
         else Category(panel, category);

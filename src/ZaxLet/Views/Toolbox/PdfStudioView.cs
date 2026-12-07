@@ -22,7 +22,7 @@ namespace ZaxLet;
 /// (PDF, one PDF per page, PNG, JPG) and can add page numbers, a watermark, a password or compress to a target size.
 /// Page work lives in <see cref="PageList"/> and <see cref="PdfSource"/>; this class is only the view.
 /// </summary>
-public sealed class PdfStudioView : Grid
+public sealed class PdfStudioView : Grid, IToolStudio
 {
     const string PageFormat = "zaxlet-pdf-page";
     const string Pick = "PDF dan gambar|*.pdf;*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp";
@@ -47,7 +47,9 @@ public sealed class PdfStudioView : Grid
     readonly Border _undoBtn, _saveBtn, _optPanel;
     readonly CheckBox _numCk, _wmCk, _pwCk, _zipCk;
     readonly TextBox _wmBox, _pwBox, _zipBox, _rangeBox;
-    readonly TextBlock _numPos;
+    readonly TextBlock _numPos, _sigLabel;
+    string _sigPath;
+    readonly TextBox _sigPageBox;
     bool _busy, _armed, _closed;
     int _gap = -1, _run;
     Point _dragFrom;
@@ -136,6 +138,13 @@ public sealed class PdfStudioView : Grid
         _zipBox = Field(70, "Ukuran maksimal dalam KB");
         _zipBox.Text = "500";
         saveOpts.Children.Add(_zipBox);
+        _sigLabel = UI.T("Tanda tangan", 12, UI.Fg, true);
+        var sigBtn = UI.Btn(_sigLabel, PickSignature, UI.Card, 8, new Thickness(8, 3, 8, 3));
+        sigBtn.Margin = new Thickness(0, 0, 6, 0);
+        saveOpts.Children.Add(sigBtn);
+        _sigPageBox = Field(44, "Halaman tanda tangan (1..n)");
+        _sigPageBox.Text = "1";
+        saveOpts.Children.Add(_sigPageBox);
 
         var bulk = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
         bulk.Children.Add(OptLabel("Semua halaman"));
@@ -791,10 +800,27 @@ public sealed class PdfStudioView : Grid
 
     // ---------- saving ----------
 
+    public FrameworkElement Element => this;
+    Task IToolStudio.AddFiles(string[] paths) => AddFiles(paths);
+    public void SelectMode(string mode)
+    {
+        if (mode == "pdf-sign") _optPanel.Visibility = Visibility.Visible;
+    }
+
+    void PickSignature()
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog { Filter = L.T("Gambar tanda tangan") + "|*.png;*.jpg;*.jpeg" };
+        if (dlg.ShowDialog() != true) { _sigPath = null; _sigLabel.Text = L.T("Tanda tangan"); return; }
+        _sigPath = dlg.FileName;
+        _sigLabel.Text = Path.GetFileName(_sigPath);
+    }
+
     PdfSaveOptions Options() => new(
         _numCk.IsChecked == true ? (_numPos.Text == L.T("Kanan") ? "Kanan" : "Tengah") : null,
         _wmCk.IsChecked == true ? _wmBox.Text : null,
-        _pwCk.IsChecked == true ? _pwBox.Text : null);
+        _pwCk.IsChecked == true ? _pwBox.Text : null,
+        _sigPath,
+        int.TryParse(_sigPageBox.Text, out var sp) ? Math.Max(0, sp - 1) : 0);
 
     /// <summary>One dialog for everything: name and place, and the type (PDF, one PDF per page, PNG, JPG).</summary>
     async Task SaveDialog(List<PdfPageRef> pages, bool whole)

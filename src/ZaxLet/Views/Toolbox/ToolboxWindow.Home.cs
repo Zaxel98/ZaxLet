@@ -156,7 +156,7 @@ public sealed partial class ToolboxWindow
     // ---------- history and favorites ----------
 
     static List<ToolDef> Known(List<string> ids) =>
-        ids.Select(id => ToolCatalog.All.FirstOrDefault(t => t.Id == id)).Where(t => t != null).ToList();
+        ids.Select(id => ToolCatalog.Resolve(id).Tool).Where(t => t != null).DistinctBy(t => t.Id).ToList();
 
     static void ToFront(List<string> list, string item, int max)
     {

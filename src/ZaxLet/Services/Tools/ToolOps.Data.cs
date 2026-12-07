@@ -172,4 +172,60 @@ public static partial class ToolOps
             L.F("Simpangan baku sampel: {0}", n.Count > 1 ? F(Math.Sqrt(sq / (n.Count - 1))) : "-"),
         });
     }
+
+    public static string YamlToJson(string s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) throw Bad("Isi YAML terlebih dahulu");
+        var lines = s.Replace("\r\n", "\n").Split('\n');
+        int i = 0;
+        object val = ParseYamlBlock(lines, ref i, 0);
+        if (val == null) throw Bad("YAML kosong atau tidak terbaca");
+        return JsonSerializer.Serialize(val, new JsonSerializerOptions { WriteIndented = true });
+    }
+
+    static object ParseYamlBlock(string[] lines, ref int i, int minIndent)
+    {
+        Dictionary<string, object> map = null;
+        List<object> list = null;
+        while (i < lines.Length)
+        {
+            var raw = lines[i];
+            var trim = raw.Trim();
+            if (trim.Length == 0 || trim.StartsWith('#')) { i++; continue; }
+            int indent = 0;
+            while (indent < raw.Length && raw[indent] == ' ') indent++;
+            if (indent < minIndent) break;
+
+            if (trim.StartsWith("- ") || trim == "-")
+            {
+                list ??= new List<object>();
+                var rest = trim.Length > 2 ? trim[2..].Trim() : "";
+                i++;
+                if (rest.Length == 0) list.Add(ParseYamlBlock(lines, ref i, indent + 2));
+                else list.Add(ParseYamlScalar(rest));
+                continue;
+            }
+            int colon = trim.IndexOf(':');
+            if (colon <= 0) { i++; continue; }
+            map ??= new Dictionary<string, object>();
+            var key = trim[..colon].Trim().Trim('"', '\'');
+            var after = trim[(colon + 1)..].Trim();
+            i++;
+            if (after.Length == 0) map[key] = ParseYamlBlock(lines, ref i, indent + 1);
+            else map[key] = ParseYamlScalar(after);
+        }
+        return (object)list ?? map;
+    }
+
+    static object ParseYamlScalar(string v)
+    {
+        if (v is "null" or "~") return null;
+        if (v == "true") return true;
+        if (v == "false") return false;
+        if ((v.StartsWith('"') && v.EndsWith('"') && v.Length >= 2) || (v.StartsWith('\'') && v.EndsWith('\'') && v.Length >= 2))
+            return v[1..^1];
+        if (long.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var l)) return l;
+        if (double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var d)) return d;
+        return v;
+    }
 }

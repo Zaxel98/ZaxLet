@@ -68,4 +68,36 @@ public static partial class ToolOps
         if (o.Count == 0) throw new FormatException(L.F("Halaman ditulis seperti 1,3-5 (dokumen punya {0} halaman)", total));
         return o;
     }
+
+    public static string PercentCalc(string s)
+    {
+        s = (s ?? "").Trim();
+        if (s.Length == 0) throw Bad("Contoh: 20% * 150000, 150000 - 20%, 80 -> 100");
+        if (s.Contains("->"))
+        {
+            var p = s.Split("->", StringSplitOptions.TrimEntries);
+            if (p.Length == 2)
+            {
+                double a = Num(p[0]), b = Num(p[1]);
+                if (Math.Abs(a) < 1e-12) throw Bad("Nilai awal tidak boleh 0");
+                double diff = b - a, pct = diff / a * 100.0;
+                return L.F("Selisih: {0} ({1}%)", F(diff), F(pct));
+            }
+        }
+        var m = Regex.Match(s, @"^([\d.,]+)\s*%\s*\*\s*([\d.,]+)$");
+        if (m.Success)
+        {
+            double pct = Num(m.Groups[1].Value), baseV = Num(m.Groups[2].Value);
+            return L.F("{0}% dari {1} = {2}", F(pct), F(baseV), F(baseV * pct / 100.0));
+        }
+        m = Regex.Match(s, @"^([\d.,]+)\s*([+-])\s*([\d.,]+)\s*%$");
+        if (m.Success)
+        {
+            double baseV = Num(m.Groups[1].Value), pct = Num(m.Groups[3].Value);
+            double delta = baseV * pct / 100.0;
+            double res = m.Groups[2].Value == "+" ? baseV + delta : baseV - delta;
+            return L.F("Hasil: {0} (potongan/tambah {1})", F(res), F(delta));
+        }
+        throw Bad("Format: 20% * 150000, 150000 - 20%, atau 80 -> 100");
+    }
 }

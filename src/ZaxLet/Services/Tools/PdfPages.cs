@@ -29,7 +29,7 @@ public readonly record struct Frac(double X, double Y, double W, double H)
 public readonly record struct PdfPageRef(PdfSource Src, int Index, int Rot = 0, Frac? Crop = null);
 
 /// <summary>Things applied to the whole output when it is written; each is off when null or empty.</summary>
-public sealed record PdfSaveOptions(string Number = null, string Watermark = null, string Password = null);
+public sealed record PdfSaveOptions(string Number = null, string Watermark = null, string Password = null, string SignaturePath = null, int SignaturePage = 0);
 
 /// <summary>The PDF needs a password (none given, or a wrong one).</summary>
 public sealed class PdfPasswordException : Exception { }
@@ -210,6 +210,16 @@ public sealed class PdfSource : IDisposable
         }
         if (opt?.Number != null) ToolFiles.NumberOn(o, opt.Number);
         if (!string.IsNullOrWhiteSpace(opt?.Watermark)) ToolFiles.WatermarkOn(o, opt.Watermark.Trim());
+        if (!string.IsNullOrEmpty(opt?.SignaturePath) && File.Exists(opt.SignaturePath) && o.PageCount > 0)
+        {
+            var pg = o.Pages[Math.Clamp(opt.SignaturePage, 0, o.PageCount - 1)];
+            using var gfx = PdfSharp.Drawing.XGraphics.FromPdfPage(pg);
+            using var img = PdfSharp.Drawing.XImage.FromFile(opt.SignaturePath);
+            double maxW = Math.Min(180, pg.Width.Point * 0.35);
+            double scale = maxW / Math.Max(1, img.PointWidth);
+            double w = img.PointWidth * scale, h = img.PointHeight * scale;
+            gfx.DrawImage(img, pg.Width.Point - w - 36, pg.Height.Point - h - 42, w, h);
+        }
         if (!string.IsNullOrEmpty(opt?.Password)) ToolFiles.LockOn(o, opt.Password);
         var tmp = path + ".zaxtmp";
         try { o.Save(tmp); File.Move(tmp, path, true); }

@@ -291,4 +291,116 @@ public static partial class ToolFiles
         }
         return o.ToString();
     }
+
+    public static string Redact(string[] files, double xPct, double yPct, double wPct, double hPct, int blockPx = 14)
+    {
+        int rx = (int)Math.Clamp(xPct, 0, 99), ry = (int)Math.Clamp(yPct, 0, 99);
+        int rw = (int)Math.Clamp(wPct, 1, 100 - rx), rh = (int)Math.Clamp(hPct, 1, 100 - ry);
+        int blk = Math.Clamp(blockPx, 4, 48);
+        return Each(files, ".png", "sensor", src =>
+        {
+            var dst = new Bitmap(src.Width, src.Height, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(dst))
+                g.DrawImage(src, 0, 0, src.Width, src.Height);
+            int x0 = src.Width * rx / 100, y0 = src.Height * ry / 100;
+            int w = Math.Max(1, src.Width * rw / 100), h = Math.Max(1, src.Height * rh / 100);
+            for (int y = y0; y < Math.Min(dst.Height, y0 + h); y += blk)
+            {
+                for (int x = x0; x < Math.Min(dst.Width, x0 + w); x += blk)
+                {
+                    int bw = Math.Min(blk, dst.Width - x), bh = Math.Min(blk, dst.Height - y);
+                    var c = dst.GetPixel(x + bw / 2, y + bh / 2);
+                    using var br = new SolidBrush(c);
+                    using var g = Graphics.FromImage(dst);
+                    g.FillRectangle(br, x, y, bw, bh);
+                }
+            }
+            return dst;
+        });
+    }
+
+    public static ToolResult CompareImages(string[] files)
+    {
+        if (files == null || files.Length != 2) throw Bad("Pilih tepat 2 gambar untuk dibandingkan");
+        using var a = Load(files[0]);
+        using var b = Load(files[1]);
+        int h = Math.Max(a.Height, b.Height);
+        int wA = (int)Math.Round(a.Width * (h / (double)a.Height));
+        int wB = (int)Math.Round(b.Width * (h / (double)b.Height));
+        using var dst = new Bitmap(wA + 4 + wB, h, PixelFormat.Format24bppRgb);
+        using (var g = Graphics.FromImage(dst))
+        {
+            g.Clear(Color.FromArgb(30, 30, 30));
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.DrawImage(a, 0, 0, wA, h);
+            g.DrawImage(b, wA + 4, 0, wB, h);
+        }
+        var outPath = Free(Path.GetDirectoryName(files[0]) ?? "", "banding", ".png");
+        dst.Save(outPath, ImageFormat.Png);
+        string psnrText = a.Width == b.Width && a.Height == b.Height ? $"PSNR: {ComputePsnr(a, b):0.00} dB" : L.T("Ukuran berbeda, ditampilkan berdampingan");
+        return new ToolResult($"{a.Width}x{a.Height} vs {b.Width}x{b.Height} · {psnrText}", outPath);
+    }
+
+    static double ComputePsnr(Bitmap a, Bitmap b)
+    {
+        double mse = 0;
+        int step = Math.Max(1, Math.Min(a.Width, a.Height) / 128);
+        int n = 0;
+        for (int y = 0; y < a.Height; y += step)
+            for (int x = 0; x < a.Width; x += step)
+            {
+                var p = a.GetPixel(x, y); var q = b.GetPixel(x, y);
+                int dr = p.R - q.R, dg = p.G - q.G, db = p.B - q.B;
+                mse += (dr * dr + dg * dg + db * db) / 3.0;
+                n++;
+            }
+        mse /= Math.Max(1, n);
+        return mse < 1e-6 ? 99.0 : 10.0 * Math.Log10(255.0 * 255.0 / mse);
+    }
+
+    public static string Frame(string[] files, int radiusPx = 24, int padPx = 20, string bgHex = "#1E222A")
+    {
+        int r = Math.Clamp(radiusPx, 0, 120), pad = Math.Clamp(padPx, 0, 120);
+        Color bg;
+        try { bg = ColorTranslator.FromHtml(string.IsNullOrWhiteSpace(bgHex) ? "#1E222A" : bgHex); }
+        catch { bg = Color.FromArgb(30, 34, 42); }
+        return Each(files, ".png", "bingkai", src =>
+        {
+            var dst = new Bitmap(src.Width + pad * 2, src.Height + pad * 2, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(dst))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.Clear(pad > 0 ? bg : Color.Transparent);
+                if (r > 0)
+                {
+                    using var gp = new GraphicsPath();
+                    int d = Math.Min(r * 2, Math.Min(src.Width, src.Height));
+                    gp.AddArc(pad, pad, d, d, 180, 90);
+                    gp.AddArc(pad + src.Width - d, pad, d, d, 270, 90);
+                    gp.AddArc(pad + src.Width - d, pad + src.Height - d, d, d, 0, 90);
+                    gp.AddArc(pad, pad + src.Height - d, d, d, 90, 90);
+                    gp.CloseFigure();
+                    g.SetClip(gp);
+                }
+                g.DrawImage(src, pad, pad, src.Width, src.Height);
+            }
+            return dst;
+        });
+    }
+
+    public static string RemoveWhiteBg(string[] files, int threshold = 235)
+    {
+        int thr = Math.Clamp(threshold, 150, 254);
+        return Each(files, ".png", "transparan", src =>
+        {
+            var dst = new Bitmap(src.Width, src.Height, PixelFormat.Format32bppArgb);
+            for (int y = 0; y < src.Height; y++)
+                for (int x = 0; x < src.Width; x++)
+                {
+                    var p = src.GetPixel(x, y);
+                    dst.SetPixel(x, y, p.R >= thr && p.G >= thr && p.B >= thr ? Color.FromArgb(0, p.R, p.G, p.B) : p);
+                }
+            return dst;
+        });
+    }
 }

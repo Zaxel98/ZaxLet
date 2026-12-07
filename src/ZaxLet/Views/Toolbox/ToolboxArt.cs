@@ -16,8 +16,7 @@ static class ToolboxArt
     {
         ["Gambar"] = ("8B9CE0", "Ubah, potong, gabung, dan kompres gambar."),
         ["PDF"] = ("E5988C", "Gabung, pisah, susun, dan kunci PDF."),
-        ["Data"] = ("B5CF7A", "Rapikan dan ubah JSON, CSV, XML, dan angka."),
-        ["Developer"] = ("B7A6E8", "Encode, hash, regex, warna, dan waktu."),
+        ["Data & Dev"] = ("B5CF7A", "JSON, CSV, XML, YAML, encode, hash, regex, warna."),
         ["Teks"] = ("E8C968", "Hitung, ubah huruf, bandingkan, dan bersihkan teks."),
         ["File"] = ("84CBA4", "Duplikat, ZIP, ganti nama, dan hash."),
         ["Utilitas"] = ("D9A772", "OCR, pipet warna, QR, kata sandi, dan tanggal."),
@@ -29,25 +28,21 @@ static class ToolboxArt
     /// <summary>Three highlighted tools per category, each with the drawing shown on its card.</summary>
     public static readonly Dictionary<string, (string Id, string Art)[]> Featured = new()
     {
-        ["Gambar"] = new[] { ("img-watermark", "photo"), ("compress", "shrink"), ("img-crop", "crop") },
+        ["Gambar"] = new[] { ("img-studio", "photo") },
         ["PDF"] = new[] { ("pdf-studio", "pages") },
-        ["Data"] = new[] { ("json", "code"), ("csv-json", "table"), ("stats", "bars") },
-        ["Developer"] = new[] { ("regex", "lines"), ("color", "swatch"), ("jwt", "code") },
-        ["Teks"] = new[] { ("diff", "lines"), ("case", "letters"), ("count", "bars") },
-        ["File"] = new[] { ("duplicates", "pages"), ("rename", "letters"), ("zip", "folder") },
+        ["Data & Dev"] = new[] { ("dev-studio", "code") },
+        ["Teks"] = new[] { ("text-studio", "lines") },
+        ["File"] = new[] { ("file-studio", "folder") },
         ["Utilitas"] = new[] { ("ocr", "lines"), ("colorpick", "swatch"), ("qr", "qr") },
-        ["Media"] = new[] { ("video-compress", "shrink"), ("video-gif", "player"), ("audio-extract", "wave") },
+        ["Media"] = new[] { ("media-studio", "player") },
     };
 
     static readonly Dictionary<string, string> Glyphs = new()
     {
-        ["compress"] = "\uE73F", ["img-convert"] = "\uE895", ["img-crop"] = "\uE7A8", ["img-rotate"] = "\uE7AD", ["img-combine"] = "\uE8B9",
-        ["img-split"] = "\uE80A", ["img-watermark"] = "\uE8D2", ["img-clean"] = "\uE75C", ["img-ico"] = "\uE71D", ["img-info"] = "\uE946",
-        ["pdf-studio"] = "\uE8C8",
-        ["diff"] = "\uE8F4", ["replace"] = "\uE8AB", ["sort"] = "\uE8CB", ["duplicates"] = "\uE8C8", ["zip"] = "\uE7B8", ["unzip"] = "\uE8DE",
-        ["file-hash"] = "\uE8D7", ["rename"] = "\uE8AC", ["file-info"] = "\uE946", ["ocr"] = "\uE8E6", ["colorpick"] = "\uEF3C", ["qr"] = "\uED14",
-        ["password"] = "\uE8D7", ["date"] = "\uE787", ["calc"] = "\uE8EF", ["color"] = "\uE790", ["timestamp"] = "\uE823", ["uuid"] = "\uE8D7",
-        ["audio-extract"] = "\uE8D6", ["audio-convert"] = "\uE8D6", ["video-trim"] = "\uE8C6", ["video-compress"] = "\uE73F",
+        ["img-studio"] = "\uE91B", ["pdf-studio"] = "\uE8C8", ["dev-studio"] = "\uE943", ["text-studio"] = "\uE8D2",
+        ["file-studio"] = "\uE8B7", ["media-studio"] = "\uE714",
+        ["ocr"] = "\uE8E6", ["colorpick"] = "\uEF3C", ["qr"] = "\uED14",
+        ["password"] = "\uE8D7", ["date"] = "\uE787", ["calc"] = "\uE8EF", ["percent-calc"] = "\uE94C",
     };
 
     public static string Glyph(ToolDef tool) => Glyphs.TryGetValue(tool.Id, out var g) ? g : ToolCatalog.Categories.First(c => c.Name == tool.Cat).Glyph;
