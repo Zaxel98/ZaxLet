@@ -865,7 +865,7 @@ public sealed class SettingsView : TabView
                 _ = LocationService.SearchAsync(q).ContinueWith(_ => Dispatcher.BeginInvoke(Render));
         }
         var box = Txt(() => draft, v => { draft = v.Trim(); Submit(); }, 170, "Ketik di sini…", commitOnBlur: false, onTextChanged: t => draft = t);
-        var btn = Act("Cari", Submit, Fg);
+        var btn = (FrameworkElement)Act("Cari", Submit, Fg);
         btn.Margin = new Thickness(6, 0, 0, 0);
         return new StackPanel { Orientation = Orientation.Horizontal, Tag = "wide", Children = { box, btn } };
     }
