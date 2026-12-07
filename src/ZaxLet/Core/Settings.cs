@@ -80,6 +80,7 @@ public sealed class Settings
 
     // music
     public bool MusicLyrics { get; set; } = true;
+    public bool MediaShowTotal { get; set; }
     public string MediaIgnore { get; set; } = "";              // apps whose media is ignored by island, comma-separated (e.g., "discord, zoom")
     public int LyricOffsetMs { get; set; }                     // default for all songs; per-song offsets are in LyricOffsets
     public Dictionary<string, int> LyricOffsets { get; set; } = new();   // lowercase "artist|title" -> ms

@@ -70,7 +70,9 @@ public sealed class MusicView : TabView
         _bar.Margin = new Thickness(0, 9, 0, 9);
         hit.Children.Add(_bar);
         prog.Children.Add(hit.At(0, 1));
-        prog.Children.Add(_rem.At(0, 2));
+        var remBtn = UI.Btn(_rem, () => { Settings.Cur.MediaShowTotal = !Settings.Cur.MediaShowTotal; Settings.Save(); Render(); }, Brushes.Transparent, 6, new Thickness(4, 1, 4, 1));
+        remBtn.ToolTip = L.T("Klik untuk ganti sisa / total durasi");
+        prog.Children.Add(remBtn.At(0, 2));
         var lastDragSeek = DateTime.MinValue;
         void SeekFrom(MouseEventArgs e, bool force)
         {
@@ -364,8 +366,7 @@ public sealed class MusicView : TabView
 
         var pos = _m.Position();
         _pos.Text = Fmt(pos);
-        var rem = _m.Duration - pos;
-        _rem.Text = _m.Duration > TimeSpan.Zero ? "-" + Fmt(rem < TimeSpan.Zero ? TimeSpan.Zero : rem) : "";
+        _rem.Text = MediaFilter.FormatTrackRight(pos, _m.Duration, Settings.Cur.MediaShowTotal);
         _bar.Set(_m.Duration > TimeSpan.Zero ? pos.TotalSeconds / _m.Duration.TotalSeconds : 0);
         RenderSleep();
     }

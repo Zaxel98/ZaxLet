@@ -34,4 +34,13 @@ public static class MediaFilter
         return list.Split(new[] { ',', ';', '\n' }, StringSplitOptions.RemoveEmptyEntries)
             .Select(t => t.Trim()).Any(t => t.Length >= 2 && appId.Contains(t, StringComparison.OrdinalIgnoreCase));   // minimum 2 characters: a single letter would match almost everything
     }
+
+    public static string FormatTrackRight(TimeSpan pos, TimeSpan dur, bool showTotal)
+    {
+        if (dur <= TimeSpan.Zero) return "";
+        if (showTotal) return $"{(int)dur.TotalMinutes}:{dur.Seconds:00}";
+        var rem = dur - pos;
+        if (rem < TimeSpan.Zero) rem = TimeSpan.Zero;
+        return $"-{(int)rem.TotalMinutes}:{rem.Seconds:00}";
+    }
 }

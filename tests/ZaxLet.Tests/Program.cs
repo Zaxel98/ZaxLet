@@ -832,4 +832,14 @@ if (!miscOk) fail++;
     if (!ok) fail++;
 }
 
+// Media remaining vs total duration format (R8)
+{
+    bool ok = MediaFilter.FormatTrackRight(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(185), false) == "-2:20"
+        && MediaFilter.FormatTrackRight(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(185), true) == "3:05"
+        && MediaFilter.FormatTrackRight(TimeSpan.FromSeconds(200), TimeSpan.FromSeconds(185), false) == "-0:00"
+        && MediaFilter.FormatTrackRight(TimeSpan.FromSeconds(10), TimeSpan.Zero, false) == "";
+    Console.WriteLine(ok ? "MEDIATIME OK" : "MEDIATIME GAGAL");
+    if (!ok) fail++;
+}
+
 return fail;
