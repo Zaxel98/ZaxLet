@@ -9,8 +9,24 @@ using WinPdf = Windows.Data.Pdf;
 
 namespace ZaxLet;
 
-/// <summary>One page of one opened PDF, with the extra turn (0, 90, 180, 270) the user gave it.</summary>
-public readonly record struct PdfPageRef(PdfSource Src, int Index, int Rot = 0);
+/// <summary>A rectangle as fractions (0..1) of a page, measured from its top-left corner.</summary>
+public readonly record struct Frac(double X, double Y, double W, double H)
+{
+    /// <summary>
+    /// This rectangle, drawn on a page that is shown turned clockwise by <paramref name="rot"/>, as the same area on the page
+    /// before that turn. Used twice when saving: user turn first, then the turn stored in the PDF page.
+    /// </summary>
+    public Frac Unturn(int rot) => (((rot % 360) + 360) % 360) switch
+    {
+        90 => new Frac(Y, 1 - X - W, H, W),
+        180 => new Frac(1 - X - W, 1 - Y - H, W, H),
+        270 => new Frac(1 - Y - H, X, H, W),
+        _ => this
+    };
+}
+
+/// <summary>One page of one opened PDF, with the extra turn (0, 90, 180, 270) and the crop the user gave it (relative to the page as stored, before the user turn).</summary>
+public readonly record struct PdfPageRef(PdfSource Src, int Index, int Rot = 0, Frac? Crop = null);
 
 /// <summary>Things applied to the whole output when it is written; each is off when null or empty.</summary>
 public sealed record PdfSaveOptions(string Number = null, string Watermark = null, string Password = null);
@@ -139,17 +155,43 @@ public sealed class PdfSource : IDisposable
         catch (Exception ex) { App.Log(ex); return null; }
     }
 
-    /// <summary>The page as a PNG at this DPI (a PDF page is 96 DPI at 100%), turned by <paramref name="rot"/> degrees.</summary>
-    public void SavePng(int index, int rot, int dpi, string path)
+    /// <summary>A page drawn wide, for the preview. Not cached: only one is on screen at a time.</summary>
+    public BitmapSource Large(int index, int width) => Render(index, width);
+
+    /// <summary>The part of a bitmap a crop leaves (the whole bitmap when there is no crop).</summary>
+    public static BitmapSource Cut(BitmapSource b, Frac? crop)
+    {
+        if (crop is not { } c) return b;
+        int x = Math.Clamp((int)Math.Round(c.X * b.PixelWidth), 0, b.PixelWidth - 1), y = Math.Clamp((int)Math.Round(c.Y * b.PixelHeight), 0, b.PixelHeight - 1);
+        int w = Math.Clamp((int)Math.Round(c.W * b.PixelWidth), 1, b.PixelWidth - x), h = Math.Clamp((int)Math.Round(c.H * b.PixelHeight), 1, b.PixelHeight - y);
+        var r = new CroppedBitmap(b, new System.Windows.Int32Rect(x, y, w, h));
+        r.Freeze();
+        return r;
+    }
+
+    /// <summary>The page as a PNG or JPG at this DPI (a PDF page is 96 DPI at 100%), with its crop and turn applied.</summary>
+    public static void SaveImage(PdfPageRef p, int dpi, string path, bool png)
     {
         double w;
-        lock (_view) { using var page = _view.GetPage((uint)index); w = page.Size.Width; }
-        BitmapSource img = Render(index, (int)Math.Round(w * dpi / 96.0));
-        if (rot != 0) { var t = new TransformedBitmap(img, new RotateTransform(rot)); t.Freeze(); img = t; }
-        var enc = new PngBitmapEncoder();
+        lock (p.Src._view) { using var page = p.Src._view.GetPage((uint)p.Index); w = page.Size.Width; }
+        var img = Cut(p.Src.Render(p.Index, (int)Math.Round(w * dpi / 96.0)), p.Crop);
+        if (p.Rot != 0) { var t = new TransformedBitmap(img, new RotateTransform(p.Rot)); t.Freeze(); img = t; }
+        BitmapEncoder enc = png ? new PngBitmapEncoder() : new JpegBitmapEncoder { QualityLevel = 90 };
         enc.Frames.Add(BitmapFrame.Create(img));
         using var fs = File.Create(path);
         enc.Save(fs);
+    }
+
+    /// <summary>Sets the visible area of a copied page. <paramref name="c"/> is relative to the page as shown (after the turn stored in the PDF).</summary>
+    static void ApplyCrop(PdfSharp.Pdf.PdfPage np, int storedTurn, Frac c)
+    {
+        var box = np.CropBox.IsZero ? np.MediaBox : np.CropBox;
+        double w = box.X2 - box.X1, h = box.Y2 - box.Y1;
+        var f = c.Unturn(storedTurn);
+        double left = box.X1 + f.X * w, top = box.Y2 - f.Y * h;
+        var r = new PdfSharp.Pdf.PdfRectangle(new PdfSharp.Drawing.XPoint(left, top - f.H * h), new PdfSharp.Drawing.XPoint(left + f.W * w, top));
+        np.MediaBox = r;
+        np.CropBox = r;
     }
 
     /// <summary>Writes these pages, in this order, as a new PDF. Goes through a temp file so overwriting a file that is also a source is safe.</summary>
@@ -162,7 +204,9 @@ public sealed class PdfSource : IDisposable
         foreach (var p in list)
         {
             var np = o.AddPage(p.Src._doc.Pages[p.Index]);
-            if (p.Rot != 0) np.Rotate = ((np.Rotate + p.Rot) % 360 + 360) % 360;
+            int stored = np.Rotate;
+            if (p.Crop is { } c) ApplyCrop(np, stored, c);
+            if (p.Rot != 0) np.Rotate = ((stored + p.Rot) % 360 + 360) % 360;
         }
         if (opt?.Number != null) ToolFiles.NumberOn(o, opt.Number);
         if (!string.IsNullOrWhiteSpace(opt?.Watermark)) ToolFiles.WatermarkOn(o, opt.Watermark.Trim());
@@ -218,6 +262,22 @@ public sealed class PageList
         Snap();
         for (int i = 0; i < Items.Count; i++)
             if (index < 0 || i == index) Items[i] = Items[i] with { Rot = ((Items[i].Rot + degrees) % 360 + 360) % 360 };
+    }
+
+    public void Duplicate(int index) { Snap(); Items.Insert(index + 1, Items[index]); }
+
+    public void Reverse() { Snap(); Items.Reverse(); }
+
+    /// <summary>Sets or clears (null) the crop of one page.</summary>
+    public void Crop(int index, Frac? crop) { Snap(); Items[index] = Items[index] with { Crop = crop }; }
+
+    /// <summary>Keeps only these pages (0-based), in this order; the same page may appear twice.</summary>
+    public void Keep(IEnumerable<int> order)
+    {
+        var next = order.Select(i => Items[i]).ToList();
+        Snap();
+        Items.Clear();
+        Items.AddRange(next);
     }
 
     public void Undo()

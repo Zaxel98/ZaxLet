@@ -30,8 +30,22 @@ public sealed partial class ToolboxWindow
         _files.Clear();
         _refreshFiles = null;
         _changed = null;
-        if (tool.Filter != null) FilePage(tool);
+        if (tool.Studio) StudioPage(tool);
+        else if (tool.Filter != null) FilePage(tool);
         else TextPage(tool);
+    }
+
+    /// <summary>PDF Studio lives in the page, under the same header and back button as every tool.</summary>
+    void StudioPage(ToolDef tool)
+    {
+        Used(tool);
+        _studio = _studioFiles != null ? PdfStudioView.Preview(_studioFiles, true) : new PdfStudioView();
+        var head = Header(tool);
+        DockPanel.SetDock(head, Dock.Top);
+        var dock = new DockPanel { LastChildFill = true };
+        dock.Children.Add(head);
+        dock.Children.Add(_studio);
+        _main.Content = dock;
     }
 
     // ---------- shared pieces ----------

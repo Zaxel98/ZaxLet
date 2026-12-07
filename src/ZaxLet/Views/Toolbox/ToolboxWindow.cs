@@ -29,6 +29,8 @@ public sealed partial class ToolboxWindow : Window
     Action _refreshFiles, _changed;
     bool _running;
     int _preview;                  // bumps on every change: late previews are dropped
+    PdfStudioView _studio;         // set while the PDF Studio page is open
+    string[] _studioFiles;         // --ui-test: files the studio opens with
 
     public static void ShowIt()
     {
@@ -44,9 +46,9 @@ public sealed partial class ToolboxWindow : Window
     }
 
     /// <summary>For <c>--ui-test</c>: build without showing, open home, a category or a tool, and hand off the content for PNG rendering.</summary>
-    internal static FrameworkElement Preview(string category, string toolId = null)
+    internal static FrameworkElement Preview(string category, string toolId = null, string[] studioFiles = null)
     {
-        var w = new ToolboxWindow();
+        var w = new ToolboxWindow { _studioFiles = studioFiles };
         if (toolId != null) w.OpenTool(ToolCatalog.All.First(t => t.Id == toolId));
         else w.ShowPage(category);
         var c = (FrameworkElement)w.Content;
@@ -102,6 +104,7 @@ public sealed partial class ToolboxWindow : Window
             }
             if (e.Key != Key.Escape) return;
             e.Handled = true;
+            if (_studio?.CloseTop() == true) return;
             if (_tool != null) ShowPage(_lastCat);
             else if (_dropPage || _lastCat != null) ShowPage(null);
             else Close();
@@ -109,16 +112,34 @@ public sealed partial class ToolboxWindow : Window
         DragOver += (_, e) => { e.Effects = TakesFiles && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
         Drop += (_, e) => { if (TakesFiles && e.Data.GetData(DataFormats.FileDrop) is string[] dropped) Take(dropped); e.Handled = true; };
 
+        Closing += (_, e) =>
+        {
+            if (_studio != null && !_studio.CanLeave()) { e.Cancel = true; return; }
+            _studio?.Release();
+            _studio = null;
+        };
+
         ShowPage(_lastCat);
     }
 
     /// <summary>File tools take files for themselves; home, category and "what to do" pages take anything.</summary>
-    bool TakesFiles => _tool == null || _tool.Filter != null;
+    bool TakesFiles => _tool == null || _tool.Filter != null || _tool.Studio;
 
     void Take(string[] paths)
     {
         if (_tool == null) ShowDrop(paths);
+        else if (_studio != null) _ = _studio.AddFiles(paths);
         else AddFiles(paths);
+    }
+
+    /// <summary>Leaves the PDF Studio page; false (with a warning in the studio) when there are unsaved changes and this is the first try.</summary>
+    bool LeaveStudio()
+    {
+        if (_studio == null) return true;
+        if (!_studio.CanLeave()) return false;
+        _studio.Release();
+        _studio = null;
+        return true;
     }
 
     // ---------- sidebar and pages ----------
@@ -165,6 +186,7 @@ public sealed partial class ToolboxWindow : Window
 
     void ShowPage(string category)
     {
+        if (!LeaveStudio()) return;
         _lastCat = category;
         _tool = null;
         _changed = null;

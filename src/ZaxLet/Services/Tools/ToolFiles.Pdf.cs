@@ -12,6 +12,9 @@ public static partial class ToolFiles
     static (double w, double h) VisualPage(XGraphics g, PdfPage page)
     {
         double w = g.PageSize.Width, h = g.PageSize.Height;
+        // a cropped page (or one from a PDF whose MediaBox does not start at 0,0) is not drawn from the PDF origin; y runs down here, up in the PDF
+        var mb = page.MediaBox;
+        if (mb.X1 != 0 || mb.Y1 != 0) g.TranslateTransform(mb.X1, -mb.Y1);
         int rot = ((page.Rotate % 360) + 360) % 360;
         switch (rot)
         {

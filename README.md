@@ -39,7 +39,7 @@ The Tools button opens a window with 54 tools in eight categories.
 | Category | Examples |
 |---|---|
 | Images (10) | Compress and resize, convert format, crop to ratio, rotate, watermark, remove metadata, merge, image to ICO |
-| PDF (1) | PDF Studio: every page as a thumbnail; drag to reorder, delete, rotate, save one page, insert or replace pages from other PDFs or images, merge, split, page numbers, watermark, password, pages to PNG |
+| PDF (1) | PDF Studio, inside the Tools window: every page as a thumbnail; drag to reorder, delete, rotate, duplicate, crop a single page, large preview, insert or replace pages from other PDFs or images, keep or remove a page range, reverse order, one Save as dialog (PDF, one PDF per page, PNG, JPG), page numbers, watermark, password, compress to a target size |
 | Data (5) | CSV to JSON, JSON to CSV, format JSON and XML, number statistics |
 | Developer (10) | JWT reader, Base64, hash, UUID, timestamp, regex tester, number bases, color contrast, px to rem |
 | Text (10) | Find and replace, case, sort lines, remove duplicate lines, slug, diff, extract URLs and emails, word count |

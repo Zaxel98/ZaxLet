@@ -107,7 +107,7 @@ public sealed partial class ToolboxWindow
     /// <summary>The files were given before a tool was chosen: list the tools that accept all of them.</summary>
     void ShowDrop(string[] paths)
     {
-        if (paths.Length == 0) return;
+        if (paths.Length == 0 || !LeaveStudio()) return;
         _tool = null;
         _changed = null;
         _preview++;
@@ -141,13 +141,13 @@ public sealed partial class ToolboxWindow
 
     void Use(ToolDef tool, string[] paths)
     {
+        if (tool.Studio) { OpenTool(tool); _ = _studio.AddFiles(paths); return; }
         if (tool.Launch == null) { OpenTool(tool); AddFiles(paths); return; }
         // the two launchers that take a path normally ask for it; here it is already known
         Used(tool);
         try
         {
             if (tool.Id == "compress") CompressPopup.Show(paths[0]);
-            else if (tool.Id == "pdf-studio") PdfStudioWindow.Show(paths);
             else DupWindow.Show(paths[0]);
         }
         catch (Exception ex) { App.Log(ex); IslandWindow.Instance?.Alert(ex.Message, 6, null, false); }

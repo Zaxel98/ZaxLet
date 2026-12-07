@@ -23,6 +23,7 @@ public sealed class ToolDef
     public Func<ToolInput, ToolResult> Run;
     public Action Launch;             // existing feature: runs on click, no page
     public bool CloseFirst;           // screen tools: the Tools window must not be in the picture
+    public bool Studio;               // PDF Studio: a page of its own inside the Tools window
 }
 
 /// <summary>The tools shown in the Tools window, a hand-picked set rather than everything that could exist.</summary>
@@ -66,12 +67,6 @@ public static class ToolCatalog
     static void Compress()
     {
         if (PickFile("Gambar atau PDF|*.jpg;*.jpeg;*.png;*.webp;*.bmp;*.pdf") is { } f) CompressPopup.Show(f);
-    }
-
-    static void Studio()
-    {
-        var dlg = new Microsoft.Win32.OpenFileDialog { Filter = L.T("PDF dan gambar") + "|*.pdf;*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp", Multiselect = true };
-        if (dlg.ShowDialog() == true) PdfStudioWindow.Show(dlg.FileNames);
     }
 
     static void Duplicates()
@@ -136,7 +131,7 @@ public static class ToolCatalog
             i => new ToolResult(ToolFiles.ImageInfo(i.Files))),
 
         // ---------- PDF ----------
-        Go("PDF", "pdf-studio", "Studio PDF", "Susun, gabung, pisah, putar, hapus, sisipkan, nomor, watermark, sandi", Studio),
+        new() { Cat = "PDF", Id = "pdf-studio", Name = "Studio PDF", Hint = "Susun, potong, putar, gabung, pisah, kompres, nomor, watermark, sandi", Studio = true },
         // ---------- Data ----------
         T("Data", "json", "Format JSON", "Rapikan atau padatkan, sekaligus cek valid",
             i => ToolOps.Json(i.Text, i.Opts[0] == "Padatkan"), "Mode", "Rapikan|Padatkan"),

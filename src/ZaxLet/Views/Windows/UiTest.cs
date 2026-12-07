@@ -176,7 +176,7 @@ public static class UiTest
             }
             Sample("lembar nilai.pdf", "Lembar nilai", 7);
             Sample("nilai ditandatangani.pdf", "Lembar nilai (TTD)", 1);
-            Shot(PdfStudioWindow.Preview(new[] { Path.Combine(tmp, "lembar nilai.pdf"), Path.Combine(tmp, "nilai ditandatangani.pdf") }, true), "tool-pdf-studio", 1040, 700);
+            Shot(ToolboxWindow.Preview("PDF", "pdf-studio", new[] { Path.Combine(tmp, "lembar nilai.pdf"), Path.Combine(tmp, "nilai ditandatangani.pdf") }), "tool-pdf-studio", 1120, 740);
             log.AppendLine("ok pdf studio");
         }
         catch (Exception ex) { log.AppendLine("GAGAL pdf studio: " + ex); }
