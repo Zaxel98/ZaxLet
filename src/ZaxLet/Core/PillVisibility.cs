@@ -13,4 +13,7 @@ public static class PillVisibility
         bool hidden = fs && !peek && !miniActive || snooze && !(snoozePeek && peek) || activityHide && !peek;
         return !ghost && (forced || !hidden);
     }
+
+    public static bool ShouldAutoClose(bool pinned, bool dragging, bool mouseOver, bool textBoxFocused) =>
+        !pinned && !dragging && !mouseOver && !textBoxFocused;
 }

@@ -990,5 +990,9 @@ public static class Strings
         ["Struktur PDF ini tidak bisa dibaca, jadi gambarnya tidak bisa dikompres."] = "This PDF structure cannot be read, so its images cannot be compressed.",
         ["File sudah paling kecil ({0}). Hanya gambar yang dikompres; teks tidak diubah."] = "The file is already as small as it gets ({0}). Only images are compressed; text is not changed.",
         ["Target tidak tercapai dengan mengompres gambar saja. Ukuran terkecil: {0}."] = "Target not reached by compressing images alone. Smallest size: {0}.",
+
+        // PRD 7 Des Fase 1
+        ["Sematkan island"] = "Pin island",
+        ["Lepas sematan island"] = "Unpin island",
     };
 }

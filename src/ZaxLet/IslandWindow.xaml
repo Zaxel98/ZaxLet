@@ -47,7 +47,7 @@
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="46"/>
                 </Grid.RowDefinitions>
-                <Grid x:Name="Host" ClipToBounds="True"/>
+                <Grid x:Name="Host" ClipToBounds="True" Margin="14,0,0,0"/>
                 <Border Grid.Row="1" BorderBrush="#1FFFFFFF" BorderThickness="0,1,0,0" Margin="14,0">
                     <!-- Tools pinned left, Settings pinned right; the tabs between them shrink instead of overlapping -->
                     <Grid VerticalAlignment="Center">

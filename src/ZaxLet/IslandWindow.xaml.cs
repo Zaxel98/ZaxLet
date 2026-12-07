@@ -63,7 +63,9 @@ public partial class IslandWindow : Window
     static extern int DwmFlush();
 
     TabView _cur;
-    bool _open, _waveOn, _fs, _peek, _capturing;
+    bool _open, _pinned, _waveOn, _fs, _peek, _capturing;
+    readonly Border _pinBtn;
+    readonly TextBlock _pinIcon = UI.Icon("\uE718", 11, UI.Dim);
     readonly Queue<(string Text, double Seconds, Action OnClick, bool Sound)> _pendingAlerts = new();
     string _alert, _idleKey = "";
     DateTime _alertUntil, _quotaAt = DateTime.MinValue;
@@ -113,13 +115,20 @@ public partial class IslandWindow : Window
         _make["ctrl"] = () => new ControlView();
         BuildTabBar();
         BuildIdleWidgets();
+        _pinBtn = UI.Btn(_pinIcon, TogglePin, Brushes.Transparent, 7, new Thickness(5, 4, 5, 4));
+        _pinBtn.HorizontalAlignment = HorizontalAlignment.Left;
+        _pinBtn.VerticalAlignment = VerticalAlignment.Top;
+        _pinBtn.Margin = new Thickness(5, 5, 0, 0);
+        Panel.SetZIndex(_pinBtn, 10);
+        OpenLayer.Children.Add(_pinBtn);
+        UpdatePinButton();
         _closeT.Interval = TimeSpan.FromMilliseconds(Math.Clamp(Settings.Cur.CloseDelayMs, 50, 600000));
 
         Pill.SizeChanged += (_, _) => BuildShape();
         // cursor entering over the notification list does not open the pill, so the list can be scrolled with the mouse wheel
         Pill.MouseEnter += (_, _) => { if (_capturing) return; _closeT.Stop(); if (Settings.Cur.HoverOpen && !OverNotifRows() && !(Settings.Cur.AltGhost && Native.AltDown())) Open(); };
-        Pill.MouseLeave += (_, _) => { if (_open) _closeT.Start(); };
-        Pill.MouseLeftButtonUp += (_, _) => { if (HandleClickAction()) return; Open(); };
+        Pill.MouseLeave += (_, _) => { if (_open && !_pinned) _closeT.Start(); };
+        Pill.MouseLeftButtonUp += (_, _) => { if (_open || HandleClickAction()) return; Open(); };
         // right-click = hide mode like in fullscreen (restored via shortcut, tray menu, or automatically after a delay); text boxes and items handling their own right-click are skipped
         Pill.MouseRightButtonUp += (_, e) =>
         {
@@ -136,12 +145,13 @@ public partial class IslandWindow : Window
         InitFeatures();
         _closeT.Tick += (_, _) =>
         {
-            // stay open while typing in a text box (to-do, settings) or while cursor is still over the pill
-            if (Dragging || Pill.IsMouseOver || (Keyboard.FocusedElement is TextBox tb && Pill.IsAncestorOf(tb))) return;
+            // stay open while pinned, dragging, typing in a text box, or while cursor is still over the pill
+            bool tbFocused = Keyboard.FocusedElement is TextBox tb && Pill.IsAncestorOf(tb);
+            if (!PillVisibility.ShouldAutoClose(_pinned, Dragging, Pill.IsMouseOver, tbFocused)) return;
             _closeT.Stop();
             Close_();
         };
-        Deactivated += (_, _) => { if (_open && !Dragging) Close_(); };
+        Deactivated += (_, _) => { if (_open && !_pinned && !Dragging) Close_(); };
 
         Pill.DragEnter += (_, e) =>
         {
@@ -450,10 +460,30 @@ public partial class IslandWindow : Window
         catch (Exception ex) { App.Log(ex); Close_(); }
     }
 
+    void TogglePin()
+    {
+        _pinned = !_pinned;
+        UpdatePinButton();
+        if (_pinned) _closeT.Stop();
+        else if (_open && !Pill.IsMouseOver) _closeT.Start();
+    }
+
+    void UpdatePinButton()
+    {
+        var tip = L.T(_pinned ? "Lepas sematan island" : "Sematkan island");
+        _pinIcon.Text = _pinned ? "\uE840" : "\uE718";
+        _pinIcon.Foreground = _pinned ? UI.Accent : UI.Dim;
+        _pinBtn.Background = _pinned ? UI.AccentBg : Brushes.Transparent;
+        _pinBtn.ToolTip = tip;
+        System.Windows.Automation.AutomationProperties.SetName(_pinBtn, tip);
+    }
+
     void Close_()
     {
         if (!_open) return;
         _open = false;
+        _pinned = false;
+        UpdatePinButton();
         _cur?.OnHide();
         Keyboard.ClearFocus();
         Settings.Save();

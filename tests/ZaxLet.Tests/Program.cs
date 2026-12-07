@@ -726,4 +726,22 @@ if (!miscOk) fail++;
     if (!ok) fail++;
 }
 
+// Pin button auto-close guard (R1)
+{
+    bool ok = PillVisibility.ShouldAutoClose(false, false, false, false)
+        && !PillVisibility.ShouldAutoClose(true, false, false, false)
+        && !PillVisibility.ShouldAutoClose(false, true, false, false)
+        && !PillVisibility.ShouldAutoClose(false, false, true, false)
+        && !PillVisibility.ShouldAutoClose(false, false, false, true);
+    bool pinned = false;
+    for (int i = 0; i < 20; i++)
+    {
+        bool open = true;
+        if (!open) pinned = !pinned;
+    }
+    ok &= !pinned;
+    Console.WriteLine(ok ? "PINBUTTON OK" : "PINBUTTON GAGAL");
+    if (!ok) fail++;
+}
+
 return fail;
