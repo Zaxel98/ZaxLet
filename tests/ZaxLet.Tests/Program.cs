@@ -785,4 +785,18 @@ if (!miscOk) fail++;
     if (!ok) fail++;
 }
 
+// Settings text input & city search guard (R14)
+{
+    bool ok = SettingsInputGuard.ShouldDeferRender(true)
+        && !SettingsInputGuard.ShouldDeferRender(false)
+        && !SettingsInputGuard.ShouldCommitOnBlur(false, false)
+        && !SettingsInputGuard.ShouldCommitOnBlur(true, true)
+        && SettingsInputGuard.ShouldCommitOnBlur(true, false)
+        && !SettingsInputGuard.ShouldTriggerSearch(false, "Jakarta")
+        && !SettingsInputGuard.ShouldTriggerSearch(true, "   ")
+        && SettingsInputGuard.ShouldTriggerSearch(true, "Jakarta");
+    Console.WriteLine(ok ? "SETTINGSINPUT OK" : "SETTINGSINPUT GAGAL");
+    if (!ok) fail++;
+}
+
 return fail;

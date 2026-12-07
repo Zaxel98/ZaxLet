@@ -46,7 +46,7 @@ public sealed class SettingsView : TabView
 
     const double FontLabel = 13.5, FontCaption = 12, FontCat = 13.5, FontSearch = 13, FontCtl = 13, FontSection = 14;
 
-    bool _confirmReset;
+    bool _confirmReset, _rendering, _pendingRender;
     readonly TextBox _search = new() { FontSize = FontSearch, Foreground = Fg, CaretBrush = Fg, Background = CardBg, BorderThickness = new Thickness(0), Padding = new Thickness(9, 6, 9, 6), VerticalContentAlignment = VerticalAlignment.Center };
     string _query = "";
 
@@ -79,14 +79,30 @@ public sealed class SettingsView : TabView
         _rows.HorizontalAlignment = centered ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
     }
 
-    void OnUpdate() => Dispatcher.BeginInvoke(() => { if (_page == "general") Render(); });
+    bool IsEditingRowText() => Keyboard.FocusedElement is TextBox tb && _rows.IsAncestorOf(tb);
+
+    void OnUpdate() => Dispatcher.BeginInvoke(() =>
+    {
+        if (_page != "general") return;
+        if (SettingsInputGuard.ShouldDeferRender(IsEditingRowText())) { _pendingRender = true; return; }
+        Render();
+    });
 
     public override void OnShow() { _confirmReset = false; UpdateService.Changed += OnUpdate; ShareServer.I.DevicesChanged += OnDevices; LocationService.Changed += OnDevices; PhoneNotifs.Changed += OnDevices; DiscordRpc.I.Changed += OnDevices; Render(); }
     public override void OnHide() { UpdateService.Changed -= OnUpdate; ShareServer.I.DevicesChanged -= OnDevices; LocationService.Changed -= OnDevices; PhoneNotifs.Changed -= OnDevices; DiscordRpc.I.Changed -= OnDevices; }
-    void OnDevices() { if (_page is "phone" or "calendar" or "tools") Render(); }
+    void OnDevices()
+    {
+        if (_page is not ("phone" or "calendar" or "tools")) return;
+        if (SettingsInputGuard.ShouldDeferRender(IsEditingRowText())) { _pendingRender = true; return; }
+        Render();
+    }
 
     void Render()
     {
+        _rendering = true;
+        _pendingRender = false;
+        try
+        {
         while (_cats.Children.Count > 1) _cats.Children.RemoveAt(1);   // index 0 = search box
         bool searching = _query.Trim().Length >= 2;
         foreach (var (key, label, glyph) in Pages)
@@ -166,6 +182,8 @@ public sealed class SettingsView : TabView
         CloseGroup();
         // first time Phone page is opened: phone link guide opens automatically ("Open guide" button reopens it anytime)
         if (_page == "phone" && !_hpGuideShown) { _hpGuideShown = true; PhoneGuide.Show(false); }
+        }
+        finally { _rendering = false; }
     }
 
     /// <summary>Search results: rows from all pages whose label (or caption, Indonesian or English) contains the query, grouped by page. Rows remain live controls.</summary>
@@ -560,7 +578,7 @@ public sealed class SettingsView : TabView
                 yield return ("Sumber lokasi", Choice(new[] { ("auto", "Otomatis (IP)"), ("device", "Perangkat (izin)"), ("manual", "Cari kota") }, () => s.LocMode, v => s.LocMode = v,
                     () => { if (s.LocMode != "manual") _ = LocationService.RefreshAsync(true).ContinueWith(_ => Dispatcher.BeginInvoke(Render)); }));
                 yield return ("Kota\n" + (string.IsNullOrEmpty(LocationService.Status) ? "" : LocationService.Status), s.LocMode == "manual"
-                    ? Txt(() => s.City, v => { if (!string.IsNullOrWhiteSpace(v) && v.Trim() != s.City) _ = LocationService.SearchAsync(v.Trim()).ContinueWith(_ => Dispatcher.BeginInvoke(Render)); })
+                    ? CitySearchControl()
                     : UI.T(s.City, FontCtl, Fg, true));
                 if (s.LocMode != "manual")
                     yield return ("~Deteksi ulang", Act("Deteksi sekarang", () => { _ = LocationService.RefreshAsync(true).ContinueWith(_ => Dispatcher.BeginInvoke(Render)); }, UI.Fg));
@@ -820,7 +838,7 @@ public sealed class SettingsView : TabView
         return row;
     }
 
-    static UIElement Dur(Func<double> getSec, Action<double> setSec, double min, double max, Action extra = null, double bare = 1)
+    UIElement Dur(Func<double> getSec, Action<double> setSec, double min, double max, Action extra = null, double bare = 1)
     {
         var tb = new TextBox { Width = 120, FontSize = FontCtl, TextAlignment = TextAlignment.Center, Text = DurText.Fmt(getSec()), ToolTip = L.F("Ketik bebas, contoh: 30dtk, 10m, 1.5 jam, 1j30m. Tanpa satuan = {0}", L.T(bare == 60 ? "menit" : "detik")) };
         void Commit()
@@ -828,12 +846,31 @@ public sealed class SettingsView : TabView
             if (DurText.Parse(tb.Text, bare, out var s)) { setSec(Math.Clamp(s, min, max)); Chg(extra); }
             tb.Text = DurText.Fmt(getSec());
         }
-        tb.LostFocus += (_, _) => Commit();
+        tb.LostFocus += (_, _) =>
+        {
+            if (SettingsInputGuard.ShouldCommitOnBlur(true, _rendering)) Commit();
+            if (!_rendering && _pendingRender) Dispatcher.BeginInvoke(() => { if (_pendingRender && !IsEditingRowText()) Render(); });
+        };
         tb.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) { Commit(); Keyboard.ClearFocus(); } };
         return tb;
     }
 
-    static UIElement Txt(Func<string> get, Action<string> set, double width = 170, string hint = "Ketik di sini…")
+    UIElement CitySearchControl()
+    {
+        string draft = Settings.Cur.City ?? "";
+        void Submit()
+        {
+            var q = draft.Trim();
+            if (SettingsInputGuard.ShouldTriggerSearch(true, q))
+                _ = LocationService.SearchAsync(q).ContinueWith(_ => Dispatcher.BeginInvoke(Render));
+        }
+        var box = Txt(() => draft, v => { draft = v.Trim(); Submit(); }, 170, "Ketik di sini…", commitOnBlur: false, onTextChanged: t => draft = t);
+        var btn = Act("Cari", Submit, Fg);
+        btn.Margin = new Thickness(6, 0, 0, 0);
+        return new StackPanel { Orientation = Orientation.Horizontal, Tag = "wide", Children = { box, btn } };
+    }
+
+    UIElement Txt(Func<string> get, Action<string> set, double width = 170, string hint = "Ketik di sini…", bool commitOnBlur = true, Action<string> onTextChanged = null)
     {
         var tb = new TextBox
         {
@@ -851,8 +888,12 @@ public sealed class SettingsView : TabView
         };
         void SyncPh() => ph.Visibility = string.IsNullOrEmpty(tb.Text) ? Visibility.Visible : Visibility.Collapsed;
         void Commit() { set(tb.Text); Chg(); tb.Text = get() ?? ""; SyncPh(); }
-        tb.TextChanged += (_, _) => SyncPh();
-        tb.LostFocus += (_, _) => Commit();
+        tb.TextChanged += (_, _) => { SyncPh(); onTextChanged?.Invoke(tb.Text); };
+        tb.LostFocus += (_, _) =>
+        {
+            if (SettingsInputGuard.ShouldCommitOnBlur(commitOnBlur, _rendering)) Commit();
+            if (!_rendering && _pendingRender) Dispatcher.BeginInvoke(() => { if (_pendingRender && !IsEditingRowText()) Render(); });
+        };
         tb.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) { Commit(); Keyboard.ClearFocus(); } };
         var g = new Grid();
         g.Children.Add(tb);
