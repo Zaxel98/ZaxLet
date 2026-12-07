@@ -64,6 +64,12 @@ public partial class IslandWindow : Window
 
     TabView _cur;
     bool _open, _pinned, _curShown, _waveOn, _fs, _peek, _capturing;
+    readonly bool _isPrimary;
+    int _monitorOverride;
+    readonly List<IslandWindow> _secondaries = new();
+    Action _onMedia, _onUsage, _onDiscord, _onShareDev, _onPhoneChanged;
+    Action<PhoneNotif> _onPhonePosted;
+    EventHandler _onDisplay;
     readonly Border _pinBtn;
     readonly TextBlock _pinIcon = UI.Icon("\uE718", 11, UI.Dim);
     readonly Queue<(string Text, double Seconds, Action OnClick, bool Sound)> _pendingAlerts = new();
@@ -96,10 +102,14 @@ public partial class IslandWindow : Window
 
     static TextBlock Pct() => new() { FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(5, 0, 0, 0) };
 
-    public IslandWindow()
+    public IslandWindow() : this(true, -1) { }
+
+    public IslandWindow(bool isPrimary, int monitorOverride)
     {
+        _isPrimary = isPrimary;
+        _monitorOverride = monitorOverride;
         InitializeComponent();
-        Instance = this;
+        if (_isPrimary) Instance = this;
         PreviewKeyDown += KeyNav;
 
         _make["music"] = () => new MusicView();
@@ -180,33 +190,60 @@ public partial class IslandWindow : Window
         _peekT.Tick += (_, _) => Peek();
         // a few seconds after a tab opens, return unused pages (shared graphics driver DLLs) to the OS
         _trimOpenT.Tick += (_, _) => { _trimOpenT.Stop(); Native.EmptyWorkingSet(System.Diagnostics.Process.GetCurrentProcess().Handle); };
-        MediaService.I.Changed += () => { ApplyTint(); ApplyTheme(); RefreshIdle(); TrackFlash(); PlayLog.Update(MediaService.I.HasSession && !MediaService.I.IsAd ? MediaService.I.Title : "",MediaService.I.Artist, MediaService.I.Playing); };
+        _onMedia = () => { ApplyTint(); ApplyTheme(); RefreshIdle(); TrackFlash(); if (_isPrimary) PlayLog.Update(MediaService.I.HasSession && !MediaService.I.IsAd ? MediaService.I.Title : "", MediaService.I.Artist, MediaService.I.Playing); };
+        _onUsage = () => Dispatcher.BeginInvoke(RefreshIdle);
+        _onDisplay = (_, _) => Dispatcher.BeginInvoke(() => { ApplyScale(); if (_isPrimary) SyncMonitors(); });
+        MediaService.I.Changed += _onMedia;
         TimerService.I.Tick += RefreshIdle;
-        UsageService.I.Changed += () => Dispatcher.BeginInvoke(RefreshIdle);
+        UsageService.I.Changed += _onUsage;
         Settings.Applied += OnSettingsApplied;
-        SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(ApplyScale);
+        SystemEvents.DisplaySettingsChanged += _onDisplay;
 
-        // while closed, return unused memory pages to the OS (RAM shown in Task Manager drops accordingly)
-        var trim = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };   // full GC + EmptyWorkingSet forces pages to reload: don't run too often
-        trim.Tick += (_, _) =>
+        DispatcherTimer trim = null;
+        if (_isPrimary)
         {
-            if (_open) return;
-            GC.Collect(2, GCCollectionMode.Forced, true, true);
-            Native.EmptyWorkingSet(System.Diagnostics.Process.GetCurrentProcess().Handle);
-        };
-        trim.Start();
+            // while closed, return unused memory pages to the OS (RAM shown in Task Manager drops accordingly)
+            trim = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };   // full GC + EmptyWorkingSet forces pages to reload: don't run too often
+            trim.Tick += (_, _) =>
+            {
+                if (_open) return;
+                GC.Collect(2, GCCollectionMode.Forced, true, true);
+                Native.EmptyWorkingSet(System.Diagnostics.Process.GetCurrentProcess().Handle);
+            };
+            trim.Start();
+        }
         Loaded += (_, _) =>
         {
             ApplyScale(); ApplyTheme(); ApplyShowMode();
+            if (_isPrimary) SyncMonitors();
             Tick(); _tick.Start();
-            var warm = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
-            warm.Tick += (_, _) => { warm.Stop(); Prewarm(); };
-            warm.Start();
-            // WPF loads d3d9 and graphics drivers (Intel igc64, media_bin, etc.: ~100 MB shared pages) at startup even with software rendering;
-            // first trim 12 s after startup instead of waiting 45 s, so initial RAM doesn't stay at 180 MB for long
-            var early = new DispatcherTimer { Interval = TimeSpan.FromSeconds(12) };
-            early.Tick += (_, _) => { early.Stop(); GC.Collect(2, GCCollectionMode.Forced, true, true); Native.EmptyWorkingSet(System.Diagnostics.Process.GetCurrentProcess().Handle); };
-            early.Start();
+            if (_isPrimary)
+            {
+                var warm = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+                warm.Tick += (_, _) => { warm.Stop(); Prewarm(); };
+                warm.Start();
+                // WPF loads d3d9 and graphics drivers (Intel igc64, media_bin, etc.: ~100 MB shared pages) at startup even with software rendering;
+                // first trim 12 s after startup instead of waiting 45 s, so initial RAM doesn't stay at 180 MB for long
+                var early = new DispatcherTimer { Interval = TimeSpan.FromSeconds(12) };
+                early.Tick += (_, _) => { early.Stop(); GC.Collect(2, GCCollectionMode.Forced, true, true); Native.EmptyWorkingSet(System.Diagnostics.Process.GetCurrentProcess().Handle); };
+                early.Start();
+            }
+        };
+        Closed += (_, _) =>
+        {
+            _tick.Stop(); _peekT.Stop(); _altT.Stop(); _closeT.Stop(); _trimOpenT.Stop(); _osdT.Stop();
+            trim?.Stop();
+            MediaService.I.Changed -= _onMedia;
+            TimerService.I.Tick -= RefreshIdle;
+            UsageService.I.Changed -= _onUsage;
+            Settings.Applied -= OnSettingsApplied;
+            SystemEvents.DisplaySettingsChanged -= _onDisplay;
+            if (_onDiscord != null) DiscordRpc.I.Changed -= _onDiscord;
+            if (_onShareDev != null) ShareServer.I.DevicesChanged -= _onShareDev;
+            if (_onPhonePosted != null) PhoneNotifs.Posted -= _onPhonePosted;
+            if (_onPhoneChanged != null) PhoneNotifs.Changed -= _onPhoneChanged;
+            foreach (var sec in _secondaries.ToArray()) try { sec.Close(); } catch { }
+            _secondaries.Clear();
         };
     }
 
@@ -218,15 +255,18 @@ public partial class IslandWindow : Window
         PositionTop();
         HwndSource.FromHwnd(h)?.AddHook((IntPtr _, int msg, IntPtr wp, IntPtr lp, ref bool handled) =>
         {
-            if (msg == 0x0312 && wp.ToInt32() == HideHotkeyId) { ToggleHidden(); handled = true; }   // WM_HOTKEY
-            else if (msg == 0x0312 && wp.ToInt32() == CapHotkeyId) { CaptureService.Area(); handled = true; }
-            else if (msg == 0x0312 && wp.ToInt32() == OpenHotkeyId) { ToggleOpenByKey(); handled = true; }
-            else if (msg == 0x0312 && wp.ToInt32() == QuickHotkeyId) { QuickWindow.Toggle(); handled = true; }
+            if (_isPrimary && msg == 0x0312 && wp.ToInt32() == HideHotkeyId) { ToggleHidden(); handled = true; }   // WM_HOTKEY
+            else if (_isPrimary && msg == 0x0312 && wp.ToInt32() == CapHotkeyId) { CaptureService.Area(); handled = true; }
+            else if (_isPrimary && msg == 0x0312 && wp.ToInt32() == OpenHotkeyId) { ToggleOpenByKey(); handled = true; }
+            else if (_isPrimary && msg == 0x0312 && wp.ToInt32() == QuickHotkeyId) { QuickWindow.Toggle(); handled = true; }
             else HookFeatures(msg, wp, lp, ref handled);
             return IntPtr.Zero;
         });
-        RegisterKeys(h);
-        StartFeatureListeners(h);
+        if (_isPrimary)
+        {
+            RegisterKeys(h);
+            StartFeatureListeners(h);
+        }
     }
 
     /// <summary>Register all global shortcuts; empty ones are unregistered, failed ones (conflict / typo) show a warning in the pill.</summary>
@@ -250,7 +290,11 @@ public partial class IslandWindow : Window
     }
 
     /// <summary>Temporarily hide the pill (or show it again). New notifications still show it briefly.</summary>
-    public void ToggleHidden() => SetSnooze(!_snooze);
+    public void ToggleHidden()
+    {
+        SetSnooze(!_snooze);
+        if (_isPrimary) foreach (var s in _secondaries) s.SetSnooze(_snooze);
+    }
 
     /// <param name="peek">Hidden via right-click: pill reappears (clock and battery only) when cursor moves to the top edge, just like in fullscreen.</param>
     void SetSnooze(bool on, bool peek = false)
@@ -320,7 +364,40 @@ public partial class IslandWindow : Window
     bool OverNotifRows() => NotifHost.IsVisible && new Rect(0, 0, NotifHost.ActualWidth, NotifHost.ActualHeight).Contains(Mouse.GetPosition(NotifHost));
 
     /// <summary>Monitor where the island is placed: user choice, or primary monitor if that index no longer exists.</summary>
-    WF.Screen Scr { get { var a = WF.Screen.AllScreens; var i = Settings.Cur.MonitorIdx; return i > 0 && i < a.Length ? a[i] : WF.Screen.PrimaryScreen; } }
+    WF.Screen Scr
+    {
+        get
+        {
+            var a = WF.Screen.AllScreens;
+            int i = _monitorOverride >= 0 ? _monitorOverride : Settings.Cur.MonitorIdx;
+            return i >= 0 && i < a.Length ? a[i] : WF.Screen.PrimaryScreen;
+        }
+    }
+
+    void SyncMonitors()
+    {
+        if (!_isPrimary) return;
+        var a = WF.Screen.AllScreens;
+        int primaryIdx = Settings.Cur.MonitorIdx >= 0 && Settings.Cur.MonitorIdx < a.Length ? Settings.Cur.MonitorIdx : 0;
+        var want = new HashSet<int>(IslandLayout.SecondaryMonitorIndices(a.Length, primaryIdx, Settings.Cur.AllMonitors));
+
+        for (int i = _secondaries.Count - 1; i >= 0; i--)
+        {
+            var sec = _secondaries[i];
+            if (!want.Contains(sec._monitorOverride))
+            {
+                _secondaries.RemoveAt(i);
+                try { sec.Close(); } catch { }
+            }
+        }
+        foreach (var idx in want)
+        {
+            if (_secondaries.Any(s => s._monitorOverride == idx)) continue;
+            var sec = new IslandWindow(false, idx);
+            _secondaries.Add(sec);
+            sec.Show();
+        }
+    }
 
     double Zoom => _userScale.ScaleX;
     bool _inDpiChange;
@@ -604,8 +681,13 @@ public partial class IslandWindow : Window
         PowerSaver.Reset();
         _quotaAt = DateTime.MinValue;
         UsageService.I.InvalidateNext();
-        ApplyScale(); ApplyTheme(); ApplyShowMode(); BuildShape(); PerfOverlay.Refresh();
-        RegisterKeys(new WindowInteropHelper(this).Handle);
+        ApplyScale(); ApplyTheme(); ApplyShowMode(); BuildShape();
+        if (_isPrimary)
+        {
+            PerfOverlay.Refresh();
+            RegisterKeys(new WindowInteropHelper(this).Handle);
+            SyncMonitors();
+        }
         SyncTimers();
         Arrange();
         OrderUsageChips();
@@ -620,7 +702,7 @@ public partial class IslandWindow : Window
     {
         // "real": there is a reason to hide the pill (fullscreen app, or foreground window has buttons covered by the island)
         bool fsRaw = Native.ForegroundFullscreenOnPrimary(Scr.Bounds);
-        PerfOverlay.Sync(fsRaw);   // performance overlay follows fullscreen even if "hide in fullscreen" is off
+        if (_isPrimary) PerfOverlay.Sync(fsRaw);   // performance overlay follows fullscreen even if "hide in fullscreen" is off
         bool fsApp = Settings.Cur.AutoHideFullscreen && fsRaw;
         bool real = fsApp || (Settings.Cur.YieldOn && _yield.Blocked && !_open);   // pill currently opened by user does not yield
         if (!real) _fsForceShow = false;
@@ -666,6 +748,12 @@ public partial class IslandWindow : Window
     /// <param name="sound">False for OSD popups that do not need a sound.</param>
     public void Alert(string text, double seconds = 7, Action onClick = null, bool sound = true)
     {
+        if (_isPrimary && _secondaries.Count > 0)
+        {
+            var mp = WF.Control.MousePosition;
+            var target = _secondaries.FirstOrDefault(w => w.Scr.Bounds.Contains(mp));
+            if (target != null) { target.Alert(text, seconds, onClick, sound); return; }
+        }
         Dispatcher.BeginInvoke(() =>
         {
             if (_capturing)
@@ -692,7 +780,7 @@ public partial class IslandWindow : Window
         if (_tick.Interval != want) _tick.Interval = want;
         if (++_batTick * _tick.Interval.TotalSeconds > 30) { _batTick = 0; UpdateBattery(); }
         // no _fs check: quota is also read while a fullscreen app is active (usage cache is used by Middleman worker); just one lightweight GET per UsageRefreshSec
-        if (s.IdleUsage && DateTime.Now >= _quotaAt)
+        if (_isPrimary && s.IdleUsage && DateTime.Now >= _quotaAt)
         {
             _quotaAt = DateTime.Now.AddSeconds(Math.Max(1, s.UsageRefreshSec));
             _ = System.Threading.Tasks.Task.Run(() => UsageService.I.RefreshQuotaAsync());
@@ -918,9 +1006,9 @@ public partial class IslandWindow : Window
     {
         Grid.SetColumn(Row2, 1);
         Row2Host.Children.Add(Row2);
-        DiscordRpc.I.Changed += () => { _idleKey = ""; RefreshIdle(); };
-        ShareServer.I.DevicesChanged += () => { _idleKey = ""; RefreshIdle(); };
-        PhoneNotifs.Posted += n =>
+        _onDiscord = () => { _idleKey = ""; RefreshIdle(); };
+        _onShareDev = () => { _idleKey = ""; RefreshIdle(); };
+        _onPhonePosted = n =>
         {
             // idle is single-line: newest notification replaces the old one (full conversations are in the Communication tab)
             // another notification from the same app while the old one is still shown is merged: one row with "(+n)" badge, not a constantly flipping row
@@ -929,7 +1017,11 @@ public partial class IslandWindow : Window
             _rows.Add(new NotifRow { N = n, Count = count, Until = DateTime.Now.AddSeconds(Math.Max(2, Settings.Cur.NotifShowSec)) });
             _idleKey = ""; RefreshIdle();
         };
-        PhoneNotifs.Changed += () => { _rows.RemoveAll(r => !r.N.Key.StartsWith("test") && !PhoneNotifs.IsActive(r.N.Key)); RefreshIdle(); };   // replied/dismissed on phone or closed = row removed
+        _onPhoneChanged = () => { _rows.RemoveAll(r => !r.N.Key.StartsWith("test") && !PhoneNotifs.IsActive(r.N.Key)); RefreshIdle(); };
+        DiscordRpc.I.Changed += _onDiscord;
+        ShareServer.I.DevicesChanged += _onShareDev;
+        PhoneNotifs.Posted += _onPhonePosted;
+        PhoneNotifs.Changed += _onPhoneChanged;
         OrderUsageChips();
         _speed.Margin = new Thickness(7, 0, 7, 0);
         for (int i = 0; i < 4; i++)
@@ -1018,6 +1110,7 @@ public partial class IslandWindow : Window
         _pillMove.BeginAnimation(TranslateTransform.YProperty, null);
         _shown = false;
         Hide(); // Windows activates the window underneath, so "Window" mode captures the last app
+        if (_isPrimary) foreach (var s in _secondaries) s.Hide();
         try { DwmFlush(); } catch { }
         Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
         {
@@ -1031,6 +1124,7 @@ public partial class IslandWindow : Window
                 {
                     _capturing = false;
                     SyncVisible();
+                    if (_isPrimary) foreach (var s in _secondaries) s.SyncVisible();
                     while (_pendingAlerts.Count > 0)
                     {
                         var a = _pendingAlerts.Dequeue();

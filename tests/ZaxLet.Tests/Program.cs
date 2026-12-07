@@ -967,4 +967,19 @@ if (!miscOk) fail++;
     }
 }
 
+// Multi-monitor simultaneous island helpers (R3)
+{
+    var off = IslandLayout.SecondaryMonitorIndices(3, 0, false);
+    var on = IslandLayout.SecondaryMonitorIndices(3, 1, true);
+    var single = IslandLayout.SecondaryMonitorIndices(1, 0, true);
+    var bounds = new[] { (0, 0, 1920, 1080), (-1920, 0, 0, 1080) };
+    int p0 = IslandLayout.PickMonitorForPoint(500, 500, bounds);
+    int p1 = IslandLayout.PickMonitorForPoint(-300, 200, bounds);
+    bool ok = off.Length == 0 && single.Length == 0
+        && on.Length == 2 && on[0] == 0 && on[1] == 2
+        && p0 == 0 && p1 == 1;
+    Console.WriteLine(ok ? "MULTIMONITOR OK" : "MULTIMONITOR GAGAL");
+    if (!ok) fail++;
+}
+
 return fail;

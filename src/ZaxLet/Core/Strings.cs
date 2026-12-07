@@ -1038,5 +1038,6 @@ public static class Strings
         ["Mengunduh uBlock… {0}%"] = "Downloading uBlock… {0}%",
         ["Memasang uBlock…"] = "Installing uBlock…",
         ["Arsip uBlock tidak memuat manifest.json."] = "The uBlock archive does not contain manifest.json.",
+        ["Tampilkan di semua monitor"] = "Show on all monitors",
     };
 }

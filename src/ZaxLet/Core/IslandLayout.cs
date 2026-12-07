@@ -40,4 +40,25 @@ public static class IslandLayout
         int pxLeft = (int)Math.Round(cx - pxW / 2.0);
         return new IslandWinRect(pxLeft, monTop, pxW, pxH, dipW, dipH, zoom);
     }
+
+    public static int[] SecondaryMonitorIndices(int screenCount, int primaryIdx, bool allMonitors)
+    {
+        if (!allMonitors || screenCount <= 1) return Array.Empty<int>();
+        int p = primaryIdx >= 0 && primaryIdx < screenCount ? primaryIdx : 0;
+        var list = new System.Collections.Generic.List<int>(screenCount - 1);
+        for (int i = 0; i < screenCount; i++)
+            if (i != p) list.Add(i);
+        return list.ToArray();
+    }
+
+    public static int PickMonitorForPoint(int px, int py, (int Left, int Top, int Right, int Bottom)[] bounds)
+    {
+        if (bounds == null || bounds.Length == 0) return -1;
+        for (int i = 0; i < bounds.Length; i++)
+        {
+            var b = bounds[i];
+            if (px >= b.Left && px < b.Right && py >= b.Top && py < b.Bottom) return i;
+        }
+        return 0;
+    }
 }

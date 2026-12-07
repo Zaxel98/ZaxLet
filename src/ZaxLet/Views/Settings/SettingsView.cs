@@ -371,7 +371,10 @@ public sealed class SettingsView : TabView
                 yield return ("Musik tetap tampil di layar penuh\nLagu dan liriknya muncul di atas game borderless; island tidak bisa diklik supaya permainan tidak terganggu", Toggle(() => s.FsMusic, v => s.FsMusic = v));
                 var screens = System.Windows.Forms.Screen.AllScreens;
                 if (screens.Length > 1)
+                {
                     yield return ("Monitor", Choice(screens.Select((sc, i) => (i.ToString(), i == 0 ? "Monitor utama" : $"Monitor {i + 1}")).ToArray(), () => s.MonitorIdx.ToString(), v => s.MonitorIdx = int.Parse(v)));
+                    yield return ("Tampilkan di semua monitor", Toggle(() => s.AllMonitors, v => s.AllMonitors = v));
+                }
                 yield return ("§Cara membuka", null);
                 yield return ("Cara membuka pill", Choice(new[] { ("hover", "Kursor di atas pill"), ("click", "Klik kiri") }, () => s.HoverOpen ? "hover" : "click", v => s.HoverOpen = v == "hover"));
                 yield return ("~Jeda sebelum menutup", Dur(() => s.CloseDelayMs / 1000.0, v => s.CloseDelayMs = (int)(v * 1000), 0.05, 600));

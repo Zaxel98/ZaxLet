@@ -488,7 +488,7 @@ public partial class IslandWindow
             }
             _pillPx = ((int)x0, (int)y0, (int)(x0 + w), (int)(y0 + h));
         }
-        if (!Settings.Cur.OsdOn || _snooze) return;
+        if (!_isPrimary || !Settings.Cur.OsdOn || _snooze) return;
         var v = AudioEndpoint.Volume();
         var m = AudioEndpoint.Muted();
         if (v != null && _lastVol != null && (Math.Abs(v.Value - _lastVol.Value) >= 0.005f || m != _lastMute) && m != null)
