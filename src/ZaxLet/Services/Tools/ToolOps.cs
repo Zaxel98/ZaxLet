@@ -50,22 +50,4 @@ public static partial class ToolOps
         });
     }
 
-    /// <summary>"1,3-5" -> 1,3,4,5 in the order written (so it also reorders). Pages are 1-based and must be inside the document.</summary>
-    public static List<int> Pages(string spec, int total)
-    {
-        var o = new List<int>();
-        foreach (var part in (spec ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            var r = part.Split('-', StringSplitOptions.TrimEntries);
-            if (r.Length > 2 || !int.TryParse(r[0], out var a) || !int.TryParse(r[^1], out var b) || a < 1 || b < 1 || a > total || b > total)
-                throw new FormatException(L.F("Halaman ditulis seperti 1,3-5 (dokumen punya {0} halaman)", total));
-            for (int i = a; ; i += a <= b ? 1 : -1)
-            {
-                o.Add(i);
-                if (i == b) break;
-            }
-        }
-        if (o.Count == 0) throw new FormatException(L.F("Halaman ditulis seperti 1,3-5 (dokumen punya {0} halaman)", total));
-        return o;
-    }
 }

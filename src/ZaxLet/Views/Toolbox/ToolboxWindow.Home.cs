@@ -147,6 +147,7 @@ public sealed partial class ToolboxWindow
         try
         {
             if (tool.Id == "compress") CompressPopup.Show(paths[0]);
+            else if (tool.Id == "pdf-studio") PdfStudioWindow.Show(paths);
             else DupWindow.Show(paths[0]);
         }
         catch (Exception ex) { App.Log(ex); IslandWindow.Instance?.Alert(ex.Message, 6, null, false); }

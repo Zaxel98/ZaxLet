@@ -68,6 +68,12 @@ public static class ToolCatalog
         if (PickFile("Gambar atau PDF|*.jpg;*.jpeg;*.png;*.webp;*.bmp;*.pdf") is { } f) CompressPopup.Show(f);
     }
 
+    static void Studio()
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog { Filter = L.T("PDF dan gambar") + "|*.pdf;*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp", Multiselect = true };
+        if (dlg.ShowDialog() == true) PdfStudioWindow.Show(dlg.FileNames);
+    }
+
     static void Duplicates()
     {
         var dlg = new Microsoft.Win32.OpenFolderDialog { Title = L.T("Pilih folder untuk mencari file duplikat") };
@@ -101,6 +107,7 @@ public static class ToolCatalog
         {
             "compress" => paths.Length == 1 && new[] { ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".pdf" }.Contains(Path.GetExtension(paths[0]).ToLowerInvariant()),
             "duplicates" => paths.Length == 1 && Directory.Exists(paths[0]),
+            "pdf-studio" => paths.All(p => File.Exists(p) && PdfSource.Takes(p)),
             _ => t.Filter != null && (t.Many || paths.Length == 1) && paths.All(p => Fits(t, p))
         })
         .OrderBy(t => t.Filter?.EndsWith("*.*") == true).ToList();
@@ -129,29 +136,7 @@ public static class ToolCatalog
             i => new ToolResult(ToolFiles.ImageInfo(i.Files))),
 
         // ---------- PDF ----------
-        F("PDF", "pdf-merge", "Gabung PDF", "Urutan mengikuti daftar file", Pdfs, true, i => Wrote(ToolFiles.MergePdf(i.Files))),
-        F("PDF", "pdf-split", "Pisah per halaman", "Satu file untuk tiap halaman", Pdfs, false, i => Wrote(ToolFiles.SplitPdf(i.Files[0]))),
-        F("PDF", "pdf-take", "Ambil & susun halaman", "Contoh 3,1,5-7 (urutan sesuai tulisan)", Pdfs, false,
-            i => Wrote(ToolFiles.TakePages(i.Files[0], i.Opts[0])), "Halaman", ""),
-        F("PDF", "pdf-delete", "Hapus halaman", "Contoh 2,4-6", Pdfs, false,
-            i => Wrote(ToolFiles.DeletePages(i.Files[0], i.Opts[0])), "Halaman", ""),
-        F("PDF", "pdf-rotate", "Putar halaman", "Semua halaman", Pdfs, false,
-            i => Wrote(ToolFiles.RotatePdf(i.Files[0], i.Opts[0])), "Arah", "Kanan 90|Kiri 90|180"),
-        F("PDF", "pdf-number", "Nomor halaman", "Angka di bagian bawah", Pdfs, false,
-            i => Wrote(ToolFiles.NumberPages(i.Files[0], i.Opts[0])), "Posisi", "Tengah|Kanan"),
-        F("PDF", "pdf-watermark", "Watermark PDF", "Teks miring transparan di tiap halaman", Pdfs, false,
-            i => Wrote(ToolFiles.WatermarkPdf(i.Files[0], i.Opts[0])), "Teks", "DRAFT"),
-        F("PDF", "pdf-to-img", "PDF ke gambar", "Tiap halaman jadi PNG", Pdfs, false,
-            i => Wrote(ToolFiles.PdfToImages(i.Files[0], i.Opts[0])), "DPI", "150"),
-        F("PDF", "img-to-pdf", "Gambar ke PDF", "Satu gambar per halaman A4", Images, true, i => Wrote(ToolFiles.ImagesToPdf(i.Files))),
-        F("PDF", "pdf-lock", "Kunci dengan sandi", "Enkripsi AES-256", Pdfs, false,
-            i => Wrote(ToolFiles.LockPdf(i.Files[0], i.Opts[0])), "Sandi", ""),
-        F("PDF", "pdf-unlock", "Buka kunci", "Hanya untuk PDF yang sandinya kamu tahu", Pdfs, false,
-            i => Wrote(ToolFiles.UnlockPdf(i.Files[0], i.Opts[0])), "Sandi", ""),
-        F("PDF", "pdf-clean", "Hapus metadata PDF", "Salin halaman saja; penanda buku ikut hilang", Pdfs, false,
-            i => Wrote(ToolFiles.CleanPdf(i.Files[0]))),
-        F("PDF", "pdf-info", "Info PDF", "Jumlah halaman dan ukuran", Pdfs, true, i => new ToolResult(ToolFiles.PdfInfo(i.Files))),
-
+        Go("PDF", "pdf-studio", "Studio PDF", "Susun, gabung, pisah, putar, hapus, sisipkan, nomor, watermark, sandi", Studio),
         // ---------- Data ----------
         T("Data", "json", "Format JSON", "Rapikan atau padatkan, sekaligus cek valid",
             i => ToolOps.Json(i.Text, i.Opts[0] == "Padatkan"), "Mode", "Rapikan|Padatkan"),

@@ -30,7 +30,7 @@ static class ToolboxArt
     public static readonly Dictionary<string, (string Id, string Art)[]> Featured = new()
     {
         ["Gambar"] = new[] { ("img-watermark", "photo"), ("compress", "shrink"), ("img-crop", "crop") },
-        ["PDF"] = new[] { ("pdf-merge", "pages"), ("pdf-to-img", "photo"), ("pdf-lock", "lock") },
+        ["PDF"] = new[] { ("pdf-studio", "pages") },
         ["Data"] = new[] { ("json", "code"), ("csv-json", "table"), ("stats", "bars") },
         ["Developer"] = new[] { ("regex", "lines"), ("color", "swatch"), ("jwt", "code") },
         ["Teks"] = new[] { ("diff", "lines"), ("case", "letters"), ("count", "bars") },
@@ -43,9 +43,7 @@ static class ToolboxArt
     {
         ["compress"] = "\uE73F", ["img-convert"] = "\uE895", ["img-crop"] = "\uE7A8", ["img-rotate"] = "\uE7AD", ["img-combine"] = "\uE8B9",
         ["img-split"] = "\uE80A", ["img-watermark"] = "\uE8D2", ["img-clean"] = "\uE75C", ["img-ico"] = "\uE71D", ["img-info"] = "\uE946",
-        ["pdf-merge"] = "\uE8C8", ["pdf-split"] = "\uE8C6", ["pdf-take"] = "\uE8CB", ["pdf-delete"] = "\uE74D", ["pdf-rotate"] = "\uE7AD",
-        ["pdf-number"] = "\uE8EF", ["pdf-watermark"] = "\uE8D2", ["pdf-to-img"] = "\uE91B", ["img-to-pdf"] = "\uEA90", ["pdf-lock"] = "\uE72E",
-        ["pdf-unlock"] = "\uE785", ["pdf-clean"] = "\uE75C", ["pdf-info"] = "\uE946",
+        ["pdf-studio"] = "\uE8C8",
         ["diff"] = "\uE8F4", ["replace"] = "\uE8AB", ["sort"] = "\uE8CB", ["duplicates"] = "\uE8C8", ["zip"] = "\uE7B8", ["unzip"] = "\uE8DE",
         ["file-hash"] = "\uE8D7", ["rename"] = "\uE8AC", ["file-info"] = "\uE946", ["ocr"] = "\uE8E6", ["colorpick"] = "\uEF3C", ["qr"] = "\uED14",
         ["password"] = "\uE8D7", ["date"] = "\uE787", ["calc"] = "\uE8EF", ["color"] = "\uE790", ["timestamp"] = "\uE823", ["uuid"] = "\uE8D7",

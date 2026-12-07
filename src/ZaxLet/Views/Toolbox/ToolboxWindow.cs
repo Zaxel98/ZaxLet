@@ -226,7 +226,7 @@ public sealed partial class ToolboxWindow : Window
     {
         var glyph = ToolCatalog.Categories.First(c => c.Name == category).Glyph;
         var tools = ToolCatalog.All.Where(t => t.Cat == category).ToList();
-        panel.Children.Add(Hero(Art.Tint(category, 0x4D), L.T(category), Art.Look[category].About, L.F("{0} tool", tools.Count), glyph));
+        panel.Children.Add(Hero(Art.Tint(category, 0x4D), L.T(category), Art.Look[category].About, tools.Count == 1 ? L.T("1 tool") : L.F("{0} tool", tools.Count), glyph));
 
         panel.Children.Add(Heading("Unggulan"));
         var featured = new UniformGrid { Columns = 3, Margin = new Thickness(0, 0, -10, 0) };

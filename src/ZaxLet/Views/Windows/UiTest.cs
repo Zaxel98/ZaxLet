@@ -151,12 +151,37 @@ public static class UiTest
 
             foreach (var (cat, _) in ToolCatalog.Categories) Shot(ToolboxWindow.Preview(cat), "tools-" + cat, 1104, 1100);
             Shot(ToolboxWindow.Preview(null), "tools-home", 1104, 760);
-            foreach (var id in new[] { "img-watermark", "pdf-merge", "replace", "rename", "color" }) Shot(ToolboxWindow.Preview(null, id), "tool-" + id, 1104, 760);
+            foreach (var id in new[] { "img-watermark", "replace", "rename", "color" }) Shot(ToolboxWindow.Preview(null, id), "tool-" + id, 1104, 760);
             log.AppendLine("ok tools window");
         }
         catch (Exception ex) { log.AppendLine("GAGAL dialog dup: " + ex); }
 
-        void Guide(string id, System.Collections.Generic.List<GuideStep> steps)
+        try
+        {
+            System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(ToolFiles).TypeHandle);   // PDFsharp font setup
+            var tmp = Path.Combine(Path.GetTempPath(), "zaxlet-studio-" + Guid.NewGuid().ToString("N")[..6]);
+            Directory.CreateDirectory(tmp);
+            void Sample(string file, string title, int pages)
+            {
+                using var d = new PdfSharp.Pdf.PdfDocument();
+                for (int i = 1; i <= pages; i++)
+                {
+                    var pg = d.AddPage(); pg.Size = PdfSharp.PageSize.A4;
+                    using var g = PdfSharp.Drawing.XGraphics.FromPdfPage(pg);
+                    g.DrawString(title, new PdfSharp.Drawing.XFont("Arial", 22, PdfSharp.Drawing.XFontStyleEx.Bold), PdfSharp.Drawing.XBrushes.Black, new PdfSharp.Drawing.XPoint(50, 80));
+                    for (int k = 0; k < 14; k++) g.DrawRectangle(PdfSharp.Drawing.XBrushes.Gainsboro, 50, 120 + k * 28, k % 3 == 2 ? 300 : 480, 10);
+                    g.DrawString("Semester " + i, new PdfSharp.Drawing.XFont("Arial", 14), PdfSharp.Drawing.XBrushes.DimGray, new PdfSharp.Drawing.XPoint(50, 540));
+                }
+                d.Save(Path.Combine(tmp, file));
+            }
+            Sample("lembar nilai.pdf", "Lembar nilai", 7);
+            Sample("nilai ditandatangani.pdf", "Lembar nilai (TTD)", 1);
+            Shot(PdfStudioWindow.Preview(new[] { Path.Combine(tmp, "lembar nilai.pdf"), Path.Combine(tmp, "nilai ditandatangani.pdf") }, true), "tool-pdf-studio", 1040, 700);
+            log.AppendLine("ok pdf studio");
+        }
+        catch (Exception ex) { log.AppendLine("GAGAL pdf studio: " + ex); }
+
+        void Guide(string id,System.Collections.Generic.List<GuideStep> steps)
         {
             for (int i = 0; i < steps.Count; i++)
             {

@@ -1,6 +1,6 @@
 # ZaxLet
 
-**A tiny dynamic island for Windows 11: music with live lyrics, phone notifications, AI quota, timers and a toolbox of 66 tools, all in one pill at the top of your screen.**
+**A tiny dynamic island for Windows 11: music with live lyrics, phone notifications, AI quota, timers and a toolbox of 54 tools, all in one pill at the top of your screen.**
 
 [![Release](https://img.shields.io/github/v/release/Zaxel98/ZaxLet?label=release)](https://github.com/Zaxel98/ZaxLet/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Zaxel98/ZaxLet/total?label=downloads)](https://github.com/Zaxel98/ZaxLet/releases)
@@ -32,14 +32,14 @@ The default tabs are Media, AI, Monitor, Today, Prayer, Water, Communication, Co
 
 **Tools**
 
-The Tools button opens a window with 66 tools in eight categories.
+The Tools button opens a window with 54 tools in eight categories.
 
 <p align="center"><img src="docs/img/tools-home.png" width="720" alt="The Tools window: a drop zone on top, favorites, and the eight tool categories"><br><sub>The Tools window: drop a file on the home page, or pick a category.</sub></p>
 
 | Category | Examples |
 |---|---|
 | Images (10) | Compress and resize, convert format, crop to ratio, rotate, watermark, remove metadata, merge, image to ICO |
-| PDF (13) | Merge, split, extract and arrange pages, lock and unlock, watermark, page numbers, PDF to images, images to PDF |
+| PDF (1) | PDF Studio: every page as a thumbnail; drag to reorder, delete, rotate, save one page, insert or replace pages from other PDFs or images, merge, split, page numbers, watermark, password, pages to PNG |
 | Data (5) | CSV to JSON, JSON to CSV, format JSON and XML, number statistics |
 | Developer (10) | JWT reader, Base64, hash, UUID, timestamp, regex tester, number bases, color contrast, px to rem |
 | Text (10) | Find and replace, case, sort lines, remove duplicate lines, slug, diff, extract URLs and emails, word count |

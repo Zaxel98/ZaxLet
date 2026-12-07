@@ -44,7 +44,6 @@ static class ToolExamples
         ["date"] = Opt("2026-01-01", "2026-12-31"),
         // files in: options that start empty
         ["img-watermark"] = Opt("© Nama kamu", null),
-        ["pdf-take"] = Opt("3,1,5-7"),
         ["pdf-delete"] = Opt("2,4-6"),
         ["video-trim"] = Opt("0:10", "1:30"),
         ["rename"] = Opt("IMG_", "Foto_", "{n}_", null),

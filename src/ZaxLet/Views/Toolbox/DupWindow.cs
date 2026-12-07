@@ -34,7 +34,7 @@ public sealed class DupWindow : Window
     }
 
     /// <summary>Dark checkbox: 16px thin-bordered box, filled with accent + checkmark when checked (Windows default: white box that clashes with dark windows).</summary>
-    static ControlTemplate DarkCheckTemplate()
+    internal static ControlTemplate DarkCheckTemplate()
     {
         var box = new FrameworkElementFactory(typeof(Border), "box");
         box.SetValue(FrameworkElement.WidthProperty, 16.0);
