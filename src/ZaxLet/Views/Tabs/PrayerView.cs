@@ -111,7 +111,7 @@ public sealed class PrayerView : TabView
         }
     }
 
-    UIElement BuildPrayerHalf()
+    FrameworkElement BuildPrayerHalf()
     {
         var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var head = UI.Cols(-1, 0);
@@ -142,7 +142,7 @@ public sealed class PrayerView : TabView
         return sp;
     }
 
-    UIElement BuildWeatherHalf(bool compact)
+    FrameworkElement BuildWeatherHalf(bool compact)
     {
         var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var locInner = new StackPanel { Orientation = Orientation.Horizontal };
@@ -334,7 +334,7 @@ public sealed class PrayerView : TabView
                 Rebuild();
             }));
         }
-        box.KeyDown += (_, e) => { if (e.Key == Key.Enter) RunSearch(); };
+        box.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) RunSearch(); };
         searchRow.Children.Add(box);
         var cariBtn = UI.Btn(UI.T("Cari", 11.5, UI.Fg, true), RunSearch, UI.AccentBg, 8, new Thickness(12, 4, 12, 4));
         cariBtn.Margin = new Thickness(6, 0, 0, 0);

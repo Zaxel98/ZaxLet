@@ -92,7 +92,7 @@ public sealed class CalendarView : TabView
         right.Children.Add(contentHost.At(2));
 
         void Commit() { _c.Add(_sel, _input.Text); _input.Text = ""; }
-        _input.KeyDown += (_, e) => { if (e.Key == Key.Enter) Commit(); };
+        _input.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) Commit(); };
         _input.LostFocus += (_, _) => Commit();   // typed notes not yet submitted with Enter (island closed, tab switched) are preserved
         var ph = new TextBlock { Text = L.T("Tambah tugas…"), Foreground = UI.Faint, FontSize = 12, IsHitTestVisible = false, Margin = new Thickness(9, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         _input.TextChanged += (_, _) => ph.Visibility = _input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -323,7 +323,7 @@ public sealed class CalendarView : TabView
                 Render();
             }
 
-            lblBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) Save(); };
+            lblBox.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) Save(); };
             var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
             var cancel = UI.Btn(UI.T("Batal", 11.5, UI.Dim), () => { _routineForm = false; Render(); }, UI.Card, 8, new Thickness(10, 3, 10, 3));
             cancel.Margin = new Thickness(0, 0, 6, 0);
