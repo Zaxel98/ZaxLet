@@ -856,4 +856,14 @@ if (!miscOk) fail++;
     if (!ok) fail++;
 }
 
+// Extended Open-Meteo weather fields & icon (R10)
+{
+    var wjExt = "{\"current\":{\"temperature_2m\":28.5,\"apparent_temperature\":31.2,\"relative_humidity_2m\":74,\"wind_speed_10m\":12.4,\"weather_code\":2},\"hourly\":{\"time\":[\"2026-11-06T10:00\"],\"precipitation_probability\":[35]}}";
+    var wExt = WeatherParse.Read(wjExt, new DateTime(2026, 11, 6, 9, 30, 0));
+    bool ok = wExt != null && Math.Abs(wExt.FeelsLike - 31.2) < 1e-6 && wExt.Humidity == 74 && Math.Abs(wExt.WindKmh - 12.4) < 1e-6
+        && WeatherParse.Icon(0) == "\uE706" && WeatherParse.Icon(95) == "\uE945";
+    Console.WriteLine(ok ? "WEATHEREXT OK" : "WEATHEREXT GAGAL");
+    if (!ok) fail++;
+}
+
 return fail;
