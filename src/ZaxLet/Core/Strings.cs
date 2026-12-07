@@ -1039,5 +1039,8 @@ public static class Strings
         ["Memasang uBlock…"] = "Installing uBlock…",
         ["Arsip uBlock tidak memuat manifest.json."] = "The uBlock archive does not contain manifest.json.",
         ["Tampilkan di semua monitor"] = "Show on all monitors",
+        ["Posisi layar\nPilih sisi layar tempat island menempel"] = "Screen edge\nChoose which edge of the screen the island docks to",
+        ["Atas"] = "Top",
+        ["Bawah"] = "Bottom",
     };
 }

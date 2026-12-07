@@ -33,7 +33,10 @@ public sealed class QuickWindow : Window
         _prevFg = prevFg;
         WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent;
         ShowInTaskbar = false; Topmost = true; ResizeMode = ResizeMode.NoResize; SizeToContent = SizeToContent.Height; Width = 480;
-        Left = (SystemParameters.PrimaryScreenWidth - Width) / 2; Top = 64;
+        var wa = SystemParameters.WorkArea;
+        var dock = Settings.Cur.IslandDock;
+        Left = dock == "left" ? wa.Left + 64 : dock == "right" ? wa.Right - Width - 64 : wa.Left + (wa.Width - Width) / 2;
+        Top = dock == "bottom" ? wa.Bottom - 260 : wa.Top + 64;
 
         _box = new TextBox { FontSize = 17, Foreground = Brushes.White, CaretBrush = Brushes.White, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0, 2, 0, 2) };
         _hint = new TextBlock { Text = L.T(QuickCmd.Help), FontSize = 11.5, Foreground = UI.Faint, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };

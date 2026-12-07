@@ -362,6 +362,7 @@ public sealed class SettingsView : TabView
                 yield return ("§Tampilan island", null);
                 yield return ("Tema\nHitam bawaan, atau warna lain; Neon: garis tepi mengikuti warna sampul lagu", Choice(new[] { ("black", "Hitam"), ("aurora", "Aurora"), ("matcha", "Matcha"), ("senja", "Senja"), ("neon", "Neon") }, () => s.Theme, v => s.Theme = v));
                 yield return ("Bentuk island\nNotch: bahu cekung di kiri dan kanan seperti takik layar. Dynamic: kapsul bulat", Choice(new[] { ("notch", "Notch"), ("pill", "Dynamic") }, () => s.IslandShape, v => s.IslandShape = v));
+                yield return ("Posisi layar\nPilih sisi layar tempat island menempel", Choice(new[] { ("top", "Atas"), ("bottom", "Bawah"), ("left", "Kiri"), ("right", "Kanan") }, () => s.IslandDock, v => s.IslandDock = v));
                 yield return ("Info sesuai waktu di pill\nPagi: cuaca dan sholat berikutnya. Siang: tugas hari ini. Sore: sholat dan sisa minum. Malam: jadwal besok. Hanya tampil bila ada isinya dan tidak ada yang lebih penting", Toggle(() => s.IdleContext, v => s.IdleContext = v));
                 yield return ("Kilat tepi saat lagu ganti\nTepi pill menyala sekali dengan warna sampul. Hanya di island, tidak di layar penuh", Toggle(() => s.TrackFlash, v => s.TrackFlash = v));
                 yield return ("Ukuran island", Choice(new[] { ("0", "Otomatis"), ("75", "75%"), ("90", "90%"), ("100", "100%"), ("115", "115%"), ("130", "130%") }, () => s.IslandScale.ToString(), v => s.IslandScale = int.Parse(v)));

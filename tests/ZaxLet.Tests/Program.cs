@@ -982,4 +982,26 @@ if (!miscOk) fail++;
     if (!ok) fail++;
 }
 
+// Docked island layout for top, bottom, left, right + DPI + negative coords + edge snap (R5)
+{
+    var rTop = IslandLayout.ComputeDockedRect("top", 0, 0, 1920, 1080, 0, 0, 1920, 1032, 1.0, 100, 0, 220, 36, true);
+    var rBot = IslandLayout.ComputeDockedRect("bottom", 0, 0, 1920, 1080, 0, 0, 1920, 1032, 1.0, 100, 0, 220, 36, true);
+    var rLeft = IslandLayout.ComputeDockedRect("left", -1920, 0, 1920, 1080, -1920, 40, 0, 1080, 1.25, 100, 0, 220, 36, true);
+    var rRight = IslandLayout.ComputeDockedRect("right", 0, 0, 1920, 1080, 0, 0, 1920, 1032, 1.5, 100, 0, 220, 36, true);
+
+    bool edgeOk = IslandLayout.IsCursorAtDockEdge("bottom", 960, 1031, 0, 0, 1920, 1080, 1032, 3)
+        && IslandLayout.IsCursorAtDockEdge("left", -1919, 500, -1920, 0, 0, 1080, 1080, 3)
+        && IslandLayout.IsCursorAtDockEdge("right", 1919, 500, 0, 0, 1920, 1080, 1032, 3)
+        && IslandLayout.SnapDockEdge(960, 1010, 0, 0, 1920, 1032) == "bottom"
+        && IslandLayout.SnapDockEdge(20, 500, 0, 0, 1920, 1032) == "left";
+
+    bool ok = rTop.PxTop == 0
+        && rBot.PxTop + rBot.PxHeight == 1032
+        && rLeft.PxLeft == -1920 && rLeft.PxTop >= 40 - rLeft.PxHeight / 2
+        && rRight.PxLeft + rRight.PxWidth == 1920
+        && edgeOk;
+    Console.WriteLine(ok ? "ISLANDDOCK OK" : $"ISLANDDOCK GAGAL bot={rBot.PxTop + rBot.PxHeight} left={rLeft.PxLeft} right={rRight.PxLeft + rRight.PxWidth} edge={edgeOk}");
+    if (!ok) fail++;
+}
+
 return fail;

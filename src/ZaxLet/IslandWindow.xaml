@@ -45,19 +45,28 @@
             <Grid x:Name="OpenLayer" Visibility="Collapsed" Opacity="0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*"/>
-                    <RowDefinition Height="46"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <Grid x:Name="Host" ClipToBounds="True" Margin="14,0,0,0"/>
-                <Border Grid.Row="1" BorderBrush="#1FFFFFFF" BorderThickness="0,1,0,0" Margin="14,0">
-                    <!-- Tools pinned left, Settings pinned right; the tabs between them shrink instead of overlapping -->
-                    <Grid VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid x:Name="Host" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" ClipToBounds="True" Margin="14,0,0,0"/>
+                <Border x:Name="TabBarBorder" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" BorderBrush="#1FFFFFFF" BorderThickness="0,1,0,0" Margin="14,0">
+                    <!-- Tools pinned left/top, Settings pinned right/bottom; the tabs between them shrink instead of overlapping -->
+                    <Grid x:Name="TabBarGrid" VerticalAlignment="Center">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
                         <StackPanel x:Name="TabBarLeft" Orientation="Horizontal"/>
-                        <Viewbox Grid.Column="1" StretchDirection="DownOnly" HorizontalAlignment="Center">
+                        <Viewbox x:Name="TabBarView" Grid.Column="1" StretchDirection="DownOnly" HorizontalAlignment="Center">
                             <StackPanel x:Name="TabBar" Orientation="Horizontal"/>
                         </Viewbox>
                         <StackPanel x:Name="TabBarRight" Grid.Column="2" Orientation="Horizontal"/>

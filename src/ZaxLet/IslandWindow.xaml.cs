@@ -138,7 +138,42 @@ public partial class IslandWindow : Window
         // cursor entering over the notification list does not open the pill, so the list can be scrolled with the mouse wheel
         Pill.MouseEnter += (_, _) => { if (_capturing) return; _closeT.Stop(); if (Settings.Cur.HoverOpen && !OverNotifRows() && !(Settings.Cur.AltGhost && Native.AltDown())) Open(); };
         Pill.MouseLeave += (_, _) => { if (_open && !_pinned) _closeT.Start(); };
-        Pill.MouseLeftButtonUp += (_, _) => { if (_open || HandleClickAction()) return; Open(); };
+        Point? dragPt = null; bool draggedDock = false;
+        Pill.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            dragPt = !_open && e.ClickCount == 1 ? e.GetPosition(this) : null;
+            draggedDock = false;
+        };
+        Pill.PreviewMouseMove += (_, e) =>
+        {
+            if (dragPt is { } p && e.LeftButton == MouseButtonState.Pressed && !_open)
+            {
+                var cur = e.GetPosition(this);
+                if (Math.Abs(cur.X - p.X) > 16 || Math.Abs(cur.Y - p.Y) > 16) draggedDock = true;
+            }
+        };
+        Pill.MouseLeftButtonUp += (_, e) =>
+        {
+            if (draggedDock)
+            {
+                dragPt = null; draggedDock = false; e.Handled = true;
+                if (Native.GetCursorPos(out var pt))
+                {
+                    var wa = Scr.WorkingArea;
+                    var snap = IslandLayout.SnapDockEdge(pt.X, pt.Y, wa.Left, wa.Top, wa.Right, wa.Bottom);
+                    if (snap != null && snap != Settings.Cur.IslandDock)
+                    {
+                        Settings.Cur.IslandDock = snap;
+                        Settings.Save();
+                        ApplyDock(); ApplyScale(); BuildShape();
+                    }
+                }
+                return;
+            }
+            dragPt = null;
+            if (_open || HandleClickAction()) return;
+            Open();
+        };
         // right-click = hide mode like in fullscreen (restored via shortcut, tray menu, or automatically after a delay); text boxes and items handling their own right-click are skipped
         Pill.MouseRightButtonUp += (_, e) =>
         {
@@ -214,7 +249,7 @@ public partial class IslandWindow : Window
         }
         Loaded += (_, _) =>
         {
-            ApplyScale(); ApplyTheme(); ApplyShowMode();
+            ApplyDock(); ApplyScale(); ApplyTheme(); ApplyShowMode();
             if (_isPrimary) SyncMonitors();
             Tick(); _tick.Start();
             if (_isPrimary)
@@ -325,14 +360,19 @@ public partial class IslandWindow : Window
         Pop(want);
     }
 
-    // minimize-like animation: pill shrinks to the top edge while fading, then window is hidden; shown again with the reverse motion
+    // minimize-like animation: pill shrinks to the docked edge while fading, then window is hidden; shown again with the reverse motion
     void Pop(bool show)
     {
         var ease = new QuinticEase { EasingMode = show ? EasingMode.EaseOut : EasingMode.EaseIn };
         var d = TimeSpan.FromMilliseconds(show ? 280 : 220);
-        _pillScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(show ? 1 : .45, d) { EasingFunction = ease });
-        _pillScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(show ? 1 : .1, d) { EasingFunction = ease });
-        _pillMove.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(show ? 0 : -6, d) { EasingFunction = ease });
+        double sx = SideDock ? .1 : .45;
+        double sy = SideDock ? .45 : .1;
+        double mx = Dock == "left" ? -6 : Dock == "right" ? 6 : 0;
+        double my = Dock == "top" ? -6 : Dock == "bottom" ? 6 : 0;
+        _pillScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(show ? 1 : sx, d) { EasingFunction = ease });
+        _pillScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(show ? 1 : sy, d) { EasingFunction = ease });
+        _pillMove.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(show ? 0 : mx, d) { EasingFunction = ease });
+        _pillMove.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(show ? 0 : my, d) { EasingFunction = ease });
         var fade = new DoubleAnimation(show ? 1 : 0, d);
         if (!show) fade.Completed += (_, _) => { if (!_shown) Hide(); };
         Pill.BeginAnimation(OpacityProperty, fade);
@@ -348,11 +388,21 @@ public partial class IslandWindow : Window
             double scale = Native.MonitorDpiScale(Scr.Bounds);
             if (hwnd != IntPtr.Zero && Native.GetWindowRect(hwnd, out var wr))
             {
-                double winW = wr.Right - wr.Left;
-                double pillPx = Pill.ActualWidth * Zoom * scale;
+                double winW = wr.Right - wr.Left, winH = wr.Bottom - wr.Top;
+                double pillW = Pill.ActualWidth * Zoom * scale, pillH = Pill.ActualHeight * Zoom * scale;
                 double flarePx = Flare * Zoom * scale;
-                double x0 = wr.Left + (winW - pillPx) / 2.0 - flarePx;
-                want = pt.X >= x0 && pt.X <= x0 + pillPx + 2 * flarePx && pt.Y >= wr.Top && pt.Y <= wr.Top + Pill.ActualHeight * Zoom * scale;
+                if (SideDock)
+                {
+                    double x0 = Dock == "right" ? wr.Right - pillW : wr.Left;
+                    double y0 = wr.Top + (winH - pillH) / 2.0 - flarePx;
+                    want = pt.X >= x0 && pt.X <= x0 + pillW && pt.Y >= y0 && pt.Y <= y0 + pillH + 2 * flarePx;
+                }
+                else
+                {
+                    double x0 = wr.Left + (winW - pillW) / 2.0 - flarePx;
+                    double y0 = Dock == "bottom" ? wr.Bottom - pillH : wr.Top;
+                    want = pt.X >= x0 && pt.X <= x0 + pillW + 2 * flarePx && pt.Y >= y0 && pt.Y <= y0 + pillH;
+                }
             }
         }
         if (want == _ghost) return;
@@ -411,18 +461,91 @@ public partial class IslandWindow : Window
         finally { _inDpiChange = false; }
     }
 
+    string Dock => string.IsNullOrEmpty(Settings.Cur.IslandDock) ? "top" : Settings.Cur.IslandDock.ToLowerInvariant();
+    bool SideDock => Dock is "left" or "right";
+
+    void ApplyDock()
+    {
+        var dock = Dock;
+        bool side = SideDock;
+        Pill.HorizontalAlignment = dock == "left" ? HorizontalAlignment.Left : dock == "right" ? HorizontalAlignment.Right : HorizontalAlignment.Center;
+        Pill.VerticalAlignment = dock == "bottom" ? VerticalAlignment.Bottom : side ? VerticalAlignment.Center : VerticalAlignment.Top;
+        Pill.RenderTransformOrigin = dock switch
+        {
+            "bottom" => new Point(.5, 1),
+            "left" => new Point(0, .5),
+            "right" => new Point(1, .5),
+            _ => new Point(.5, 0),
+        };
+
+        if (side)
+        {
+            OpenLayer.RowDefinitions[0].Height = new GridLength(1, GridUnitType.Star);
+            OpenLayer.RowDefinitions[1].Height = GridLength.Auto;
+            OpenLayer.ColumnDefinitions[0].Width = dock == "left" ? new GridLength(TabBarH) : new GridLength(1, GridUnitType.Star);
+            OpenLayer.ColumnDefinitions[1].Width = dock == "left" ? new GridLength(1, GridUnitType.Star) : new GridLength(TabBarH);
+
+            Grid.SetRow(Host, 0); Grid.SetRowSpan(Host, 2);
+            Grid.SetColumn(Host, dock == "left" ? 1 : 0); Grid.SetColumnSpan(Host, 1);
+            Host.Margin = new Thickness(dock == "left" ? 10 : 14, 0, 0, 0);
+
+            Grid.SetRow(TabBarBorder, 0); Grid.SetRowSpan(TabBarBorder, 2);
+            Grid.SetColumn(TabBarBorder, dock == "left" ? 0 : 1); Grid.SetColumnSpan(TabBarBorder, 1);
+            TabBarBorder.BorderThickness = dock == "left" ? new Thickness(0, 0, 1, 0) : new Thickness(1, 0, 0, 0);
+            TabBarBorder.Margin = new Thickness(0, 10, 0, 10);
+
+            TabBarGrid.VerticalAlignment = VerticalAlignment.Stretch;
+            TabBarGrid.HorizontalAlignment = HorizontalAlignment.Center;
+            TabBarGrid.ColumnDefinitions[0].Width = GridLength.Auto; TabBarGrid.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star); TabBarGrid.ColumnDefinitions[2].Width = GridLength.Auto;
+            TabBarGrid.RowDefinitions[0].Height = GridLength.Auto; TabBarGrid.RowDefinitions[1].Height = new GridLength(1, GridUnitType.Star); TabBarGrid.RowDefinitions[2].Height = GridLength.Auto;
+            TabBarLeft.Orientation = TabBar.Orientation = TabBarRight.Orientation = Orientation.Vertical;
+            Grid.SetRow(TabBarLeft, 0); Grid.SetColumn(TabBarLeft, 0);
+            Grid.SetRow(TabBarView, 1); Grid.SetColumn(TabBarView, 0);
+            Grid.SetRow(TabBarRight, 2); Grid.SetColumn(TabBarRight, 0);
+        }
+        else
+        {
+            bool bottom = dock == "bottom";
+            OpenLayer.RowDefinitions[0].Height = bottom ? new GridLength(TabBarH) : new GridLength(1, GridUnitType.Star);
+            OpenLayer.RowDefinitions[1].Height = bottom ? new GridLength(1, GridUnitType.Star) : new GridLength(TabBarH);
+            OpenLayer.ColumnDefinitions[0].Width = GridLength.Auto;
+            OpenLayer.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
+
+            Grid.SetRow(Host, bottom ? 1 : 0); Grid.SetRowSpan(Host, 1);
+            Grid.SetColumn(Host, 0); Grid.SetColumnSpan(Host, 2);
+            Host.Margin = new Thickness(14, 0, 0, 0);
+
+            Grid.SetRow(TabBarBorder, bottom ? 0 : 1); Grid.SetRowSpan(TabBarBorder, 1);
+            Grid.SetColumn(TabBarBorder, 0); Grid.SetColumnSpan(TabBarBorder, 2);
+            TabBarBorder.BorderThickness = bottom ? new Thickness(0, 0, 0, 1) : new Thickness(0, 1, 0, 0);
+            TabBarBorder.Margin = new Thickness(14, 0, 14, 0);
+
+            TabBarGrid.VerticalAlignment = VerticalAlignment.Center;
+            TabBarGrid.HorizontalAlignment = HorizontalAlignment.Stretch;
+            TabBarGrid.ColumnDefinitions[0].Width = GridLength.Auto; TabBarGrid.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star); TabBarGrid.ColumnDefinitions[2].Width = GridLength.Auto;
+            TabBarGrid.RowDefinitions[0].Height = GridLength.Auto; TabBarGrid.RowDefinitions[1].Height = GridLength.Auto; TabBarGrid.RowDefinitions[2].Height = GridLength.Auto;
+            TabBarLeft.Orientation = TabBar.Orientation = TabBarRight.Orientation = Orientation.Horizontal;
+            Grid.SetRow(TabBarLeft, 0); Grid.SetColumn(TabBarLeft, 0);
+            Grid.SetRow(TabBarView, 0); Grid.SetColumn(TabBarView, 1);
+            Grid.SetRow(TabBarRight, 0); Grid.SetColumn(TabBarRight, 2);
+        }
+    }
+
     /// <summary>Island size: user-chosen percent, or automatic by screen width (1536 DIP = 100%). Window is widened enough so the open panel isn't clipped.</summary>
     void ApplyScale() => PositionTop();
 
-    void PositionTop(double? pillW = null)
+    void PositionTop(double? pillW = null, double? pillH = null)
     {
         var b = Scr.Bounds;
         var wa = Scr.WorkingArea;
         double scale = Native.MonitorDpiScale(b);
-        double pw = pillW ?? (_open ? OpenW : (_idle.W > 0 ? _idle.W : Pill.Width));
-        var rect = IslandLayout.ComputeWindowRect(
-            b.Left, b.Top, b.Width, wa.Left, wa.Right, scale,
-            Settings.Cur.IslandScale, Settings.Cur.IslandOffsetX, pw,
+        double openW = SideDock ? OpenW + TabBarH : OpenW;
+        double openH = SideDock ? TabH + 24 : TabH + TabBarH;
+        double pw = pillW ?? (_open ? openW : (_idle.W > 0 ? _idle.W : Pill.Width));
+        double ph = pillH ?? (_open ? openH : (_idle.H > 0 ? _idle.H : Pill.Height));
+        var rect = IslandLayout.ComputeDockedRect(
+            Dock, b.Left, b.Top, b.Width, b.Height, wa.Left, wa.Top, wa.Right, wa.Bottom, scale,
+            Settings.Cur.IslandScale, Settings.Cur.IslandOffsetX, pw, ph,
             Settings.Cur.IslandShape != "pill", OpenW, TabH, TabBarH, Flare);
         _userScale.ScaleX = _userScale.ScaleY = rect.Zoom;
         var hwnd = new WindowInteropHelper(this).Handle;
@@ -441,12 +564,12 @@ public partial class IslandWindow : Window
         }
     }
 
-    // ---------- pill shape: concave shoulders at top like a notch ----------
+    // ---------- pill shape: concave shoulders at docked edge like a notch ----------
     void BuildShape()
     {
         double w = Pill.ActualWidth, h = Pill.ActualHeight;
         if (w < 10 || h < 10) return;
-        double R = Flare, r = Settings.Cur.PillRadius >= 8 ? Math.Min(Settings.Cur.PillRadius, h / 2) : Math.Clamp(h / 2, 14, 28);
+        double R = Flare, r = Settings.Cur.PillRadius >= 8 ? Math.Min(Settings.Cur.PillRadius, Math.Min(w, h) / 2) : Math.Clamp(Math.Min(w, h) / 2, 14, 28);
         if (Settings.Cur.IslandShape == "pill")   // Dynamic style: rounded capsule without concave shoulders
         {
             Shape.Margin = new Thickness(0);
@@ -455,10 +578,53 @@ public partial class IslandWindow : Window
             Shape.Data = rg;
             return;
         }
-        Shape.Margin = new Thickness(-12, 0, -12, 0);   // Notch style: concave shoulders flare out on both sides
         var g = new StreamGeometry();
-        using (var c = g.Open())
+        if (Dock == "bottom")
         {
+            Shape.Margin = new Thickness(-12, 0, -12, 0);
+            using var c = g.Open();
+            c.BeginFigure(new Point(0, h), true, true);
+            c.LineTo(new Point(w + 2 * R, h), true, false);
+            c.ArcTo(new Point(w + R, h - R), new Size(R, R), 0, false, SweepDirection.Clockwise, true, false);
+            c.LineTo(new Point(w + R, r), true, false);
+            c.ArcTo(new Point(w + R - r, 0), new Size(r, r), 0, false, SweepDirection.Counterclockwise, true, false);
+            c.LineTo(new Point(R + r, 0), true, false);
+            c.ArcTo(new Point(R, r), new Size(r, r), 0, false, SweepDirection.Counterclockwise, true, false);
+            c.LineTo(new Point(R, h - R), true, false);
+            c.ArcTo(new Point(0, h), new Size(R, R), 0, false, SweepDirection.Clockwise, true, false);
+        }
+        else if (Dock == "left")
+        {
+            Shape.Margin = new Thickness(0, -12, 0, -12);
+            using var c = g.Open();
+            c.BeginFigure(new Point(0, 0), true, true);
+            c.LineTo(new Point(0, h + 2 * R), true, false);
+            c.ArcTo(new Point(R, h + R), new Size(R, R), 0, false, SweepDirection.Clockwise, true, false);
+            c.LineTo(new Point(w - r, h + R), true, false);
+            c.ArcTo(new Point(w, h + R - r), new Size(r, r), 0, false, SweepDirection.Counterclockwise, true, false);
+            c.LineTo(new Point(w, R + r), true, false);
+            c.ArcTo(new Point(w - r, R), new Size(r, r), 0, false, SweepDirection.Counterclockwise, true, false);
+            c.LineTo(new Point(R, R), true, false);
+            c.ArcTo(new Point(0, 0), new Size(R, R), 0, false, SweepDirection.Clockwise, true, false);
+        }
+        else if (Dock == "right")
+        {
+            Shape.Margin = new Thickness(0, -12, 0, -12);
+            using var c = g.Open();
+            c.BeginFigure(new Point(w, 0), true, true);
+            c.LineTo(new Point(w, h + 2 * R), true, false);
+            c.ArcTo(new Point(w - R, h + R), new Size(R, R), 0, false, SweepDirection.Counterclockwise, true, false);
+            c.LineTo(new Point(r, h + R), true, false);
+            c.ArcTo(new Point(0, h + R - r), new Size(r, r), 0, false, SweepDirection.Clockwise, true, false);
+            c.LineTo(new Point(0, R + r), true, false);
+            c.ArcTo(new Point(r, R), new Size(r, r), 0, false, SweepDirection.Clockwise, true, false);
+            c.LineTo(new Point(w - R, R), true, false);
+            c.ArcTo(new Point(w, 0), new Size(R, R), 0, false, SweepDirection.Counterclockwise, true, false);
+        }
+        else
+        {
+            Shape.Margin = new Thickness(-12, 0, -12, 0);   // Notch style: concave shoulders flare out on both sides
+            using var c = g.Open();
             c.BeginFigure(new Point(0, 0), true, true);
             c.LineTo(new Point(w + 2 * R, 0), true, false);
             c.ArcTo(new Point(w + R, R), new Size(R, R), 0, false, SweepDirection.Counterclockwise, true, false);
@@ -609,7 +775,7 @@ public partial class IslandWindow : Window
             Highlight();
             try { _cur.OnShow(); }
             catch (Exception ex) { App.Log(ex); }
-            SetSize(OpenW, TabH + TabBarH);
+            SetSize(SideDock ? OpenW + TabBarH : OpenW, SideDock ? TabH + 24 : TabH + TabBarH);
             ApplyTint();
             _trimOpenT.Stop();
             _trimOpenT.Start();
@@ -634,7 +800,7 @@ public partial class IslandWindow : Window
         Highlight();
         try { v.OnShow(); }
         catch (Exception ex) { App.Log(ex); }
-        SetSize(OpenW, TabH + TabBarH);
+        SetSize(SideDock ? OpenW + TabBarH : OpenW, SideDock ? TabH + 24 : TabH + TabBarH);
         ApplyTint();
         _trimOpenT.Stop();
         _trimOpenT.Start();
@@ -643,7 +809,7 @@ public partial class IslandWindow : Window
 
     void SetSize(double w, double h)
     {
-        PositionTop(w);
+        PositionTop(w, h);
         var e = new QuinticEase { EasingMode = EasingMode.EaseOut };
         var d = TimeSpan.FromMilliseconds(300);
         Pill.BeginAnimation(WidthProperty, Fast(new DoubleAnimation(w, d) { EasingFunction = e }));
@@ -681,7 +847,7 @@ public partial class IslandWindow : Window
         PowerSaver.Reset();
         _quotaAt = DateTime.MinValue;
         UsageService.I.InvalidateNext();
-        ApplyScale(); ApplyTheme(); ApplyShowMode(); BuildShape();
+        ApplyDock(); ApplyScale(); ApplyTheme(); ApplyShowMode(); BuildShape();
         if (_isPrimary)
         {
             PerfOverlay.Refresh();
@@ -732,15 +898,29 @@ public partial class IslandWindow : Window
         Native.GetCursorPos(out var pt);
         double scale = Native.MonitorDpiScale(Scr.Bounds);
         var sb = Scr.Bounds;
+        var wa = Scr.WorkingArea;
+        int thr = (int)Math.Ceiling(2 * scale);
         var hwnd = new WindowInteropHelper(this).Handle;
-        double cx = hwnd != IntPtr.Zero && Native.GetWindowRect(hwnd, out var wr)
-            ? (wr.Left + wr.Right) / 2.0
-            : sb.Left + sb.Width / 2.0;
-        double top = sb.Top;
-        double halfW = _peek ? Pill.ActualWidth * Zoom * scale / 2.0 + 8 * scale : 100 * scale;
-        bool inX = Math.Abs(pt.X - cx) <= halfW;
-        if (!_peek && pt.Y <= top + 2 && pt.Y >= top - 2 && inX) { _peek = true; SyncVisible(); RefreshIdle(); }
-        else if (_peek && !(inX && pt.Y <= top + (Pill.ActualHeight * Zoom + 8) * scale)) { _peek = false; SyncVisible(); }
+        double cx = sb.Left + sb.Width / 2.0, cy = sb.Top + sb.Height / 2.0;
+        if (hwnd != IntPtr.Zero && Native.GetWindowRect(hwnd, out var wr)) { cx = (wr.Left + wr.Right) / 2.0; cy = (wr.Top + wr.Bottom) / 2.0; }
+        if (SideDock)
+        {
+            double halfH = _peek ? Pill.ActualHeight * Zoom * scale / 2.0 + 8 * scale : 100 * scale;
+            bool inY = Math.Abs(pt.Y - cy) <= halfH;
+            bool atEdge = IslandLayout.IsCursorAtDockEdge(Dock, pt.X, pt.Y, sb.Left, sb.Top, sb.Right, sb.Bottom, wa.Bottom, thr);
+            double edgeDist = Dock == "left" ? pt.X - sb.Left : sb.Right - pt.X;
+            if (!_peek && atEdge && inY) { _peek = true; SyncVisible(); RefreshIdle(); }
+            else if (_peek && !(inY && edgeDist <= (Pill.ActualWidth * Zoom + 8) * scale)) { _peek = false; SyncVisible(); }
+        }
+        else
+        {
+            double halfW = _peek ? Pill.ActualWidth * Zoom * scale / 2.0 + 8 * scale : 100 * scale;
+            bool inX = Math.Abs(pt.X - cx) <= halfW;
+            bool atEdge = IslandLayout.IsCursorAtDockEdge(Dock, pt.X, pt.Y, sb.Left, sb.Top, sb.Right, sb.Bottom, wa.Bottom, thr);
+            double edgeDist = Dock == "bottom" ? wa.Bottom - pt.Y : pt.Y - sb.Top;
+            if (!_peek && atEdge && inX) { _peek = true; SyncVisible(); RefreshIdle(); }
+            else if (_peek && !(inX && edgeDist <= (Pill.ActualHeight * Zoom + 8) * scale)) { _peek = false; SyncVisible(); }
+        }
     }
 
     // ---------- idle ----------
@@ -1107,6 +1287,7 @@ public partial class IslandWindow : Window
         Pill.BeginAnimation(OpacityProperty, null);
         _pillScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
         _pillScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        _pillMove.BeginAnimation(TranslateTransform.XProperty, null);
         _pillMove.BeginAnimation(TranslateTransform.YProperty, null);
         _shown = false;
         Hide(); // Windows activates the window underneath, so "Window" mode captures the last app

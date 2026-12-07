@@ -65,8 +65,10 @@ public sealed class CompressPopup : Window
         ResizeMode = ResizeMode.NoResize;
         SizeToContent = SizeToContent.Height;
         Width = 390;
-        Left = (SystemParameters.PrimaryScreenWidth - Width) / 2;
-        Top = 64;
+        var wa = SystemParameters.WorkArea;
+        var dock = Settings.Cur.IslandDock;
+        Left = dock == "left" ? wa.Left + 64 : dock == "right" ? wa.Right - Width - 64 : wa.Left + (wa.Width - Width) / 2;
+        Top = dock == "bottom" ? wa.Bottom - 360 : wa.Top + 64;
 
         IslandWindow.Instance?.KeepOpen(true);
 

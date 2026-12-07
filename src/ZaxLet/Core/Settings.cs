@@ -147,6 +147,7 @@ public sealed class Settings
     public int PillRadius { get; set; }                       // 0 = auto; 8-40 = pill bottom corner radius (px)
     public int IdleExtra { get; set; }                         // extra pill width when idle (px), 0-160
     public string IslandShape { get; set; } = "notch";        // notch (concave shoulders) | pill (Dynamic Island style rounded capsule)
+    public string IslandDock { get; set; } = "top";           // top | bottom | left | right
     public string Theme { get; set; } = "black";               // black | aurora | matcha | senja | neon
     public int IslandScale { get; set; } = 100;                // island size percentage; 0 = automatic by screen width
     public int IslandOffsetX { get; set; }                     // horizontal offset from monitor center (px), -600..600

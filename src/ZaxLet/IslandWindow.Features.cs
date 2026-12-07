@@ -478,13 +478,21 @@ public partial class IslandWindow
             double x0, y0;
             if (hwnd != IntPtr.Zero && Native.GetWindowRect(hwnd, out var wr))
             {
-                x0 = wr.Left + (wr.Right - wr.Left - w) / 2.0;
-                y0 = wr.Top;
+                if (SideDock)
+                {
+                    x0 = Dock == "right" ? wr.Right - w : wr.Left;
+                    y0 = wr.Top + (wr.Bottom - wr.Top - h) / 2.0;
+                }
+                else
+                {
+                    x0 = wr.Left + (wr.Right - wr.Left - w) / 2.0;
+                    y0 = Dock == "bottom" ? wr.Bottom - h : wr.Top;
+                }
             }
             else
             {
-                x0 = (Left + Width / 2.0) * scale - w / 2.0;
-                y0 = Top * scale;
+                x0 = Dock == "right" ? (Left + Width) * scale - w : Dock == "left" ? Left * scale : (Left + Width / 2.0) * scale - w / 2.0;
+                y0 = Dock == "bottom" ? (Top + Height) * scale - h : SideDock ? (Top + Height / 2.0) * scale - h / 2.0 : Top * scale;
             }
             _pillPx = ((int)x0, (int)y0, (int)(x0 + w), (int)(y0 + h));
         }
