@@ -780,7 +780,10 @@ if (!miscOk) fail++;
         && PillVisibility.ShouldSwitchTabForFileDrag(false, "shelf", false)
         && PillVisibility.ShouldSwitchTabForFileDrag(true, "music", false)
         && PillVisibility.ShouldSwitchTabForFileDrag(true, "shelf", true)
-        && !PillVisibility.ShouldSwitchTabForFileDrag(true, "shelf", false);
+        && !PillVisibility.ShouldSwitchTabForFileDrag(true, "shelf", false)
+        && !PillVisibility.ShouldSkipSelect(false, "music", "music")
+        && PillVisibility.ShouldSkipSelect(true, "shelf", "shelf")
+        && !PillVisibility.ShouldSkipSelect(true, "music", "shelf");
     Console.WriteLine(ok ? "SHELFDRAG OK" : $"SHELFDRAG GAGAL switches={switches}");
     if (!ok) fail++;
 }

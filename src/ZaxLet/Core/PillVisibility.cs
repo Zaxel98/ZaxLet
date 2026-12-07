@@ -19,4 +19,7 @@ public static class PillVisibility
 
     public static bool ShouldSwitchTabForFileDrag(bool isOpen, string currentKey, bool shelfClip) =>
         !isOpen || currentKey != "shelf" || shelfClip;
+
+    public static bool ShouldSkipSelect(bool curShown, string curKey, string nextKey) =>
+        curShown && curKey == nextKey;
 }

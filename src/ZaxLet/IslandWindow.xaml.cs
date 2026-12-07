@@ -63,7 +63,7 @@ public partial class IslandWindow : Window
     static extern int DwmFlush();
 
     TabView _cur;
-    bool _open, _pinned, _waveOn, _fs, _peek, _capturing;
+    bool _open, _pinned, _curShown, _waveOn, _fs, _peek, _capturing;
     readonly Border _pinBtn;
     readonly TextBlock _pinIcon = UI.Icon("\uE718", 11, UI.Dim);
     readonly Queue<(string Text, double Seconds, Action OnClick, bool Sound)> _pendingAlerts = new();
@@ -488,6 +488,7 @@ public partial class IslandWindow : Window
     {
         if (!_open) return;
         _open = false;
+        _curShown = false;
         _pinned = false;
         UpdatePinButton();
         _cur?.OnHide();
@@ -525,7 +526,19 @@ public partial class IslandWindow : Window
         if (key == "toolbox") { ToolboxWindow.ShowIt(); return; }
         if (!_make.ContainsKey(key) || Settings.Cur.HiddenTabs.Contains(key))
             key = TabOrder.First(k => !Settings.Cur.HiddenTabs.Contains(k));
-        if (_cur != null && _cur.Key == key && Host.Children.Contains(_cur)) return;
+        if (PillVisibility.ShouldSkipSelect(_curShown, _cur?.Key, key) && Host.Children.Contains(_cur)) return;
+        if (_cur != null && _cur.Key == key && Host.Children.Contains(_cur))
+        {
+            Highlight();
+            try { _cur.OnShow(); }
+            catch (Exception ex) { App.Log(ex); }
+            SetSize(OpenW, TabH + TabBarH);
+            ApplyTint();
+            _trimOpenT.Stop();
+            _trimOpenT.Start();
+            _curShown = true;
+            return;
+        }
         var prevKey = _cur?.Key;
         if (_cur != null) { _cur.OnHide(); Host.Children.Clear(); }
         if (!_views.TryGetValue(key, out var v)) _views[key] = v = MakeView(key);
@@ -548,6 +561,7 @@ public partial class IslandWindow : Window
         ApplyTint();
         _trimOpenT.Stop();
         _trimOpenT.Start();
+        _curShown = true;
     }
 
     void SetSize(double w, double h)
