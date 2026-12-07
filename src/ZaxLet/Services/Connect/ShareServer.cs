@@ -380,6 +380,7 @@ public sealed class ShareServer
                 else if (rq[0] == "GET" && path == "/cam.jpg" && PhoneCam.Latest is { } jpg) await Send(ns, 200, "image/jpeg", jpg);
                 else if (rq[0] == "GET" && path.StartsWith("/d/") && int.TryParse(path[3..], out var idx)) await Download(ns, idx);
                 else if (rq[0] == "POST" && path == "/u") await Upload(ns, q, hdr, all, end + 4, total);
+                else if (rq[0] == "POST" && path == "/ocr") await OcrEndpoint(ns, hdr, all, end + 4, total);
                 else await Send(ns, 404, "text/plain", "not found");
             }
             catch { /* connection dropped: ignore */ }
@@ -690,6 +691,29 @@ public sealed class ShareServer
         Shelf.Add(dest);
         IslandWindow.Instance?.Alert(L.F("Diterima dari HP · {0}", Path.GetFileName(dest)), 6);
         await Send(ns, 200, "text/plain", "ok");
+    }
+
+    async Task OcrEndpoint(Stream ns, Dictionary<string, string> hdr, byte[] all, int bodyStart, int have)
+    {
+        if (!hdr.TryGetValue("content-length", out var cls) || !int.TryParse(cls, out var len) || len <= 0 || len > 20 * 1024 * 1024)
+        { await Send(ns, 400, "text/plain", "ukuran gambar tidak valid"); return; }
+        var data = new byte[len];
+        int read = Math.Min(have - bodyStart, len);
+        if (read > 0) Buffer.BlockCopy(all, bodyStart, data, 0, read);
+        while (read < len)
+        {
+            using var cts = new CancellationTokenSource(15000);
+            int n = await ns.ReadAsync(data.AsMemory(read, len - read), cts.Token);
+            if (n <= 0) return;
+            read += n;
+        }
+        try
+        {
+            var text = await ScreenOcr.RecognizeBytesAsync(data);
+            if (text == null) { await Send(ns, 503, "text/plain; charset=utf-8", "Bahasa OCR Windows belum terpasang"); return; }
+            await Send(ns, 200, "text/plain; charset=utf-8", text);
+        }
+        catch (Exception ex) { App.Log(ex); await Send(ns, 500, "text/plain; charset=utf-8", "Gagal membaca teks OCR"); }
     }
 
     const string Css = @"body{font:16px system-ui;background:#0b0b0d;color:#fff;margin:0;padding:20px;max-width:520px;margin:auto}h1{font-size:20px}

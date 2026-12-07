@@ -30,6 +30,17 @@ public static class ScreenOcr
         });
     }
 
+    public static async System.Threading.Tasks.Task<string> RecognizeBytesAsync(byte[] imageBytes)
+    {
+        var engine = CreateEngine();
+        if (engine == null || imageBytes == null || imageBytes.Length == 0) return null;
+        using var ms = new System.IO.MemoryStream(imageBytes);
+        using var bmp = new SD.Bitmap(ms);
+        using var sb = ToSoftwareBitmap(bmp);
+        var res = await engine.RecognizeAsync(sb);
+        return string.Join(Environment.NewLine, res.Lines.Select(l => l.Text)).Trim();
+    }
+
     static OcrEngine CreateEngine()
     {
         var engine = OcrEngine.TryCreateFromUserProfileLanguages();

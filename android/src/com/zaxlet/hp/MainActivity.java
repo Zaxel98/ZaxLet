@@ -87,6 +87,7 @@ public class MainActivity extends Activity {
         r2.addView(small(Ui.button(this, "Kirim", true, v -> sendText(msg.getText().toString(), () -> msg.setText("")))), kp);
         ac.addView(r2, Ui.gap(this, 8));
         ac.addView(Ui.button(this, "Notifikasi ke PC", false, v -> startActivity(new Intent(this, AppsActivity.class))), Ui.gap(this, 8));
+        ac.addView(Ui.button(this, "Scanner Dokumen", false, v -> startActivity(new Intent(this, DocScannerActivity.class))), Ui.gap(this, 8));
         audBtn = Ui.button(this, "", false, v -> toggleAudio(false));
         ac.addView(audBtn, Ui.gap(this, 8));
         scrBtn = Ui.button(this, "", false, v -> toggleAudio(true));
