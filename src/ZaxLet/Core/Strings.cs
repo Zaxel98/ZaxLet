@@ -999,5 +999,7 @@ public static class Strings
         ["Terputus"] = "Disconnected",
         ["Buka aplikasi Discord desktop untuk memakai kontrol di sini."] = "Open the Discord desktop app to use these controls.",
         ["Sambungan ke Discord terputus. Buka kembali Discord untuk menyambung ulang."] = "Connection to Discord was lost. Reopen Discord to reconnect.",
+        ["Pilih untuk diseret bersama"] = "Select to drag together",
+        ["{0} file tidak ditemukan di disk dan dilewati"] = "{0} missing file(s) skipped",
     };
 }

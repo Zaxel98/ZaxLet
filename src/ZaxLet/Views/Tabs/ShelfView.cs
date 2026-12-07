@@ -28,6 +28,7 @@ public sealed class ShelfView : TabView
     readonly Border _camChip, _flipChip, _textChip;
     readonly Grid _body = new();
     bool _phone = ShareServer.I.On;
+    readonly System.Collections.Generic.HashSet<string> _selected = new(StringComparer.OrdinalIgnoreCase);
     public int RenderCount { get; private set; }
 
     public void ShowFiles()
@@ -147,6 +148,7 @@ public sealed class ShelfView : TabView
     {
         RenderCount++;
         var items = Shelf.Snapshot();
+        _selected.IntersectWith(items);
         bool clip = Settings.Cur.ShelfClip;
         _fileSeg.Text = items.Count == 0 ? "File" : $"File · {items.Count}";
         _fileSeg.Foreground = clip ? UI.Dim : UI.Fg;
@@ -198,16 +200,26 @@ public sealed class ShelfView : TabView
 
     UIElement Chip(string path)
     {
+        bool isSel = _selected.Contains(path);
+        var chk = UI.Btn(UI.Icon(isSel ? "\uE73E" : "\uE739", 13, isSel ? UI.Accent : UI.Dim), () =>
+        {
+            if (!_selected.Add(path)) _selected.Remove(path);
+            Render();
+        }, isSel ? UI.AccentBg : UI.Card, 8, new Thickness(6, 5, 6, 5));
+        chk.Margin = new Thickness(0, 0, 5, 0);
+        chk.VerticalAlignment = VerticalAlignment.Stretch;
+        chk.ToolTip = L.T("Pilih untuk diseret bersama");
+
         var sp = UI.Cols(0, -1);   // icon + name filling remaining slot width (so name wraps instead of growing unbounded)
         sp.Children.Add(new Image { Source = IconOf(path), Width = 20, Height = 20, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Top });
         var name = UI.T(Path.GetFileName(path), 12);
         name.TextWrapping = TextWrapping.Wrap;   // long names wrap to the next line instead of truncating
         name.TextTrimming = TextTrimming.None;
         sp.Children.Add(name.At(0, 1));
-        var b = UI.Btn(sp, () => Open(path), UI.Card, 10, new Thickness(8, 5, 8, 5));
+        var b = UI.Btn(sp, () => Open(path), isSel ? UI.CardOn : UI.Card, 10, new Thickness(8, 5, 8, 5));
         b.HorizontalAlignment = HorizontalAlignment.Stretch;
         b.ToolTip = path + L.T("\nKlik: buka · seret: keluarkan · klik kanan: hapus");
-        b.MouseRightButtonUp += (_, e) => { e.Handled = true; Shelf.Remove(path); };
+        b.MouseRightButtonUp += (_, e) => { e.Handled = true; _selected.Remove(path); Shelf.Remove(path); };
         Point? down = null;
         b.PreviewMouseLeftButtonDown += (_, e) => down = e.GetPosition(b);
         b.MouseMove += (_, e) =>
@@ -216,35 +228,42 @@ public sealed class ShelfView : TabView
             var d = e.GetPosition(b) - down.Value;
             if (Math.Abs(d.X) < 6 && Math.Abs(d.Y) < 6) return;
             down = null;
+            var (valid, missing) = ShelfDrag.BuildDropList(_selected, path, p => File.Exists(p) || Directory.Exists(p));
+            if (missing.Count > 0)
+            {
+                foreach (var m in missing) _selected.Remove(m);
+                IslandWindow.Instance?.Alert(L.F("{0} file tidak ditemukan di disk dan dilewati", missing.Count), 5, null, false);
+                if (valid.Count == 0) { Render(); return; }
+            }
             IslandWindow.Instance?.KeepOpen(true);
-            try { DragDrop.DoDragDrop(b, new DataObject(DataFormats.FileDrop, new[] { path }), DragDropEffects.Copy); }
+            try { DragDrop.DoDragDrop(b, new DataObject(DataFormats.FileDrop, valid.ToArray()), DragDropEffects.Copy); }
             finally { IslandWindow.Instance?.KeepOpen(false); }
+            if (missing.Count > 0) Render();
         };
+
+        UIElement action = null;
         if (Directory.Exists(path))
         {
-            var rowDir = UI.Cols(-1, 0);
-            rowDir.Margin = new Thickness(0, 0, 0, 5);
-            rowDir.Children.Add(b);
             var dupBtn = UI.Btn(UI.T("Cari duplikat", 11, UI.Dim), () => DupWindow.Show(path), UI.CardOn, 8, new Thickness(8, 5, 8, 5));
             dupBtn.Margin = new Thickness(5, 0, 0, 0);
             dupBtn.VerticalAlignment = VerticalAlignment.Stretch;
             dupBtn.ToolTip = L.T("Cari file duplikat di folder ini");
-            rowDir.Children.Add(dupBtn.At(0, 1));
-            return rowDir;
+            action = dupBtn;
         }
-        if (!FileCompress.IsSupported(path))
+        else if (FileCompress.IsSupported(path))
         {
-            b.Margin = new Thickness(0, 0, 0, 5);
-            return b;
+            var cmp = UI.Btn(UI.T("Kompres...", 11, UI.Dim), () => CompressPopup.Show(path), UI.CardOn, 8, new Thickness(8, 5, 8, 5));
+            cmp.Margin = new Thickness(5, 0, 0, 0);
+            cmp.VerticalAlignment = VerticalAlignment.Stretch;
+            cmp.ToolTip = L.T("Kompres gambar atau PDF ke ukuran target");
+            action = cmp;
         }
-        var row = UI.Cols(-1, 0);
+
+        var row = action != null ? UI.Cols(0, -1, 0) : UI.Cols(0, -1);
         row.Margin = new Thickness(0, 0, 0, 5);
-        row.Children.Add(b);
-        var cmp = UI.Btn(UI.T("Kompres...", 11, UI.Dim), () => CompressPopup.Show(path), UI.CardOn, 8, new Thickness(8, 5, 8, 5));
-        cmp.Margin = new Thickness(5, 0, 0, 0);
-        cmp.VerticalAlignment = VerticalAlignment.Stretch;
-        cmp.ToolTip = L.T("Kompres gambar atau PDF ke ukuran target");
-        row.Children.Add(cmp.At(0, 1));
+        row.Children.Add(chk.At(0, 0));
+        row.Children.Add(b.At(0, 1));
+        if (action != null) row.Children.Add(action.At(0, 2));
         return row;
     }
 

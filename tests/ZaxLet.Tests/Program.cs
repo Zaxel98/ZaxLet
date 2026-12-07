@@ -819,4 +819,17 @@ if (!miscOk) fail++;
     if (!ok) fail++;
 }
 
+// Shelf multi-file selection and missing-file skip (R7)
+{
+    var sel = new[] { @"C:\a.txt", @"C:\missing.txt", @"C:\b.txt" };
+    var (v1, m1) = ShelfDrag.BuildDropList(sel, @"C:\a.txt", p => p != @"C:\missing.txt");
+    var (v2, m2) = ShelfDrag.BuildDropList(sel, @"C:\other.txt", _ => true);
+    var (v3, m3) = ShelfDrag.BuildDropList(new[] { @"C:\gone.txt" }, @"C:\gone.txt", _ => false);
+    bool ok = v1.Count == 2 && v1[0] == @"C:\a.txt" && v1[1] == @"C:\b.txt" && m1.Count == 1 && m1[0] == @"C:\missing.txt"
+        && v2.Count == 1 && v2[0] == @"C:\other.txt" && m2.Count == 0
+        && v3.Count == 0 && m3.Count == 1;
+    Console.WriteLine(ok ? "SHELFSELECT OK" : "SHELFSELECT GAGAL");
+    if (!ok) fail++;
+}
+
 return fail;
