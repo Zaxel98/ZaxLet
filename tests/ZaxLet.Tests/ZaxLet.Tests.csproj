@@ -41,6 +41,7 @@
     <Compile Include="..\..\src\ZaxLet\Services\Media\PlayStats.cs" Link="PlayStats.cs" />
     <Compile Include="..\..\src\ZaxLet\Services\System\IdleContext.cs" Link="IdleContext.cs" />
     <Compile Include="..\..\src\ZaxLet\Services\Life\WeatherParse.cs" Link="WeatherParse.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Life\LocationParse.cs" Link="LocationParse.cs" />
     <Compile Include="..\..\src\ZaxLet\Core\L.cs" Link="L.cs" />
     <Compile Include="..\..\src\ZaxLet\Core\Strings.cs" Link="Strings.cs" />
     <Compile Include="..\..\src\ZaxLet\Services\Media\PinyinPack.cs" Link="PinyinPack.cs" />

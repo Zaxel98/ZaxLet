@@ -34,7 +34,7 @@ public static class LocationService
         using var doc = JsonDocument.Parse(await Http.GetStringAsync("https://ipwho.is/"));
         var r = doc.RootElement;
         if (!r.TryGetProperty("success", out var ok) || !ok.GetBoolean()) throw new Exception("layanan IP menolak");
-        Set(r.GetProperty("city").GetString(), r.GetProperty("latitude").GetDouble(), r.GetProperty("longitude").GetDouble(), prefix + "dari IP");
+        Set(r.GetProperty("city").GetString(), r.GetProperty("latitude").GetDouble(), r.GetProperty("longitude").GetDouble(), prefix + "perkiraan dari IP");
     }
 
     static async Task<bool> FromDevice(bool userAction)
@@ -78,20 +78,33 @@ public static class LocationService
         catch { return null; }
     }
 
-    /// <summary>Search city by name; true if found and applied.</summary>
-    public static async Task<bool> SearchAsync(string name)
+    /// <summary>Search multiple matching cities by name.</summary>
+    public static async Task<System.Collections.Generic.List<CityHit>> SearchCitiesAsync(string name, int count = 6)
     {
         try
         {
-            var url = "https://geocoding-api.open-meteo.com/v1/search?count=1&language=id&name=" + Uri.EscapeDataString(name);
-            using var doc = JsonDocument.Parse(await Http.GetStringAsync(url));
-            if (!doc.RootElement.TryGetProperty("results", out var rs) || rs.GetArrayLength() == 0) { Status = L.F("Kota \"{0}\" tidak ditemukan", name); return false; }
-            var r = rs[0];
-            var label = r.GetProperty("name").GetString() + (r.TryGetProperty("country", out var c) ? ", " + c.GetString() : "");
-            Set(label, r.GetProperty("latitude").GetDouble(), r.GetProperty("longitude").GetDouble(), "dari pencarian");
-            return true;
+            var url = $"https://geocoding-api.open-meteo.com/v1/search?count={count}&language=id&name=" + Uri.EscapeDataString(name);
+            var hits = LocationParse.ParseCities(await Http.GetStringAsync(url));
+            if (hits.Count == 0) Status = L.F("Kota \"{0}\" tidak ditemukan", name);
+            return hits;
         }
-        catch (Exception ex) { Status = L.T("Pencarian gagal: ") + ex.Message; return false; }
+        catch (Exception ex) { Status = L.T("Pencarian gagal: ") + ex.Message; return new(); }
+    }
+
+    public static void ApplyManual(CityHit hit)
+    {
+        if (hit == null) return;
+        Settings.Cur.LocMode = "manual";
+        Set(hit.Display, hit.Lat, hit.Lon, "pilihan manual");
+    }
+
+    /// <summary>Search city by name; true if found and applied.</summary>
+    public static async Task<bool> SearchAsync(string name)
+    {
+        var hits = await SearchCitiesAsync(name, 1);
+        if (hits.Count == 0) return false;
+        ApplyManual(hits[0]);
+        return true;
     }
 
     static void Set(string city, double lat, double lon, string how)

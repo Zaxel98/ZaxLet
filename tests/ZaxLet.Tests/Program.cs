@@ -842,4 +842,18 @@ if (!miscOk) fail++;
     if (!ok) fail++;
 }
 
+// Multi-result city geocoding parser (R13)
+{
+    string json = "{\"results\":[{\"name\":\"Bandung\",\"admin1\":\"Jawa Barat\",\"country\":\"Indonesia\",\"latitude\":-6.9175,\"longitude\":107.6191},{\"name\":\"Bandung\",\"country\":\"Malaysia\",\"latitude\":1.5,\"longitude\":103.5}]}";
+    var hits = LocationParse.ParseCities(json);
+    var empty = LocationParse.ParseCities("{\"results\":[]}");
+    var bad = LocationParse.ParseCities("bukan json");
+    bool ok = hits.Count == 2
+        && hits[0].Display == "Bandung, Jawa Barat, Indonesia"
+        && hits[1].Display == "Bandung, Malaysia"
+        && empty.Count == 0 && bad.Count == 0;
+    Console.WriteLine(ok ? "LOCATION OK" : $"LOCATION GAGAL count={hits.Count}");
+    if (!ok) fail++;
+}
+
 return fail;

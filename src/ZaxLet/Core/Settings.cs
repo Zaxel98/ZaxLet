@@ -28,7 +28,7 @@ public sealed class SecretConverter : JsonConverter<string>
 public sealed class Settings
 {
     // location: auto (from IP) | device (Windows location sensor, asks permission) | manual (search city name)
-    public string LocMode { get; set; } = "auto";
+    public string LocMode { get; set; } = "device";
     public string City { get; set; } = "Bandung";
     public double Lat { get; set; } = -6.9175;
     public double Lon { get; set; } = 107.6191;
