@@ -1031,5 +1031,12 @@ public static class Strings
         ["Belum ada pengingat rutin"] = "No routine reminders yet",
         ["Jam harus HH:mm"] = "Time must be HH:mm",
         ["Isi nama pengingat"] = "Enter reminder name",
+        ["uBlock Origin Lite (WebView)"] = "uBlock Origin Lite (WebView)",
+        ["Ekstensi pemblokir iklan penuh untuk jendela YouTube dan Spotify (uBlock Origin Lite MV3 dari GitHub resmi, hanya diunduh bila diminta)."] = "Full ad-blocker extension for the YouTube and Spotify windows (official uBlock Origin Lite MV3 from GitHub, downloaded only when requested).",
+        ["Mencari rilis uBlock..."] = "Finding uBlock release...",
+        ["Paket uBlock Origin Lite tidak ditemukan di rilis terbaru."] = "uBlock Origin Lite package was not found in the latest release.",
+        ["Mengunduh uBlock… {0}%"] = "Downloading uBlock… {0}%",
+        ["Memasang uBlock…"] = "Installing uBlock…",
+        ["Arsip uBlock tidak memuat manifest.json."] = "The uBlock archive does not contain manifest.json.",
     };
 }

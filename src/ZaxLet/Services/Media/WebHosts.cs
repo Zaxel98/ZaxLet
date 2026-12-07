@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 
 namespace ZaxLet;
 
@@ -18,5 +19,18 @@ public static class WebHosts
         if (!Uri.TryCreate(uri, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps) return false;
         var h = u.Host;
         return Array.Exists(Allowed, d => h == d || h.EndsWith("." + d, StringComparison.Ordinal));
+    }
+
+    public static string FindExtensionManifestDir(string rootDir)
+    {
+        if (string.IsNullOrWhiteSpace(rootDir) || !Directory.Exists(rootDir)) return null;
+        if (File.Exists(Path.Combine(rootDir, "manifest.json"))) return rootDir;
+        try
+        {
+            foreach (var sub in Directory.EnumerateDirectories(rootDir))
+                if (File.Exists(Path.Combine(sub, "manifest.json"))) return sub;
+        }
+        catch { }
+        return null;
     }
 }

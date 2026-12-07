@@ -57,6 +57,15 @@ public static class Addons
             Remove = () => { WebPlayer.Close(); WebViewPack.Remove(); },
             Progress = () => WebViewPack.Status,
         },
+        new Addon
+        {
+            Id = "ublock", Name = "uBlock Origin Lite (WebView)", Size = "±5 MB",
+            Desc = "Ekstensi pemblokir iklan penuh untuk jendela YouTube dan Spotify (uBlock Origin Lite MV3 dari GitHub resmi, hanya diunduh bila diminta).",
+            Installed = () => UBlockPack.Installed,
+            Install = UBlockPack.DownloadAsync,
+            Remove = () => { WebPlayer.Close(); UBlockPack.Remove(); },
+            Progress = () => UBlockPack.Status,
+        },
     };
 }
 

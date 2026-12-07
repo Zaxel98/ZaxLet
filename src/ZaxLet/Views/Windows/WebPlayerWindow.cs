@@ -100,7 +100,8 @@ public sealed class WebPlayerWindow : Window
     static System.Threading.Tasks.Task<CoreWebView2Environment> SharedEnv()
     {
         var args = "--autoplay-policy=no-user-gesture-required --enable-low-end-device-mode --disable-background-networking --disable-sync";
-        return _envTask ??= CoreWebView2Environment.CreateAsync(null, Path.Combine(Settings.Dir, "web"), new CoreWebView2EnvironmentOptions(args));
+        var opts = new CoreWebView2EnvironmentOptions(args) { AreBrowserExtensionsEnabled = true };
+        return _envTask ??= CoreWebView2Environment.CreateAsync(null, Path.Combine(Settings.Dir, "web"), opts);
     }
 
     async System.Threading.Tasks.Task InitAsync()
@@ -122,15 +123,31 @@ public sealed class WebPlayerWindow : Window
         if (_closed) return;
         var c = _wv.CoreWebView2;
         c.MemoryUsageTargetLevel = _hidden ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal;
-        await c.AddScriptToExecuteOnDocumentCreatedAsync(Script);
+        bool extLoaded = false;
+        if (UBlockPack.FindManifestDir(UBlockPack.Dir) is { } extDir)
+        {
+            try
+            {
+                var existing = await c.Profile.GetBrowserExtensionsAsync();
+                if (!System.Linq.Enumerable.Any(existing, x => x.Name.Contains("uBlock", StringComparison.OrdinalIgnoreCase)))
+                    await c.Profile.AddBrowserExtensionAsync(extDir);
+                extLoaded = true;
+            }
+            catch (Exception ex) { App.Log(ex); }
+        }
+        if (_closed) return;
+        await c.AddScriptToExecuteOnDocumentCreatedAsync(extLoaded ? ScriptCore : Script);
         if (_closed) return;
 
-        foreach (var h in AdHosts) c.AddWebResourceRequestedFilter("*://*." + h + "/*", CoreWebView2WebResourceContext.All);
-        c.WebResourceRequested += (_, e) =>
+        if (!extLoaded)
         {
-            foreach (var h in AdHosts)
-                if (e.Request.Uri.Contains(h, StringComparison.Ordinal)) { e.Response = _env.CreateWebResourceResponse(null, 403, "Blocked", ""); return; }
-        };
+            foreach (var h in AdHosts) c.AddWebResourceRequestedFilter("*://*." + h + "/*", CoreWebView2WebResourceContext.All);
+            c.WebResourceRequested += (_, e) =>
+            {
+                foreach (var h in AdHosts)
+                    if (e.Request.Uri.Contains(h, StringComparison.Ordinal)) { e.Response = _env.CreateWebResourceResponse(null, 403, "Blocked", ""); return; }
+            };
+        }
 
         // Locked shell: no other sites, popups, downloads, permission prompts, menus or browser shortcuts.
         c.NavigationStarting += (_, e) => { if (!WebHosts.IsAllowed(e.Uri)) e.Cancel = true; };
@@ -232,10 +249,34 @@ public sealed class WebPlayerWindow : Window
         _wv.Dispose();   // the last window to close ends the WebView2 browser processes: nothing of this stays under ZaxLet
     }
 
-    // Written from scratch (no extension code is copied or loaded):
-    //  ads        -> hide YouTube ad slots, click "skip" or jump an unskippable ad to its end (like uBlock Origin's job, nothing more)
-    //  nonstop    -> keep YouTube's "last activity" clock fresh and confirm "Continue watching?" (YouTube NonStop's job)
-    //  __zxPos()  -> [title, position, duration] for the island (WebNowPlaying's job; controls go through Windows media keys)
+    const string ScriptCore = """
+(() => {
+  if (window.__zx) return;
+  window.__zx = { inAd: false };
+  const yt = /(^|\.)youtube\.com$/.test(location.hostname);
+  const sp = /(^|\.)spotify\.com$/.test(location.hostname);
+  const q = (s) => document.querySelector(s);
+  if (yt) {
+    setInterval(() => {
+      window._lact = Date.now();
+      const d = q('ytmusic-you-there-renderer') || q('yt-confirm-dialog-renderer');
+      const b = d && d.querySelector('#confirm-button button,#confirm-button,button');
+      if (b) b.click();
+    }, 15000);
+  }
+  const clock = (s) => { const m = (s || '').trim().split(':').map(Number); return m.some(isNaN) ? 0 : m.reduce((a, x) => a * 60 + x, 0); };
+  window.__zxPos = () => {
+    const v = q('video') || q('audio');
+    const m = navigator.mediaSession && navigator.mediaSession.metadata;
+    const fromEl = (k) => v && isFinite(v[k]) && v[k] > 0 ? v[k] : 0;
+    const pos = sp ? clock(q('[data-testid="playback-position"]')?.textContent) || fromEl('currentTime') : fromEl('currentTime') || clock(q('[data-testid="playback-position"]')?.textContent);
+    const dur = sp ? clock(q('[data-testid="playback-duration"]')?.textContent) || fromEl('duration') : fromEl('duration') || clock(q('[data-testid="playback-duration"]')?.textContent);
+    return [m ? m.title : document.title, pos, dur];
+  };
+})();
+""";
+
+    // Fallback when uBlock extension add-on is not installed: basic YouTube ad CSS + skip + NonStop + __zxPos().
     const string Script = """
 (() => {
   if (window.__zx) return;

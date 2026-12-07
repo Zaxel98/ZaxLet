@@ -898,4 +898,27 @@ if (!miscOk) fail++;
     if (!ok) fail++;
 }
 
+// uBlock extension manifest directory resolver
+{
+    var tmpUb = Path.Combine(Path.GetTempPath(), "zx-ub-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(tmpUb);
+    try
+    {
+        bool miss = WebHosts.FindExtensionManifestDir(tmpUb) == null;
+        var sub = Path.Combine(tmpUb, "uBOLite");
+        Directory.CreateDirectory(sub);
+        File.WriteAllText(Path.Combine(sub, "manifest.json"), "{}");
+        bool nested = WebHosts.FindExtensionManifestDir(tmpUb) == sub;
+        File.WriteAllText(Path.Combine(tmpUb, "manifest.json"), "{}");
+        bool root = WebHosts.FindExtensionManifestDir(tmpUb) == tmpUb;
+        bool ok = miss && nested && root && WebHosts.FindExtensionManifestDir(Path.Combine(tmpUb, "missing")) == null;
+        Console.WriteLine(ok ? "UBLOCKPACK OK" : "UBLOCKPACK GAGAL");
+        if (!ok) fail++;
+    }
+    finally
+    {
+        try { Directory.Delete(tmpUb, true); } catch { }
+    }
+}
+
 return fail;

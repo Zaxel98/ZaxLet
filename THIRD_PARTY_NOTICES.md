@@ -21,6 +21,7 @@ These are fetched on the user's request from Settings > Add-ons, checked against
 |---|---|---|
 | LibNMeCab 0.10.1 and IPAdic dictionary | nuget.org | Kanji to romaji. Each package carries its own license terms. |
 | ffmpeg (gyan.dev build) | gyan.dev | Media tools (optional add-on). Licensed under the LGPL/GPL terms of that build. |
+| uBlock Origin Lite (uBOLite MV3) | github.com/uBlockOrigin/uBOL-home | Optional WebView2 ad-blocking extension (downloaded on user request, not bundled). Licensed under GPL-3.0. |
 
 ## Online services
 
