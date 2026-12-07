@@ -744,4 +744,23 @@ if (!miscOk) fail++;
     if (!ok) fail++;
 }
 
+// True fullscreen vs maximized windowed app (R2)
+{
+    int framed = FullscreenCheck.WS_CAPTION | FullscreenCheck.WS_THICKFRAME;
+    int popup = FullscreenCheck.WS_POPUP;
+    bool maxWithTaskbar = FullscreenCheck.IsTrueFullscreen(0, 0, 1920, 1032, 0, 0, 1920, 1080, framed, true, "Chrome_WidgetWin_1");
+    bool maxAutoHide = FullscreenCheck.IsTrueFullscreen(0, 0, 1920, 1080, 0, 0, 1920, 1080, framed, true, "Chrome_WidgetWin_1");
+    bool maxCustomChrome = FullscreenCheck.IsTrueFullscreen(0, 0, 1920, 1080, 0, 0, 1920, 1080, 0, true, "ApplicationFrameWindow");
+    bool stretchedFramed = FullscreenCheck.IsTrueFullscreen(0, 0, 1920, 1080, 0, 0, 1920, 1080, framed, false, "Notepad");
+    bool borderlessFs = FullscreenCheck.IsTrueFullscreen(0, 0, 1920, 1080, 0, 0, 1920, 1080, popup, false, "UnrealWindow");
+    bool f11Browser = FullscreenCheck.IsTrueFullscreen(0, 0, 1920, 1080, 0, 0, 1920, 1080, popup, true, "Chrome_WidgetWin_1");
+    bool secondMonFs = FullscreenCheck.IsTrueFullscreen(-1920, 0, 0, 1080, -1920, 0, 0, 1080, popup, false, "UnityWndClass");
+    bool secondMonMax = FullscreenCheck.IsTrueFullscreen(-1920, 0, 0, 1080, -1920, 0, 0, 1080, framed, true, "CabinetWClass");
+    bool desktop = FullscreenCheck.IsTrueFullscreen(0, 0, 1920, 1080, 0, 0, 1920, 1080, popup, false, "Progman");
+    bool ok = !maxWithTaskbar && !maxAutoHide && !maxCustomChrome && !stretchedFramed
+        && borderlessFs && f11Browser && secondMonFs && !secondMonMax && !desktop;
+    Console.WriteLine(ok ? "FULLSCREEN OK" : "FULLSCREEN GAGAL");
+    if (!ok) fail++;
+}
+
 return fail;

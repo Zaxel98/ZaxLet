@@ -51,7 +51,7 @@ static class Native
     [DllImport("user32.dll", SetLastError = true)] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
     [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int attr, out Rect r, int size);
 
-    public const int GWL_EXSTYLE = -20, WS_EX_TOOLWINDOW = 0x80, WS_EX_TOPMOST = 0x00000008;
+    public const int GWL_STYLE = -16, GWL_EXSTYLE = -20, WS_EX_TOOLWINDOW = 0x80, WS_EX_TOPMOST = 0x00000008;
     public static readonly IntPtr HWND_TOPMOST = new(-1), HWND_NOTOPMOST = new(-2);
     public const uint SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010;
 
@@ -78,6 +78,7 @@ static class Native
     [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MonitorInfo mi);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out Point p);
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
 
@@ -93,7 +94,7 @@ static class Native
     /// <summary>True while the Alt key (left/right) is held down, in any application.</summary>
     public static bool AltDown() => (GetAsyncKeyState(0x12) & 0x8000) != 0;
 
-    /// <summary>True if the active window (not ours / desktop / taskbar) covers the entire primary monitor.</summary>
+    /// <summary>True if the active window (not ours / desktop / taskbar / maximized) is in true fullscreen on the island's monitor.</summary>
     public static bool ForegroundFullscreenOnPrimary(System.Drawing.Rectangle? on = null)
     {
         var h = GetForegroundWindow();
@@ -102,13 +103,17 @@ static class Native
         if (pid == Environment.ProcessId) return false;
         var sb = new System.Text.StringBuilder(64);
         GetClassName(h, sb, 64);
-        if (sb.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "XamlExplorerHostIslandWindow") return false;
         var b = on ?? System.Windows.Forms.Screen.PrimaryScreen.Bounds;   // monitor where the island is located
-        var mon = MonitorFromPoint(new Point { X = b.Left + 1, Y = b.Top + 1 }, 2);
+        var mon = MonitorFromPoint(new Point { X = b.Left + b.Width / 2, Y = b.Top + b.Height / 2 }, 2);
         if (MonitorFromWindow(h, 2) != mon) return false;
         var mi = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-        if (!GetMonitorInfo(mon, ref mi) || !GetWindowRect(h, out var r)) return false;
-        return r.Left <= mi.Monitor.Left && r.Top <= mi.Monitor.Top && r.Right >= mi.Monitor.Right && r.Bottom >= mi.Monitor.Bottom;
+        if (!GetMonitorInfo(mon, ref mi)) return false;
+        if (DwmGetWindowAttribute(h, 9, out var r, Marshal.SizeOf<Rect>()) != 0 && !GetWindowRect(h, out r)) return false;
+        int style = GetWindowLong(h, GWL_STYLE);
+        return FullscreenCheck.IsTrueFullscreen(
+            r.Left, r.Top, r.Right, r.Bottom,
+            mi.Monitor.Left, mi.Monitor.Top, mi.Monitor.Right, mi.Monitor.Bottom,
+            style, IsZoomed(h), sb.ToString());
     }
 
     public static Rect? ForegroundBounds()
