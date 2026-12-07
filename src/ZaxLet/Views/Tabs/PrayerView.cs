@@ -13,7 +13,7 @@ public sealed class PrayerView : TabView
 {
     public override string Key => "prayer";
     public override string Glyph => "";
-    public override string Label => "Sholat";
+    public override string Label => "Langit";
     public override bool CenterV => true;
     public override double H => 228;
 

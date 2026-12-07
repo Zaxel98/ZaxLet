@@ -1002,5 +1002,6 @@ public static class Strings
         ["Pilih untuk diseret bersama"] = "Select to drag together",
         ["{0} file tidak ditemukan di disk dan dilewati"] = "{0} missing file(s) skipped",
         ["Klik untuk ganti sisa / total durasi"] = "Click to toggle remaining / total duration",
+        ["Langit"] = "Sky",
     };
 }

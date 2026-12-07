@@ -23,7 +23,7 @@ public partial class IslandWindow : Window
     public static readonly Dictionary<string, (string Glyph, string Label)> TabMeta = new()
     {
         ["music"] = ("", "Media"), ["usage"] = ("", "AI"), ["monitor"] = ("", "Monitor"),
-        ["calendar"] = ("", "Hari ini"), ["prayer"] = ("", "Sholat"), ["shelf"] = ("", "Shelf"),
+        ["calendar"] = ("", "Hari ini"), ["prayer"] = ("", "Langit"), ["shelf"] = ("", "Shelf"),
         ["tools"] = ("", "Tangkap"), ["timer"] = ("", "Timer"),
         ["toolbox"] = ("\uE71D", "Tools"),
         ["settings"] = ("", "Atur"),

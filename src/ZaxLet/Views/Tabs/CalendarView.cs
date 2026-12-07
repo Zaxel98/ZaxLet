@@ -78,14 +78,13 @@ public sealed class CalendarView : TabView
     public override void OnShow()
     {
         _c.Changed += OnChanged;
-        WeatherService.I.Changed += OnChanged;
         _sel = DateOnly.FromDateTime(DateTime.Now);
         _first = new DateTime(_sel.Year, _sel.Month, 1);
         _ = _c.LoadHolidaysAsync();
         Render();
     }
 
-    public override void OnHide() { _c.Changed -= OnChanged; WeatherService.I.Changed -= OnChanged; }
+    public override void OnHide() => _c.Changed -= OnChanged;
 
     void OnChanged() => Dispatcher.BeginInvoke(Render);
 
@@ -136,7 +135,7 @@ public sealed class CalendarView : TabView
 
         // right panel
         _head.Text = LongDate(_sel);
-        _city.Text = st.City + (WeatherService.I.Summary is { Length: > 0 } wx ? " · " + wx : "");
+        _city.Text = st.City;
         bool hol = st.ShowHolidays;
         var info = hol && _c.Holidays.TryGetValue(_sel, out var hn) ? L.F("Libur: {0}", hn) : L.T("Tidak ada acara.");
         if (hol && !_c.Holidays.ContainsKey(_sel) && _c.NextHoliday(_sel) is { } nx)
