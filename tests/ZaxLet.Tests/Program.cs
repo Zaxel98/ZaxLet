@@ -710,4 +710,20 @@ if (!miscOk) fail++;
     if (Array.TrueForAll(cases, c => c.Ok)) Console.WriteLine($"SHARE/WEB/SIG OK ({cases.Length})");
 }
 
+// Multi-monitor Per-Monitor V2 DPI layout (R4)
+{
+    var r100 = IslandLayout.ComputeWindowRect(0, 0, 1920, 0, 1920, 1.0, 100, 0, 640, true);
+    var r125 = IslandLayout.ComputeWindowRect(0, 0, 1920, 0, 1920, 1.25, 100, 0, 640, true);
+    var r150 = IslandLayout.ComputeWindowRect(1920, 0, 2560, 1920, 4480, 1.5, 100, 0, 640, true);
+    var rLeft = IslandLayout.ComputeWindowRect(-1920, 0, 1920, -1920, 0, 1.0, 100, 0, 640, false);
+    var rClamp = IslandLayout.ComputeWindowRect(-1920, 0, 1920, -1920, 0, 1.25, 100, -600, 640, true);
+    bool ok = r100.PxWidth == 720 && r100.PxLeft == 600
+        && r125.PxWidth == 900 && r125.PxLeft == 510
+        && r150.PxWidth == 1080 && r150.PxLeft == 1920 + 1280 - 540
+        && rLeft.PxLeft == -960 - rLeft.PxWidth / 2 && rLeft.PxTop == 0
+        && rClamp.PxLeft >= -1920 - 60;
+    Console.WriteLine(ok ? "ISLANDLAYOUT OK" : $"ISLANDLAYOUT GAGAL r100={r100} r125={r125} r150={r150} rLeft={rLeft}");
+    if (!ok) fail++;
+}
+
 return fail;

@@ -34,6 +34,7 @@
     <Compile Include="..\..\src\ZaxLet\Core\Calc.cs" Link="Calc.cs" />
     <Compile Include="..\..\src\ZaxLet\Services\Tools\ToolOps*.cs" Link="%(Filename)%(Extension)" />
     <Compile Include="..\..\src\ZaxLet\Core\PillVisibility.cs" Link="PillVisibility.cs" />
+    <Compile Include="..\..\src\ZaxLet\Core\IslandLayout.cs" Link="IslandLayout.cs" />
     <Compile Include="..\..\src\ZaxLet\Services\Media\PlayStats.cs" Link="PlayStats.cs" />
     <Compile Include="..\..\src\ZaxLet\Services\System\IdleContext.cs" Link="IdleContext.cs" />
     <Compile Include="..\..\src\ZaxLet\Services\Life\WeatherParse.cs" Link="WeatherParse.cs" />

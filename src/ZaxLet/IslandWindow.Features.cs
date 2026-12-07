@@ -471,10 +471,22 @@ public partial class IslandWindow
     void OsdPoll()
     {
         {   // pill rect in screen pixels for YieldService
-            var dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+            double scale = Native.MonitorDpiScale(Scr.Bounds);
             // CLOSED pill size: an open panel covers many buttons, but that is the user's choice and must not make the island yield
-            double w = _idleFull.W * Zoom, h = _idleFull.H * Zoom, x0 = Left + (Width - w) / 2;
-            _pillPx = ((int)(x0 * dpi), (int)(Top * dpi), (int)((x0 + w) * dpi), (int)((Top + h) * dpi));
+            double w = _idleFull.W * Zoom * scale, h = _idleFull.H * Zoom * scale;
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            double x0, y0;
+            if (hwnd != IntPtr.Zero && Native.GetWindowRect(hwnd, out var wr))
+            {
+                x0 = wr.Left + (wr.Right - wr.Left - w) / 2.0;
+                y0 = wr.Top;
+            }
+            else
+            {
+                x0 = (Left + Width / 2.0) * scale - w / 2.0;
+                y0 = Top * scale;
+            }
+            _pillPx = ((int)x0, (int)y0, (int)(x0 + w), (int)(y0 + h));
         }
         if (!Settings.Cur.OsdOn || _snooze) return;
         var v = AudioEndpoint.Volume();

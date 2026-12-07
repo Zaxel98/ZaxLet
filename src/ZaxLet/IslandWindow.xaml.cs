@@ -284,9 +284,16 @@ public partial class IslandWindow : Window
         bool want = false;
         if (Settings.Cur.AltGhost && Native.AltDown() && Native.GetCursorPos(out var pt))
         {
-            var dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
-            double x = pt.X / dpi, y = pt.Y / dpi, x0 = Left + (Width - Pill.ActualWidth * Zoom) / 2 - Flare * Zoom;
-            want = x >= x0 && x <= x0 + (Pill.ActualWidth + 2 * Flare) * Zoom && y >= Top && y <= Top + Pill.ActualHeight * Zoom;
+            var hwnd = new WindowInteropHelper(this).Handle;
+            double scale = Native.MonitorDpiScale(Scr.Bounds);
+            if (hwnd != IntPtr.Zero && Native.GetWindowRect(hwnd, out var wr))
+            {
+                double winW = wr.Right - wr.Left;
+                double pillPx = Pill.ActualWidth * Zoom * scale;
+                double flarePx = Flare * Zoom * scale;
+                double x0 = wr.Left + (winW - pillPx) / 2.0 - flarePx;
+                want = pt.X >= x0 && pt.X <= x0 + pillPx + 2 * flarePx && pt.Y >= wr.Top && pt.Y <= wr.Top + Pill.ActualHeight * Zoom * scale;
+            }
         }
         if (want == _ghost) return;
         _ghost = want;
@@ -300,31 +307,45 @@ public partial class IslandWindow : Window
     WF.Screen Scr { get { var a = WF.Screen.AllScreens; var i = Settings.Cur.MonitorIdx; return i > 0 && i < a.Length ? a[i] : WF.Screen.PrimaryScreen; } }
 
     double Zoom => _userScale.ScaleX;
+    bool _inDpiChange;
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        if (_inDpiChange) return;
+        _inDpiChange = true;
+        try { ApplyScale(); BuildShape(); }
+        finally { _inDpiChange = false; }
+    }
 
     /// <summary>Island size: user-chosen percent, or automatic by screen width (1536 DIP = 100%). Window is widened enough so the open panel isn't clipped.</summary>
-    void ApplyScale()
-    {
-        int p = Settings.Cur.IslandScale;
-        double z = p <= 0 ? Math.Clamp(Scr.Bounds.Width / VisualTreeHelper.GetDpi(this).DpiScaleX / 1536.0, .85, 1.25) : Math.Clamp(p, 75, 130) / 100.0;
-        _userScale.ScaleX = _userScale.ScaleY = z;
-        Width = Math.Max(720, (OpenW + 2 * Flare) * z + 40);
-        Height = Math.Max(460, (TabH + TabBarH + 80) * z);
-        PositionTop();
-    }
+    void ApplyScale() => PositionTop();
 
     void PositionTop(double? pillW = null)
     {
         var b = Scr.Bounds;
         var wa = Scr.WorkingArea;
-        double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
-        double w = (pillW ?? (_open ? OpenW : (_idle.W > 0 ? _idle.W : Pill.Width))) * Zoom;
-        if (Settings.Cur.IslandShape != "pill") w += 2 * Flare * Zoom;
-        double half = w / 2.0;
-        double minCx = wa.Left / dpi + half, maxCx = wa.Right / dpi - half;
-        double cx = (b.Left + b.Width / 2.0 + Math.Clamp(Settings.Cur.IslandOffsetX, -600, 600)) / dpi;
-        cx = minCx <= maxCx ? Math.Clamp(cx, minCx, maxCx) : (minCx + maxCx) / 2.0;
-        Left = cx - Width / 2.0;   // center of chosen monitor + offset (pixels to DIP), clamped to work area
-        Top = b.Top / dpi;
+        double scale = Native.MonitorDpiScale(b);
+        double pw = pillW ?? (_open ? OpenW : (_idle.W > 0 ? _idle.W : Pill.Width));
+        var rect = IslandLayout.ComputeWindowRect(
+            b.Left, b.Top, b.Width, wa.Left, wa.Right, scale,
+            Settings.Cur.IslandScale, Settings.Cur.IslandOffsetX, pw,
+            Settings.Cur.IslandShape != "pill", OpenW, TabH, TabBarH, Flare);
+        _userScale.ScaleX = _userScale.ScaleY = rect.Zoom;
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd != IntPtr.Zero)
+        {
+            Width = rect.DipWidth;
+            Height = rect.DipHeight;
+            Native.SetWindowPos(hwnd, IntPtr.Zero, rect.PxLeft, rect.PxTop, rect.PxWidth, rect.PxHeight, Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
+        }
+        else
+        {
+            Width = rect.DipWidth;
+            Height = rect.DipHeight;
+            Left = rect.PxLeft / scale;
+            Top = rect.PxTop / scale;
+        }
     }
 
     // ---------- pill shape: concave shoulders at top like a notch ----------
@@ -576,13 +597,17 @@ public partial class IslandWindow : Window
     {
         if (_capturing) return;
         Native.GetCursorPos(out var pt);
-        var dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        double scale = Native.MonitorDpiScale(Scr.Bounds);
         var sb = Scr.Bounds;
-        double cx = (Left + Width / 2.0) * dpi, top = sb.Top;
-        double halfW = (_peek ? Pill.ActualWidth * Zoom / 2 + 8 : 100) * dpi;
+        var hwnd = new WindowInteropHelper(this).Handle;
+        double cx = hwnd != IntPtr.Zero && Native.GetWindowRect(hwnd, out var wr)
+            ? (wr.Left + wr.Right) / 2.0
+            : sb.Left + sb.Width / 2.0;
+        double top = sb.Top;
+        double halfW = _peek ? Pill.ActualWidth * Zoom * scale / 2.0 + 8 * scale : 100 * scale;
         bool inX = Math.Abs(pt.X - cx) <= halfW;
         if (!_peek && pt.Y <= top + 2 && pt.Y >= top - 2 && inX) { _peek = true; SyncVisible(); RefreshIdle(); }
-        else if (_peek && !(inX && pt.Y <= top + (Pill.ActualHeight * Zoom + 8) * dpi)) { _peek = false; SyncVisible(); }
+        else if (_peek && !(inX && pt.Y <= top + (Pill.ActualHeight * Zoom + 8) * scale)) { _peek = false; SyncVisible(); }
     }
 
     // ---------- idle ----------
