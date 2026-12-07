@@ -799,4 +799,21 @@ if (!miscOk) fail++;
     if (!ok) fail++;
 }
 
+// Discord status for new user vs disconnected session (R9)
+{
+    L.Init("id");
+    var dNew = DiscordStatus.Describe(false, false, false, false, false, "", "", "");
+    var dRun = DiscordStatus.Describe(false, false, false, true, false, "", "", "");
+    var dVoice = DiscordStatus.Describe(true, true, true, true, true, "General", "Budi", "");
+    var dIdle = DiscordStatus.Describe(true, true, true, true, false, "", "", "");
+    var dDisc = DiscordStatus.Describe(true, false, true, false, false, "", "", "");
+    bool ok = dNew.Text == "Discord tidak berjalan" && !dNew.IsDisconnected && !dNew.IsConnected
+        && dRun.Text == "Discord berjalan" && !dRun.IsDisconnected
+        && dVoice.Text == "Voice: General  ·  Budi" && dVoice.IsConnected
+        && dIdle.Text == "Tidak sedang di voice channel" && dIdle.IsConnected
+        && dDisc.Text == "Terputus" && dDisc.IsDisconnected;
+    Console.WriteLine(ok ? "DISCORDSTATUS OK" : $"DISCORDSTATUS GAGAL new={dNew.Text} run={dRun.Text} disc={dDisc.Text}");
+    if (!ok) fail++;
+}
+
 return fail;

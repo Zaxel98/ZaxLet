@@ -220,14 +220,21 @@ public sealed class AppsView : TabView
             row.Children.Add(b);
         }
 
+        DiscordDisplay? discordDisp = null;
+        if (app == "discord")
+        {
+            var rpc = DiscordRpc.I;
+            var disp = DiscordStatus.Describe(DiscordRpc.Configured, rpc.Connected, rpc.EverConnected, DiscordRpc.IsDiscordRunning(), rpc.InVoice, rpc.Channel, rpc.Speaking, rpc.LastError);
+            discordDisp = disp;
+            var st = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
+            st.Children.Add(new System.Windows.Shapes.Ellipse { Width = 9, Height = 9, Fill = disp.IsConnected && rpc.InVoice ? UI.Good : disp.IsDisconnected ? UI.Warn : UI.Faint, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
+            st.Children.Add(UI.T(disp.Text, 12.5, disp.IsConnected && rpc.InVoice ? UI.Fg : UI.Dim, disp.IsConnected && rpc.InVoice));
+            sp.Children.Add(st);
+        }
+
         if (app == "discord" && DiscordRpc.Configured)
         {
             var rpc = DiscordRpc.I;
-            // voice channel status + state-dependent buttons (local Discord RPC)
-            var st = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
-            st.Children.Add(new System.Windows.Shapes.Ellipse { Width = 9, Height = 9, Fill = rpc.InVoice ? UI.Good : UI.Faint, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
-            st.Children.Add(UI.T(!rpc.Connected ? rpc.Status : rpc.InVoice ? "Voice: " + rpc.Channel + (rpc.Speaking.Length > 0 ? "  ·  " + rpc.Speaking : "") : "Tidak sedang di voice channel", 12.5, rpc.InVoice ? UI.Fg : UI.Dim, rpc.InVoice));
-            sp.Children.Add(st);
             RBtn(rpc.Muted ? "Mic mati" : "Mic", "", rpc.Muted, () => _ = rpc.SetMute(!rpc.Muted));
             RBtn(rpc.Deaf ? "Deafen aktif" : "Deafen", "", rpc.Deaf, () => _ = rpc.SetDeaf(!rpc.Deaf));
             if (rpc.InVoice) RBtn("Keluar VC", "", false, () => _ = rpc.Leave(), UI.BadBg);
@@ -253,7 +260,7 @@ public sealed class AppsView : TabView
         }
         sp.Children.Add(row);
         var hint = UI.T(app == "discord"
-            ? (DiscordRpc.Configured ? "Terhubung lewat RPC lokal Discord." : "Tombol memfokuskan Discord sebentar lalu menekan pintasan bawaannya. Keluar VC dan status voice butuh sambungan sekali (ketuk Keluar VC).")
+            ? discordDisp.Value.Hint
             : "Tab Meet harus menjadi tab aktif di jendela Chrome/Edge; ZaxLet memindahkan fokus sebentar lalu mengembalikannya.", 11, UI.Faint);
         hint.TextWrapping = TextWrapping.Wrap; hint.Margin = new Thickness(0, 10, 0, 0);
         sp.Children.Add(hint);

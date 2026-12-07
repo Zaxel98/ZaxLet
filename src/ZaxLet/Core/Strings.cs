@@ -994,5 +994,10 @@ public static class Strings
         // PRD 7 Des Fase 1
         ["Sematkan island"] = "Pin island",
         ["Lepas sematan island"] = "Unpin island",
+        ["Discord tidak berjalan"] = "Discord is not running",
+        ["Discord berjalan"] = "Discord is running",
+        ["Terputus"] = "Disconnected",
+        ["Buka aplikasi Discord desktop untuk memakai kontrol di sini."] = "Open the Discord desktop app to use these controls.",
+        ["Sambungan ke Discord terputus. Buka kembali Discord untuk menyambung ulang."] = "Connection to Discord was lost. Reopen Discord to reconnect.",
     };
 }

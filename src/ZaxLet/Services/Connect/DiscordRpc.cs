@@ -21,8 +21,16 @@ public sealed class DiscordRpc
     public static readonly DiscordRpc I = new();
     public event Action Changed;
     public bool Connected, InVoice, Muted, Deaf;
-    public string Channel = "", Status = L.T("Belum diatur");
+    public bool EverConnected { get; private set; }
+    public string Channel = "", Status = L.T("Discord tidak berjalan"), LastError = "";
     public static bool Configured => !string.IsNullOrWhiteSpace(Settings.Cur.DiscordClientId) && !string.IsNullOrWhiteSpace(Settings.Cur.DiscordSecret);
+    string _lastNotifySig = "";
+
+    public static bool IsDiscordRunning()
+    {
+        try { return System.Diagnostics.Process.GetProcessesByName("Discord").Length > 0; }
+        catch { return false; }
+    }
 
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
     const string Redirect = "http://localhost";
@@ -45,7 +53,13 @@ public sealed class DiscordRpc
     /// <summary>Delete token (re-authorize on next connection).</summary>
     public void ResetToken() { try { File.Delete(Path.Combine(Settings.Dir, "discord-token.json")); } catch { } }
 
-    void Notify() => System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => Changed?.Invoke());
+    void Notify()
+    {
+        var sig = $"{Connected}|{InVoice}|{Muted}|{Deaf}|{EverConnected}|{Channel}|{Speaking}|{Status}|{LastError}";
+        if (sig == _lastNotifySig) return;
+        _lastNotifySig = sig;
+        System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => Changed?.Invoke());
+    }
 
     async Task Loop()
     {
@@ -53,10 +67,12 @@ public sealed class DiscordRpc
         {
             try
             {
-                if (!Configured) { Status = L.T("Isi Client ID dan Secret di Pengaturan > Aplikasi"); Notify(); }
-                else { await Session(); }
+                LastError = "";
+                if (!Configured) { Status = L.T(IsDiscordRunning() ? "Belum diatur" : "Discord tidak berjalan"); Notify(); }
+                else { await Session(); Status = L.T(EverConnected ? "Terputus" : (IsDiscordRunning() ? "Discord berjalan" : "Discord tidak berjalan")); }
             }
-            catch (Exception ex) { Status = ex is TimeoutException ? L.T("Discord belum terbuka") : ex.Message; }
+            catch (TimeoutException) { LastError = ""; Status = L.T(EverConnected ? "Terputus" : "Discord tidak berjalan"); }
+            catch (Exception ex) { LastError = ex.Message; Status = EverConnected ? L.T("Terputus") : ex.Message; }
             Connected = InVoice = false; Channel = ""; _chId = ""; lock (_names) { _speak.Clear(); } Speaking = ""; Notify();   // subscriptions drop along with the pipe
             await Task.Delay(5000);
         }
@@ -83,7 +99,7 @@ public sealed class DiscordRpc
             if (tok == null || tok.Expires < DateTime.UtcNow.AddMinutes(5)) tok = await Obtain(tok);
             await Command("AUTHENTICATE", new { access_token = tok.Access });
             foreach (var evt in new[] { "VOICE_CHANNEL_SELECT", "VOICE_SETTINGS_UPDATE" }) await Command("SUBSCRIBE", new { }, evt);
-            Connected = true; Status = L.T("Tersambung ke Discord");
+            Connected = true; EverConnected = true; LastError = ""; Status = L.T("Tersambung ke Discord");
             await Refresh();
             await reader;   // finishes when Discord closes the pipe
         }

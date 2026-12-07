@@ -50,6 +50,7 @@
     <Compile Include="..\..\src\ZaxLet\Services\Ai\BurnRate.cs" Link="BurnRate.cs" />
     <Compile Include="..\..\src\ZaxLet\Services\Life\ReminderLogic.cs" Link="ReminderLogic.cs" />
     <Compile Include="..\..\src\ZaxLet\Services\Connect\ShareRules.cs" Link="ShareRules.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Connect\DiscordStatus.cs" Link="DiscordStatus.cs" />
     <Compile Include="..\..\src\ZaxLet\Services\Media\WebHosts.cs" Link="WebHosts.cs" />
   </ItemGroup>
 
