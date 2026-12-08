@@ -20,8 +20,9 @@ public sealed class WebPlayerWindow : Window
     static readonly System.Collections.Generic.Dictionary<string, WebPlayerWindow> Wins = new();
     static System.Threading.Tasks.Task<CoreWebView2Environment> _envTask;   // one environment for every window
 
-    // Third-party ad hosts only. First-party YouTube/Spotify ad endpoints stay open: blocking them triggers YouTube's anti-adblock wall.
+    // Third-party ad hosts + YouTube ad-only endpoints (Brave Shields / EasyList noop rules).
     static readonly string[] AdHosts = { "doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.com" };
+    static readonly string[] YtAdPaths = { "/pagead/", "/api/stats/ads", "/ptracking", "/get_midroll_info" };
 
     sealed record Snap(string Title, YtProgress.Reading R, DateTime At);
     volatile Snap _snap;
@@ -123,7 +124,6 @@ public sealed class WebPlayerWindow : Window
         if (_closed) return;
         var c = _wv.CoreWebView2;
         c.MemoryUsageTargetLevel = _hidden ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal;
-        bool extLoaded = false;
         if (UBlockPack.FindManifestDir(UBlockPack.Dir) is { } extDir)
         {
             try
@@ -131,7 +131,6 @@ public sealed class WebPlayerWindow : Window
                 var existing = await c.Profile.GetBrowserExtensionsAsync();
                 if (!System.Linq.Enumerable.Any(existing, x => x.Name.Contains("uBlock", StringComparison.OrdinalIgnoreCase)))
                     await c.Profile.AddBrowserExtensionAsync(extDir);
-                extLoaded = true;
             }
             catch (Exception ex) { App.Log(ex); }
         }
@@ -140,10 +139,14 @@ public sealed class WebPlayerWindow : Window
         if (_closed) return;
 
         foreach (var h in AdHosts) c.AddWebResourceRequestedFilter("*://*." + h + "/*", CoreWebView2WebResourceContext.All);
+        foreach (var p in YtAdPaths) c.AddWebResourceRequestedFilter("*://*.youtube.com" + p + "*", CoreWebView2WebResourceContext.All);
         c.WebResourceRequested += (_, e) =>
         {
+            var uri = e.Request.Uri;
+            foreach (var p in YtAdPaths)
+                if (uri.Contains(p, StringComparison.Ordinal)) { e.Response = _env.CreateWebResourceResponse(Stream.Null, 200, "OK", "Content-Type: text/plain"); return; }
             foreach (var h in AdHosts)
-                if (e.Request.Uri.Contains(h, StringComparison.Ordinal)) { e.Response = _env.CreateWebResourceResponse(null, 403, "Blocked", ""); return; }
+                if (uri.Contains(h, StringComparison.Ordinal)) { e.Response = _env.CreateWebResourceResponse(null, 403, "Blocked", ""); return; }
         };
 
         // Locked shell: no other sites, popups, downloads, permission prompts, menus or browser shortcuts.
@@ -255,35 +258,48 @@ public sealed class WebPlayerWindow : Window
   const sp = /(^|\.)spotify\.com$/.test(location.hostname);
   const q = (s) => document.querySelector(s);
   if (yt) {
-    const prune = (o) => {
-      if (!o || typeof o !== 'object') return o;
-      for (const k of ['adPlacements', 'playerAds', 'adSlots', 'adBreakHeartbeatParams'])
-        if (k in o) delete o[k];
+    const AD_KEYS = ['adPlacements', 'playerAds', 'adSlots', 'adBreakHeartbeatParams'];
+    const prune = (o, depth = 0) => {
+      if (!o || typeof o !== 'object' || depth > 4) return o;
+      for (const k of AD_KEYS) if (k in o) delete o[k];
+      if (o.auxiliaryUi?.messageRenderers?.enforcementMessageViewModel)
+        delete o.auxiliaryUi.messageRenderers.enforcementMessageViewModel;
+      if (o.playerResponse && typeof o.playerResponse === 'object') prune(o.playerResponse, depth + 1);
       return o;
     };
-    let initResp = prune(window.ytInitialPlayerResponse);
-    try {
-      Object.defineProperty(window, 'ytInitialPlayerResponse', {
-        configurable: true,
-        get: () => initResp,
-        set: (v) => { initResp = prune(v); }
-      });
-    } catch {}
+    const trapProp = (name) => {
+      let val = prune(window[name]);
+      try {
+        Object.defineProperty(window, name, {
+          configurable: true,
+          get: () => val,
+          set: (v) => { val = prune(v); }
+        });
+      } catch {}
+    };
+    trapProp('ytInitialPlayerResponse');
+    trapProp('ytInitialData');
     const origParse = JSON.parse;
     JSON.parse = function () {
       const r = origParse.apply(this, arguments);
-      if (r && typeof r === 'object' && ('adPlacements' in r || 'playerAds' in r || 'adSlots' in r)) prune(r);
+      if (r && typeof r === 'object' && ('adPlacements' in r || 'playerAds' in r || 'adSlots' in r || 'playerResponse' in r)) prune(r);
       return r;
     };
+    const origResJson = Response.prototype.json;
+    if (origResJson) {
+      Response.prototype.json = async function () {
+        const data = await origResJson.apply(this, arguments);
+        return prune(data);
+      };
+    }
     const origFetch = window.fetch;
     if (origFetch) {
-      window.fetch = async function (input, init) {
+      window.fetch = async function (input) {
         const res = await origFetch.apply(this, arguments);
         try {
           const url = typeof input === 'string' ? input : (input && input.url) || '';
-          if (url.includes('/youtubei/v1/player') || url.includes('/youtubei/v1/next')) {
-            const txt = await res.clone().text();
-            const data = origParse(txt);
+          if (url.includes('/youtubei/v1/player') || url.includes('/youtubei/v1/next') || url.includes('/youtubei/v1/reel/')) {
+            const data = origParse(await res.clone().text());
             prune(data);
             return new Response(JSON.stringify(data), { status: res.status, statusText: res.statusText, headers: res.headers });
           }
@@ -294,7 +310,8 @@ public sealed class WebPlayerWindow : Window
     const st = document.createElement('style');
     st.textContent = '#masthead-ad,#player-ads,ytd-ad-slot-renderer,ytd-in-feed-ad-layout-renderer,ytd-banner-promo-renderer,'
       + 'ytd-statement-banner-renderer,ytd-display-ad-renderer,ytd-promoted-sparkles-web-renderer,ytd-companion-slot-renderer,'
-      + 'ytd-action-companion-ad-renderer,ytd-promoted-video-renderer,.ytp-ad-overlay-container,.ytp-ad-text-overlay,.ytp-ad-module{display:none!important}';
+      + 'ytd-action-companion-ad-renderer,ytd-promoted-video-renderer,ytd-enforcement-message-view-model,'
+      + '.ytp-ad-overlay-container,.ytp-ad-text-overlay,.ytp-ad-module{display:none!important}';
     const addCss = () => (document.head || document.documentElement).appendChild(st);
     if (document.documentElement) addCss(); else document.addEventListener('DOMContentLoaded', addCss, { once: true });
     setInterval(() => {
