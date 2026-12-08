@@ -99,6 +99,13 @@ public class MainActivity extends Activity {
         accBtn = small(Ui.button(this, "Aktifkan", false, v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
         accRow.addView(accBtn, new LinearLayout.LayoutParams(-2, -2));
         ac.addView(accRow, Ui.gap(this, 8));
+        Switch remoteCtrl = new Switch(this);
+        remoteCtrl.setText("Kontrol jarak jauh dari PC (bawaan mati)");
+        remoteCtrl.setTextColor(Ui.TEXT);
+        remoteCtrl.setTextSize(14);
+        remoteCtrl.setChecked(Net.sp.getBoolean("remote_ctrl", false));
+        remoteCtrl.setOnCheckedChangeListener((btn, on) -> Net.sp.edit().putBoolean("remote_ctrl", on).apply());
+        ac.addView(remoteCtrl, Ui.gap(this, 6));
         Switch autoAud = new Switch(this);
         autoAud.setText("Mulai audio otomatis saat aplikasi dibuka");
         autoAud.setTextColor(Ui.TEXT);

@@ -14,8 +14,8 @@ namespace ZaxLet;
 public static class PhoneAudio
 {
     const int Rate = 48000, BytesPerMs = Rate * 4 / 1000, Slots = 96, SlotBytes = 8192, Done = 1;
-    const int MinPrebufferMs = 120, MaxPrebufferMs = 400, PrebufferStepUpMs = 40, PrebufferStepDownMs = 20;
-    const int HighWatermarkGapMs = 250, SoftGapMs = 100, StablePeriodMs = 60_000, LogIntervalMs = 5000;
+    const int MinPrebufferMs = 120, MaxPrebufferMs = 280, PrebufferStepUpMs = 40, PrebufferStepDownMs = 20;
+    const int HighWatermarkGapMs = 120, SoftGapMs = 100, StablePeriodMs = 15_000, LogIntervalMs = 5000;
     const int PendCap = 131072; // 128 KB (> 680 ms, multiple of 4) to hold prebuffer before waveOutRestart
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)] struct Fmt { public short Tag, Ch; public int Rate, Avg; public short Align, Bits, Cb; }

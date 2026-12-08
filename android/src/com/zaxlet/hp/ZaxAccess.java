@@ -37,7 +37,7 @@ public class ZaxAccess extends AccessibilityService {
     @Override public void onInterrupt() { }
 
     void perform(JSONObject o) {
-        if (o == null) return;
+        if (o == null || Net.sp == null || !Net.sp.getBoolean("remote_ctrl", false)) return;
         String t = o.optString("t", "");
         if ("key".equals(t)) {
             String k = o.optString("k", "");
@@ -45,6 +45,8 @@ public class ZaxAccess extends AccessibilityService {
             else if ("home".equals(k)) performGlobalAction(GLOBAL_ACTION_HOME);
             else if ("recents".equals(k)) performGlobalAction(GLOBAL_ACTION_RECENTS);
             else if ("notifications".equals(k)) performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS);
+            else if ("enter".equals(k)) sendEditKey(true);
+            else if ("backspace".equals(k)) sendEditKey(false);
             return;
         }
         if ("text".equals(t)) {
@@ -106,6 +108,30 @@ public class ZaxAccess extends AccessibilityService {
             Bundle args = new Bundle();
             args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, next);
             focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+        } finally {
+            if (focused != null) focused.recycle();
+            root.recycle();
+        }
+    }
+
+    private void sendEditKey(boolean enter) {
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null) return;
+        AccessibilityNodeInfo focused = null;
+        try {
+            focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+            if (focused == null || !focused.isEditable()) return;
+            if (enter) {
+                if (Build.VERSION.SDK_INT >= 30)
+                    focused.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId());
+            } else {
+                CharSequence cur = focused.isShowingHintText() ? null : focused.getText();
+                if (cur != null && cur.length() > 0) {
+                    Bundle args = new Bundle();
+                    args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, cur.subSequence(0, cur.length() - 1));
+                    focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+                }
+            }
         } finally {
             if (focused != null) focused.recycle();
             root.recycle();

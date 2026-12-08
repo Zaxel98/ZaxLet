@@ -97,6 +97,10 @@ public sealed class ScreenWindow : Window
         AddBtn("Kembali", "back");
         AddBtn("Beranda", "home");
         AddBtn("Terbaru", "recents");
+        var discBtn = UI.Btn(UI.T("Putus", 12, UI.Bad, true), () => { PhoneScreen.Disconnect(); Close(); }, UI.Card, 8, new Thickness(10, 4, 10, 4));
+        discBtn.Margin = new Thickness(0, 0, 6, 0);
+        discBtn.Focusable = false;
+        btns.Children.Add(discBtn);
         DockPanel.SetDock(btns, Dock.Left);
         bar.Children.Add(btns);
 
@@ -120,6 +124,22 @@ public sealed class ScreenWindow : Window
 
         _textTimer.Tick += (_, _) => FlushText();
         TextInput += OnTextInput;
+        PreviewKeyDown += (_, e) =>
+        {
+            string k = e.Key switch
+            {
+                Key.Enter => "enter",
+                Key.Back => "backspace",
+                Key.Tab => "tab",
+                Key.Escape => "back",
+                Key.Up => "up",
+                Key.Down => "down",
+                Key.Left => "left",
+                Key.Right => "right",
+                _ => null,
+            };
+            if (k != null) { FlushText(); SendKey(k); e.Handled = true; }
+        };
         SourceInitialized += (_, _) => { int on = 1; DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref on, sizeof(int)); };
         Closed += (_, _) =>
         {

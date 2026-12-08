@@ -131,6 +131,7 @@ public sealed class ShareServer
         }
         catch (Exception ex) { App.Log(ex); _tls = null; TlsPort = 0; }
         _ = Task.Run(DetectTailscale);
+        UdpMedia.Start();
         // test hook: write URLs to the file pointed to by env var (inactive normally)
         if (Environment.GetEnvironmentVariable("ZAXLET_URL_FILE") is { Length: > 0 } f) File.WriteAllText(f, Url + "\n" + CamPageUrl);
         RunChanged?.Invoke();
@@ -150,6 +151,7 @@ public sealed class ShareServer
 
     public void Stop()
     {
+        UdpMedia.Stop();
         _l?.Stop(); _l = null; _tls?.Stop(); _tls = null;
         (Stream S, System.Threading.SemaphoreSlim Lock)[] ctl;
         lock (_ctl) { ctl = _ctl.Values.ToArray(); _ctl.Clear(); }

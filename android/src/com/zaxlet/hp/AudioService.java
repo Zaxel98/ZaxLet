@@ -37,6 +37,7 @@ public class AudioService extends Service {
     private ScreenStream screenStream;
     private AudioRecord rec;
     private Ws ws;
+    private UdpAudio udp;
     private AudioManager am;
     private WifiManager.WifiLock wifiLock;
     private Thread audThread;
@@ -235,6 +236,10 @@ public class AudioService extends Service {
                 w.sock.setTcpNoDelay(true);
                 // Opus: small buffer so network stalls are noticed immediately and stale packets are dropped in the queue (instead of piling up 8 s in the kernel and bursting); PCM needs a large buffer
                 w.sock.setSendBufferSize(enc != null ? 4096 : 65536);
+                if (enc != null) {
+                    if (udp == null) udp = new UdpAudio();
+                    udp.open(Net.active, Net.sp.getString("t", ""));
+                }
                 backoff = 1000;
                 everConnected = true;
                 synchronized (qLock) {
@@ -317,6 +322,7 @@ public class AudioService extends Service {
                     enc = null;
                 }
                 if (w != null) try { w.close(); } catch (Exception ignored) { }
+                if (udp != null) udp.close();
             }
             if (stopping) break;
             if (immediateReconnect) continue;
@@ -356,7 +362,7 @@ public class AudioService extends Service {
                 if (pkt != null) {
                     produced = true;
                     long t0 = SystemClock.elapsedRealtime();
-                    w.sendBinary(pkt, pkt.length);
+                    if (udp == null || !udp.send(pkt)) w.sendBinary(pkt, pkt.length);
                     long dt = SystemClock.elapsedRealtime() - t0;
                     synchronized (qLock) {
                         sentFrames++;

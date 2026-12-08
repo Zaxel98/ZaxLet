@@ -51,6 +51,7 @@ final class ScreenStream {
     private ImageReader reader;
     private VirtualDisplay vdisplay;
     private Bitmap reusableBmp;
+    private final ByteArrayOutputStream jpgBuf = new ByteArrayOutputStream(65536);
 
     private Thread sendThread;
     private volatile Ws ws;
@@ -180,11 +181,11 @@ final class ScreenStream {
                 cropped = Bitmap.createBitmap(reusableBmp, 0, 0, w, h);
                 src = cropped;
             }
-            ByteArrayOutputStream baos = new ByteArrayOutputStream(65536);
-            src.compress(Bitmap.CompressFormat.JPEG, QUALITIES[level], baos);
+            jpgBuf.reset();
+            src.compress(Bitmap.CompressFormat.JPEG, QUALITIES[level], jpgBuf);
             if (cropped != null) cropped.recycle();
 
-            byte[] jpeg = baos.toByteArray();
+            byte[] jpeg = jpgBuf.toByteArray();
             synchronized (frameLock) {
                 capN++;
                 latestFrame = jpeg;
@@ -281,10 +282,11 @@ final class ScreenStream {
                         }
                     }
 
-                    if (dt > 0 && !stopping && ws == w) {
+                    long sleepMs = Math.max(0, 80 - dt);
+                    if (sleepMs > 0 && !stopping && ws == w) {
                         synchronized (wake) {
                             if (!stopping && ws == w) {
-                                try { wake.wait(dt); } catch (InterruptedException e) { return; }
+                                try { wake.wait(sleepMs); } catch (InterruptedException e) { return; }
                             }
                         }
                     }
