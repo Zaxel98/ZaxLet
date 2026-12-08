@@ -136,18 +136,15 @@ public sealed class WebPlayerWindow : Window
             catch (Exception ex) { App.Log(ex); }
         }
         if (_closed) return;
-        await c.AddScriptToExecuteOnDocumentCreatedAsync(extLoaded ? ScriptCore : Script);
+        await c.AddScriptToExecuteOnDocumentCreatedAsync(Script);
         if (_closed) return;
 
-        if (!extLoaded)
+        foreach (var h in AdHosts) c.AddWebResourceRequestedFilter("*://*." + h + "/*", CoreWebView2WebResourceContext.All);
+        c.WebResourceRequested += (_, e) =>
         {
-            foreach (var h in AdHosts) c.AddWebResourceRequestedFilter("*://*." + h + "/*", CoreWebView2WebResourceContext.All);
-            c.WebResourceRequested += (_, e) =>
-            {
-                foreach (var h in AdHosts)
-                    if (e.Request.Uri.Contains(h, StringComparison.Ordinal)) { e.Response = _env.CreateWebResourceResponse(null, 403, "Blocked", ""); return; }
-            };
-        }
+            foreach (var h in AdHosts)
+                if (e.Request.Uri.Contains(h, StringComparison.Ordinal)) { e.Response = _env.CreateWebResourceResponse(null, 403, "Blocked", ""); return; }
+        };
 
         // Locked shell: no other sites, popups, downloads, permission prompts, menus or browser shortcuts.
         c.NavigationStarting += (_, e) => { if (!WebHosts.IsAllowed(e.Uri)) e.Cancel = true; };
@@ -249,46 +246,55 @@ public sealed class WebPlayerWindow : Window
         _wv.Dispose();   // the last window to close ends the WebView2 browser processes: nothing of this stays under ZaxLet
     }
 
-    const string ScriptCore = """
-(() => {
-  if (window.__zx) return;
-  window.__zx = { inAd: false };
-  const yt = /(^|\.)youtube\.com$/.test(location.hostname);
-  const sp = /(^|\.)spotify\.com$/.test(location.hostname);
-  const q = (s) => document.querySelector(s);
-  if (yt) {
-    setInterval(() => {
-      window._lact = Date.now();
-      const d = q('ytmusic-you-there-renderer') || q('yt-confirm-dialog-renderer');
-      const b = d && d.querySelector('#confirm-button button,#confirm-button,button');
-      if (b) b.click();
-    }, 15000);
-  }
-  const clock = (s) => { const m = (s || '').trim().split(':').map(Number); return m.some(isNaN) ? 0 : m.reduce((a, x) => a * 60 + x, 0); };
-  window.__zxPos = () => {
-    const v = q('video') || q('audio');
-    const m = navigator.mediaSession && navigator.mediaSession.metadata;
-    const fromEl = (k) => v && isFinite(v[k]) && v[k] > 0 ? v[k] : 0;
-    const pos = sp ? clock(q('[data-testid="playback-position"]')?.textContent) || fromEl('currentTime') : fromEl('currentTime') || clock(q('[data-testid="playback-position"]')?.textContent);
-    const dur = sp ? clock(q('[data-testid="playback-duration"]')?.textContent) || fromEl('duration') : fromEl('duration') || clock(q('[data-testid="playback-duration"]')?.textContent);
-    return [m ? m.title : document.title, pos, dur];
-  };
-})();
-""";
-
-    // Fallback when uBlock extension add-on is not installed: basic YouTube ad CSS + skip + NonStop + __zxPos().
+    // Combined with uBlock Origin Lite DNR: YouTube JSON ad-pruning, cosmetic CSS hiding, 150ms fallback skipper, NonStop, and __zxPos().
     const string Script = """
 (() => {
   if (window.__zx) return;
-  const z = window.__zx = { inAd: false };
+  const z = window.__zx = { inAd: false, wasMuted: false };
   const yt = /(^|\.)youtube\.com$/.test(location.hostname);
   const sp = /(^|\.)spotify\.com$/.test(location.hostname);
   const q = (s) => document.querySelector(s);
   if (yt) {
+    const prune = (o) => {
+      if (!o || typeof o !== 'object') return o;
+      for (const k of ['adPlacements', 'playerAds', 'adSlots', 'adBreakHeartbeatParams'])
+        if (k in o) delete o[k];
+      return o;
+    };
+    let initResp = prune(window.ytInitialPlayerResponse);
+    try {
+      Object.defineProperty(window, 'ytInitialPlayerResponse', {
+        configurable: true,
+        get: () => initResp,
+        set: (v) => { initResp = prune(v); }
+      });
+    } catch {}
+    const origParse = JSON.parse;
+    JSON.parse = function () {
+      const r = origParse.apply(this, arguments);
+      if (r && typeof r === 'object' && ('adPlacements' in r || 'playerAds' in r || 'adSlots' in r)) prune(r);
+      return r;
+    };
+    const origFetch = window.fetch;
+    if (origFetch) {
+      window.fetch = async function (input, init) {
+        const res = await origFetch.apply(this, arguments);
+        try {
+          const url = typeof input === 'string' ? input : (input && input.url) || '';
+          if (url.includes('/youtubei/v1/player') || url.includes('/youtubei/v1/next')) {
+            const txt = await res.clone().text();
+            const data = origParse(txt);
+            prune(data);
+            return new Response(JSON.stringify(data), { status: res.status, statusText: res.statusText, headers: res.headers });
+          }
+        } catch {}
+        return res;
+      };
+    }
     const st = document.createElement('style');
     st.textContent = '#masthead-ad,#player-ads,ytd-ad-slot-renderer,ytd-in-feed-ad-layout-renderer,ytd-banner-promo-renderer,'
       + 'ytd-statement-banner-renderer,ytd-display-ad-renderer,ytd-promoted-sparkles-web-renderer,ytd-companion-slot-renderer,'
-      + '.ytp-ad-overlay-container,.ytp-ad-text-overlay{display:none!important}';
+      + 'ytd-action-companion-ad-renderer,ytd-promoted-video-renderer,.ytp-ad-overlay-container,.ytp-ad-text-overlay,.ytp-ad-module{display:none!important}';
     const addCss = () => (document.head || document.documentElement).appendChild(st);
     if (document.documentElement) addCss(); else document.addEventListener('DOMContentLoaded', addCss, { once: true });
     setInterval(() => {
@@ -296,12 +302,12 @@ public sealed class WebPlayerWindow : Window
       const v = q('video');
       if (!p || !v) return;
       if (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting')) {
-        z.inAd = true;
-        const b = q('.ytp-skip-ad-button,.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-ad-skip-button-container button');
+        if (!z.inAd) { z.inAd = true; z.wasMuted = v.muted; v.muted = true; }
+        const b = q('.ytp-skip-ad-button,.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-ad-skip-button-container button,.ytp-skip-ad-button__text');
         if (b) b.click();
         else if (isFinite(v.duration) && v.duration > 0) { v.playbackRate = 16; v.currentTime = Math.max(0, v.duration - 0.05); }
-      } else if (z.inAd) { z.inAd = false; if (v.playbackRate === 16) v.playbackRate = 1; }
-    }, 500);
+      } else if (z.inAd) { z.inAd = false; if (v.playbackRate === 16) v.playbackRate = 1; v.muted = z.wasMuted; }
+    }, 150);
     setInterval(() => {
       window._lact = Date.now();
       const d = q('ytmusic-you-there-renderer') || q('yt-confirm-dialog-renderer');
