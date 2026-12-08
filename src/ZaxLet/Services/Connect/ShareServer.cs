@@ -112,7 +112,16 @@ public sealed class ShareServer
     public string CertFp => _cert?.GetCertHashString(HashAlgorithmName.SHA256).ToLowerInvariant() ?? "";
     /// <summary>Pairing link for phone app: both addresses (LAN first, then Tailscale), token, and certificate fingerprint.</summary>
     public string PairLink => $"zaxlet://pair?lan={LanIp()}&ts={TailIp}&tp={TlsPort}&t={Token}&f={CertFp}";
-    public string ApkUrl => $"http://{LanIp() ?? "127.0.0.1"}:{Port}/zaxlet.apk";   // no token: plain HTTP APK download must not leak the token
+    // no token: plain HTTP APK download must not leak the token
+    public string ApkUrl
+    {
+        get
+        {
+            bool useTail = TailIp != null && (Settings.Cur.ShareQr == "tailscale" || DevicesSnapshot().Any(d => d.Online && IPAddress.TryParse(d.Ip, out var ip) && IsTailscale(ip)));
+            var host = useTail ? TailIp : (LanIp() ?? TailIp ?? "127.0.0.1");
+            return $"http://{host}:{Port}/zaxlet.apk";
+        }
+    }
     public string MjpegUrl => $"http://127.0.0.1:{Port}/cam.mjpg?t={Token}";
     public string CamPageUrl => CamUrl(Settings.Cur.ShareQr == "tailscale" && TailIp != null ? TailIp : LanIp() ?? "127.0.0.1");
 
