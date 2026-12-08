@@ -43,20 +43,20 @@ public static class UBlockPack
             http.DefaultRequestHeaders.UserAgent.ParseAdd("ZaxLet/1.4");
             Status = L.T("Mencari rilis uBlock..."); progress();
             using var relDoc = JsonDocument.Parse(await http.GetStringAsync(LatestApi));
-            string assetUrl = null;
+            string assetUrl = null, fallbackUrl = null;
             if (relDoc.RootElement.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
             {
                 foreach (var a in assets.EnumerateArray())
                 {
                     var name = a.TryGetProperty("name", out var nm) ? nm.GetString() ?? "" : "";
-                    if (name.EndsWith(".chromium.mv3.zip", StringComparison.OrdinalIgnoreCase)
-                        && a.TryGetProperty("browser_download_url", out var dl) && dl.ValueKind == JsonValueKind.String)
-                    {
-                        assetUrl = dl.GetString();
-                        break;
-                    }
+                    if (!a.TryGetProperty("browser_download_url", out var dl) || dl.ValueKind != JsonValueKind.String) continue;
+                    if (name.EndsWith(".edge.zip", StringComparison.OrdinalIgnoreCase)) { assetUrl = dl.GetString(); break; }
+                    if (fallbackUrl == null && (name.EndsWith(".chromium.zip", StringComparison.OrdinalIgnoreCase)
+                        || name.EndsWith(".chromium.mv3.zip", StringComparison.OrdinalIgnoreCase)))
+                        fallbackUrl = dl.GetString();
                 }
             }
+            assetUrl ??= fallbackUrl;
             if (string.IsNullOrEmpty(assetUrl)) throw new InvalidDataException(L.T("Paket uBlock Origin Lite tidak ditemukan di rilis terbaru."));
 
             using (var resp = await http.GetAsync(assetUrl, HttpCompletionOption.ResponseHeadersRead))
