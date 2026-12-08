@@ -25,7 +25,7 @@ public sealed class CalendarView : TabView
 
     static readonly Brush TaskRed = UI.B("#CCFF6161"), DoneRed = UI.B("#55FF6161");   // incomplete tasks = bright red, all done = dim red
     readonly CalendarService _c = CalendarService.I;
-    readonly TextBlock _head = UI.T("", 13, null, true), _city = UI.T("", 11.5, UI.Dim), _month = UI.T("", 13, null, true);
+    readonly TextBlock _head = UI.T("", 13, null, true), _month = UI.T("", 13, null, true);
     readonly Grid _grid = new();
     readonly TextBlock _info = new() { Foreground = UI.Dim, FontSize = 11.5, TextWrapping = TextWrapping.Wrap };
     readonly StackPanel _tasks = new();
@@ -61,18 +61,13 @@ public sealed class CalendarView : TabView
         body.Children.Add(left);
         body.Children.Add(new Border { Width = 1, Background = UI.Track, Margin = new Thickness(0, 2, 0, 2) }.At(0, 1));
 
-        // right: selected date + city + Tugas/Rutin toggle, info, list, bottom input/actions
+        // right: selected date + Tugas/Rutin toggle, info, list, bottom input/actions
         var right = UI.Rows(0, 0, -1, 0);
         right.Margin = new Thickness(14, 0, 0, 0);
         var topRow = UI.Cols(-1, 0);
-        var top = new StackPanel { Orientation = Orientation.Horizontal };
-        top.Children.Add(_head);
-        var pin = UI.Icon("", 11, UI.Dim);
-        pin.Margin = new Thickness(8, 0, 3, 0);
-        top.Children.Add(pin);
-        _city.MaxWidth = 90;
-        top.Children.Add(_city);
-        topRow.Children.Add(top);
+        _head.VerticalAlignment = VerticalAlignment.Center;
+        _head.Margin = new Thickness(0, 0, 8, 0);
+        topRow.Children.Add(_head);
 
         _taskSeg = UI.Btn(_taskSegT, () => { _routineMode = false; _routineForm = false; Render(); }, UI.AccentBg, 7, new Thickness(8, 2, 8, 2));
         _routineSeg = UI.Btn(_routineSegT, () => { _routineMode = true; Render(); }, Brushes.Transparent, 7, new Thickness(8, 2, 8, 2));
@@ -179,7 +174,6 @@ public sealed class CalendarView : TabView
 
         // right panel
         _head.Text = LongDate(_sel);
-        _city.Text = st.City;
 
         _taskSeg.Background = _routineMode ? Brushes.Transparent : UI.AccentBg;
         _taskSegT.Foreground = _routineMode ? UI.Dim : UI.Fg;
