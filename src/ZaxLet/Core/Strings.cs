@@ -1079,6 +1079,8 @@ public static class Strings
         ["Jalankan"] = "Run",
         ["Izinkan HP mengontrol PC (bawaan mati)"] = "Allow phone to control PC (off by default)",
         ["Layar PC dibagikan · klik untuk putus"] = "PC screen shared · click to disconnect",
+        ["Audio PC dibagikan · klik untuk putus"] = "PC audio shared · click to disconnect",
+        ["Layar & audio PC dibagikan · klik untuk putus"] = "PC screen & audio shared · click to disconnect",
         ["Putus"] = "Disconnect",
     };
 }

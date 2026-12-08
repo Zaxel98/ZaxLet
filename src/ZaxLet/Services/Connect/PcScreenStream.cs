@@ -19,6 +19,7 @@ public static class PcScreenStream
     static CancellationTokenSource _cts;
     static readonly ImageCodecInfo JpegCodec = ImageCodecInfo.GetImageEncoders().First(c => c.MimeType == "image/jpeg");
 
+    public static event Action Changed;
     public static bool Active { get { lock (Clients) return Clients.Count > 0; } }
 
     public static void DisconnectAll()
@@ -27,15 +28,18 @@ public static class PcScreenStream
         lock (Clients) { list = Clients.ToArray(); Clients.Clear(); }
         try { _cts?.Cancel(); } catch { }
         foreach (var s in list) { try { s.Dispose(); } catch { } }
+        if (list.Length > 0) Changed?.Invoke();
     }
 
     public static async Task HandleSocket(Stream ns)
     {
+        bool first;
         lock (Clients)
         {
             Clients.Add(ns);
-            if (Clients.Count == 1) IslandWindow.Instance?.Alert(L.T("Layar PC dibagikan · klik untuk putus"), 8, DisconnectAll, false);
+            first = Clients.Count == 1;
         }
+        if (first) Changed?.Invoke();
         var cts = new CancellationTokenSource();
         _cts = cts;
         var sendTask = Task.Run(() => SendLoop(ns, cts.Token), cts.Token);
@@ -66,7 +70,9 @@ public static class PcScreenStream
         finally
         {
             cts.Cancel();
-            lock (Clients) Clients.Remove(ns);
+            bool last;
+            lock (Clients) last = Clients.Remove(ns) && Clients.Count == 0;
+            if (last) Changed?.Invoke();
             try { await sendTask; } catch { }
         }
     }

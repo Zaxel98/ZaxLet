@@ -231,6 +231,8 @@ public partial class IslandWindow : Window
         MediaService.I.Changed += _onMedia;
         TimerService.I.Tick += RefreshIdle;
         UsageService.I.Changed += _onUsage;
+        PcScreenStream.Changed += _onUsage;
+        PcAudioOut.Changed += _onUsage;
         Settings.Applied += OnSettingsApplied;
         SystemEvents.DisplaySettingsChanged += _onDisplay;
 
@@ -271,6 +273,8 @@ public partial class IslandWindow : Window
             MediaService.I.Changed -= _onMedia;
             TimerService.I.Tick -= RefreshIdle;
             UsageService.I.Changed -= _onUsage;
+            PcScreenStream.Changed -= _onUsage;
+            PcAudioOut.Changed -= _onUsage;
             Settings.Applied -= OnSettingsApplied;
             SystemEvents.DisplaySettingsChanged -= _onDisplay;
             if (_onDiscord != null) DiscordRpc.I.Changed -= _onDiscord;
@@ -1022,7 +1026,15 @@ public partial class IslandWindow : Window
             if (DateTime.Now < _alertUntil) { text = _alert; br = UI.Accent; }
             else _alert = null;
         }
-        if (_fs && !FsMusicOn || (text == null && shownRows > 0)) text = null;   // notifications replace timer/lyrics: idle stays single-line
+        string shareText = (PcScreenStream.Active, PcAudioOut.Active) switch
+        {
+            (true, true) => L.T("Layar & audio PC dibagikan · klik untuk putus"),
+            (true, false) => L.T("Layar PC dibagikan · klik untuk putus"),
+            (false, true) => L.T("Audio PC dibagikan · klik untuk putus"),
+            _ => null,
+        };
+        if (text == null && shareText != null) { text = shareText; br = UI.Accent; }
+        if ((_fs && !FsMusicOn && shareText == null) || (text == null && shownRows > 0)) text = null;   // notifications replace timer/lyrics: idle stays single-line
         else if (text == null && TimerService.I.Running)
             text = (TimerService.I.Mode == TMode.Stopwatch ? "Stopwatch " : "Timer ") + UI.Clock(TimerService.I.Value);
         if ((!_fs || FsMusicOn) && text == null && shownRows == 0 && s.MusicLyrics && s.IdleLyrics && ms.Playing && ms.Lyrics.Count > 0)   // lyrics turned off = idle lyrics off too

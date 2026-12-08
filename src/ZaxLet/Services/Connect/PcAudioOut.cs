@@ -12,11 +12,15 @@ public static class PcAudioOut
 {
     static readonly List<Stream> Clients = new();
 
+    public static event Action Changed;
+    public static bool Active { get { lock (Clients) return Clients.Count > 0; } }
+
     public static void DisconnectAll()
     {
         Stream[] list;
         lock (Clients) { list = Clients.ToArray(); Clients.Clear(); }
         foreach (var s in list) { try { s.Dispose(); } catch { } }
+        if (list.Length > 0) Changed?.Invoke();
     }
 
     public static async Task HandleSocket(Stream ns)
@@ -37,7 +41,9 @@ public static class PcAudioOut
             try { sig.Release(); } catch { }
         }
 
-        lock (Clients) Clients.Add(ns);
+        bool first;
+        lock (Clients) { Clients.Add(ns); first = Clients.Count == 1; }
+        if (first) Changed?.Invoke();
         AudioFlow.I.Acquire();
         AudioFlow.I.Tap += OnTap;
         using var cts = new CancellationTokenSource();
@@ -55,7 +61,9 @@ public static class PcAudioOut
         {
             AudioFlow.I.Tap -= OnTap;
             AudioFlow.I.Release();
-            lock (Clients) Clients.Remove(ns);
+            bool last;
+            lock (Clients) last = Clients.Remove(ns) && Clients.Count == 0;
+            if (last) Changed?.Invoke();
         }
     }
 }

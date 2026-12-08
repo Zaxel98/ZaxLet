@@ -73,7 +73,7 @@ public partial class IslandWindow
 
     /// <summary>Something is active on the island (music, notification, timer, meeting, focus, recording): used by "only when active" mode.</summary>
     bool HasActivity() => _open || MediaService.I.Playing || _rows.Count > 0 || _alert != null && DateTime.Now < _alertUntil
-        || TimerService.I.Running || CaptureService.Recording;
+        || TimerService.I.Running || CaptureService.Recording || PcScreenStream.Active || PcAudioOut.Active;
 
     bool FsMusicOn => _fsApp && Settings.Cur.FsMusic && MediaService.I.Playing;
 
@@ -425,6 +425,14 @@ public partial class IslandWindow
             _alertAction = null; _alertUntil = DateTime.MinValue;
             RefreshIdle();
             try { a(); } catch (Exception ex) { App.Log(ex); }
+            return true;
+        }
+        // only the sharing line disconnects: the rest of the pill still opens the island
+        if (Row2.IsMouseOver && (_alert == null || DateTime.Now >= _alertUntil) && (PcScreenStream.Active || PcAudioOut.Active))
+        {
+            PcScreenStream.DisconnectAll();
+            PcAudioOut.DisconnectAll();
+            RefreshIdle();
             return true;
         }
         return false;
