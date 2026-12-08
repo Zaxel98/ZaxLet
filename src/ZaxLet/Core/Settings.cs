@@ -154,6 +154,7 @@ public sealed class Settings
     public string ShowMode { get; set; } = "always";           // always | activity (only when active) | hidden (until opened from tray)
     public bool FsMusic { get; set; }                          // song and lyrics stay visible above fullscreen apps (click-through)
     public int MonitorIdx { get; set; }                        // 0 = primary monitor
+    public bool AllowPhoneControlPc { get; set; } = false;     // remote control of PC from phone (OFF by default)
     public bool AllMonitors { get; set; } = false;             // true = show an island on every connected monitor simultaneously
     public string MiniClock { get; set; } = "off";             // off | clock | date: small clock pill when island yields to avoid covering another app's buttons
     public string PerfShow { get; set; } = "off";              // off | game (when fullscreen app is in foreground) | on: RivaTuner-style performance overlay

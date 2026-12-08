@@ -152,6 +152,8 @@ public sealed class ShareServer
     public void Stop()
     {
         UdpMedia.Stop();
+        PcScreenStream.DisconnectAll();
+        PcAudioOut.DisconnectAll();
         _l?.Stop(); _l = null; _tls?.Stop(); _tls = null;
         (Stream S, System.Threading.SemaphoreSlim Lock)[] ctl;
         lock (_ctl) { ctl = _ctl.Values.ToArray(); _ctl.Clear(); }
@@ -363,11 +365,20 @@ public sealed class ShareServer
                     else await Send(ns, 403, "text/plain", "forbidden");
                     return;
                 }
-                if (!q.TryGetValue("t", out var tok) || string.IsNullOrEmpty(Token) || tok != Token) { await Send(ns, 403, "text/plain", "forbidden"); return; }
+                if (ShareRules.IsRateLimited(remote)) { await Send(ns, 429, "text/plain", "terlalu banyak percobaan"); return; }
+                bool hasCookie = !string.IsNullOrEmpty(Token) && hdr.TryGetValue("cookie", out var ckHdr) && ckHdr.Contains("zaxlet_sess=" + SessionHash(Token));
+                if (!hasCookie && (!q.TryGetValue("t", out var tok) || string.IsNullOrEmpty(Token) || tok != Token))
+                {
+                    ShareRules.RecordAuthFailure(remote);
+                    await Send(ns, 403, "text/plain", "forbidden");
+                    return;
+                }
+                ShareRules.ResetAuthFailures(remote);
                 var dev = Touch(q.GetValueOrDefault("d"), hdr.GetValueOrDefault("user-agent"), remote, q.GetValueOrDefault("dn"));
                 if (dev?.Blocked == true) { await Send(ns, 403, "text/plain", "perangkat diblokir"); return; }
 
                 if (rq[0] == "GET" && path == "/") await Send(ns, 200, "text/html; charset=utf-8", Page());
+                else if (rq[0] == "GET" && path == "/remote") await SendRemotePage(ns);
                 else if (rq[0] == "GET" && path == "/ping") await Send(ns, 200, "text/plain", "ok");
                 else if (rq[0] == "GET" && path == "/ctl" && hdr.TryGetValue("sec-websocket-key", out var ck) && dev != null) await CtlSocket(ns, ck, dev);
                 else if (rq[0] == "GET" && path == "/shelf.json")
@@ -378,6 +389,8 @@ public sealed class ShareServer
                 else if (rq[0] == "GET" && path == "/aud/ws" && hdr.TryGetValue("sec-websocket-key", out var ak)) await AudSocket(ns, ak);
                 else if (rq[0] == "GET" && path == "/aud/opus" && hdr.TryGetValue("sec-websocket-key", out var aok)) await AudOpusSocket(ns, aok);
                 else if (rq[0] == "GET" && path == "/scr/ws" && hdr.TryGetValue("sec-websocket-key", out var sk)) await ScrSocket(ns, sk);
+                else if (rq[0] == "GET" && path == "/pc/scr/ws" && hdr.TryGetValue("sec-websocket-key", out var psk)) await PcScrSocket(ns, psk);
+                else if (rq[0] == "GET" && path == "/pc/aud/ws" && hdr.TryGetValue("sec-websocket-key", out var pak)) await PcAudSocket(ns, pak);
                 else if (rq[0] == "GET" && path == "/cam.mjpg") await Mjpeg(ns, c);
                 else if (rq[0] == "GET" && path == "/cam.jpg" && PhoneCam.Latest is { } jpg) await Send(ns, 200, "image/jpeg", jpg);
                 else if (rq[0] == "GET" && path.StartsWith("/d/") && int.TryParse(path[3..], out var idx)) await Download(ns, idx);
@@ -531,6 +544,32 @@ public sealed class ShareServer
     }
 
     // phone screen -> PC (JPEG/info/err) and PC -> HP (touch/key/text controls)
+    static string SessionHash(string token) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("zaxlet-sess:" + token))).ToLowerInvariant()[..24];
+
+    async Task SendRemotePage(Stream ns)
+    {
+        var html = "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>" + Css + "canvas{width:100%;background:#000;border-radius:10px}</style></head><body><h1>ZaxLet Remote PC</h1><canvas id='cv'></canvas><button class='b g' id='dc'>Putus</button><script>const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/pc/scr/ws');ws.binaryType='blob';ws.onmessage=async e=>{const b=await createImageBitmap(e.data);cv.width=b.width;cv.height=b.height;ctx.drawImage(b,0,0);b.close();};cv.onclick=e=>{const r=cv.getBoundingClientRect();ws.send(JSON.stringify({t:'tap',x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height}));};document.getElementById('dc').onclick=()=>ws.close();</script></body></html>";
+        var b = Encoding.UTF8.GetBytes(html);
+        var hdr = $"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {b.Length}\r\nSet-Cookie: zaxlet_sess={SessionHash(Token)}; HttpOnly; SameSite=Strict; Path=/\r\nConnection: close\r\n\r\n";
+        await ns.WriteAsync(Encoding.ASCII.GetBytes(hdr));
+        await ns.WriteAsync(b);
+    }
+
+    static async Task PcScrSocket(Stream ns, string key)
+    {
+        var accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+        await ns.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"));
+        await PcScreenStream.HandleSocket(ns);
+    }
+
+    static async Task PcAudSocket(Stream ns, string key)
+    {
+        var accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+        await ns.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"));
+        await PcAudioOut.HandleSocket(ns);
+    }
+
     static async Task ScrSocket(Stream ns, string key)
     {
         var accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));

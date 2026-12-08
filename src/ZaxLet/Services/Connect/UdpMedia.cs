@@ -62,45 +62,8 @@ public static class UdpMedia
         }
     }
 
-    public static byte[] DeriveKey(string token) =>
-        SHA256.HashData(Encoding.UTF8.GetBytes("zaxlet-udp-audio:" + (token ?? "")));
+    public static byte[] EncryptPacket(string token, long seq, byte[] opus) => ShareRules.EncryptUdpPacket(token, seq, opus);
 
-    public static byte[] EncryptPacket(string token, long seq, byte[] opus)
-    {
-        var key = DeriveKey(token);
-        var nonce = RandomNumberGenerator.GetBytes(12);
-        var aad = new byte[12];
-        Buffer.BlockCopy(Magic, 0, aad, 0, 4);
-        BinaryPrimitives.WriteInt64LittleEndian(aad.AsSpan(4, 8), seq);
-        var pkt = new byte[12 + 12 + opus.Length + 16];
-        Buffer.BlockCopy(aad, 0, pkt, 0, 12);
-        Buffer.BlockCopy(nonce, 0, pkt, 12, 12);
-        using var gcm = new AesGcm(key, 16);
-        gcm.Encrypt(nonce, opus, pkt.AsSpan(24, opus.Length), pkt.AsSpan(24 + opus.Length, 16), aad);
-        return pkt;
-    }
-
-    public static bool TryDecryptPacket(string token, ref long lastSeq, byte[] pkt, out byte[] opus)
-    {
-        opus = null;
-        if (pkt == null || pkt.Length <= 40) return false;
-        if (pkt[0] != Magic[0] || pkt[1] != Magic[1] || pkt[2] != Magic[2] || pkt[3] != Magic[3]) return false;
-        long seq = BinaryPrimitives.ReadInt64LittleEndian(pkt.AsSpan(4, 8));
-        if (seq <= lastSeq) return false;
-        var key = DeriveKey(token);
-        var aad = pkt.AsSpan(0, 12);
-        var nonce = pkt.AsSpan(12, 12);
-        int cipherLen = pkt.Length - 40;
-        var plain = new byte[cipherLen];
-        var tag = pkt.AsSpan(24 + cipherLen, 16);
-        try
-        {
-            using var gcm = new AesGcm(key, 16);
-            gcm.Decrypt(nonce, pkt.AsSpan(24, cipherLen), tag, plain, aad);
-            lastSeq = seq;
-            opus = plain;
-            return true;
-        }
-        catch { return false; }
-    }
+    public static bool TryDecryptPacket(string token, ref long lastSeq, byte[] pkt, out byte[] opus) =>
+        ShareRules.TryDecryptUdpPacket(token, ref lastSeq, pkt, out opus);
 }

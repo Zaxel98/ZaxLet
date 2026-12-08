@@ -1077,5 +1077,8 @@ public static class Strings
         ["Tambah file…"] = "Add files…",
         ["Buka hasil"] = "Open result",
         ["Jalankan"] = "Run",
+        ["Izinkan HP mengontrol PC (bawaan mati)"] = "Allow phone to control PC (off by default)",
+        ["Layar PC dibagikan · klik untuk putus"] = "PC screen shared · click to disconnect",
+        ["Putus"] = "Disconnect",
     };
 }

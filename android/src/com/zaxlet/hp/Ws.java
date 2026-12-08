@@ -84,5 +84,35 @@ final class Ws {
         return op == 1 ? new String(d, "UTF-8") : "";
     }
 
+    /** Reads one frame payload as raw bytes (up to 2 MB); returns empty array on ping/control, null on close. */
+    byte[] readBinary() throws IOException {
+        int b0 = in.read();
+        if (b0 < 0) return null;
+        int op = b0 & 15;
+        int b1 = in.read();
+        if (b1 < 0) return null;
+        int l = b1 & 0x7F;
+        long len = l;
+        if (l == 126) {
+            int hi = in.read(), lo = in.read();
+            if (hi < 0 || lo < 0) return null;
+            len = (hi << 8) | lo;
+        } else if (l == 127) {
+            len = 0;
+            for (int i = 0; i < 8; i++) {
+                int b = in.read();
+                if (b < 0) return null;
+                len = (len << 8) | b;
+            }
+        }
+        if (len < 0 || len > 2 * 1024 * 1024) return null;
+        byte[] d = new byte[(int) len];
+        int got = 0;
+        while (got < len) { int r = in.read(d, got, (int) len - got); if (r < 0) return null; got += r; }
+        if (op == 8) return null;
+        if (op == 9) { send(10, d, 0, d.length); return new byte[0]; }
+        return d;
+    }
+
     void close() { closed = true; try { sock.close(); } catch (Exception e) { } }
 }

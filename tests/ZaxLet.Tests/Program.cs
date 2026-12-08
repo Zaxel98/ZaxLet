@@ -1004,4 +1004,29 @@ if (!miscOk) fail++;
     if (!ok) fail++;
 }
 
+// R20: UDP AES-GCM round-trip + tamper/replay rejection, per-IP rate limiter, PcInput default-off gate
+{
+    var tok = "tok1234567890";
+    var pkt1 = ShareRules.EncryptUdpPacket(tok, 1, new byte[] { 1, 2, 3, 4 });
+    long lastSeq = 0;
+    bool dec1 = ShareRules.TryDecryptUdpPacket(tok, ref lastSeq, pkt1, out var out1) && out1.SequenceEqual(new byte[] { 1, 2, 3, 4 }) && lastSeq == 1;
+    bool replay = ShareRules.TryDecryptUdpPacket(tok, ref lastSeq, pkt1, out _); // must reject replay seq <= lastSeq
+    var tampered = (byte[])pkt1.Clone();
+    tampered[^1] ^= 0xFF;
+    bool tamper = ShareRules.TryDecryptUdpPacket(tok, ref lastSeq, tampered, out _);
+
+    var ip = System.Net.IPAddress.Parse("192.168.1.99");
+    ShareRules.ResetAuthFailures(ip);
+    for (int k = 0; k < 10; k++) ShareRules.RecordAuthFailure(ip, 1000);
+    bool limited = ShareRules.IsRateLimited(ip, 2000);
+    bool expired = !ShareRules.IsRateLimited(ip, 70_000);
+    ShareRules.ResetAuthFailures(ip);
+
+    bool gateOff = !ShareRules.CanControlPc(false) && ShareRules.CanControlPc(true);
+
+    bool ok = dec1 && !replay && !tamper && limited && expired && gateOff;
+    Console.WriteLine(ok ? "R20CONNECT OK" : $"R20CONNECT GAGAL dec={dec1} rep={replay} tamp={tamper} lim={limited} exp={expired} gate={gateOff}");
+    if (!ok) fail++;
+}
+
 return fail;
