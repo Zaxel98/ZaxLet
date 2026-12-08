@@ -19,7 +19,7 @@ public sealed class PrayerView : TabView
     public override double H => 228;
 
     readonly Grid _root = new();
-    readonly TextBlock _next = UI.T("", 15.5, null, true), _left = UI.T("", 12, UI.Accent, true);
+    TextBlock _next, _left;
     readonly List<(Border Box, TextBlock Time)> _tileRows = new();
     readonly DispatcherTimer _t = new() { Interval = TimeSpan.FromSeconds(1) };
 
@@ -114,6 +114,8 @@ public sealed class PrayerView : TabView
     FrameworkElement BuildPrayerHalf()
     {
         var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        _next = UI.T("", 15.5, null, true);
+        _left = UI.T("", 12, UI.Accent, true);
         var head = UI.Cols(-1, 0);
         head.Margin = new Thickness(2, 0, 2, 4);
         head.Children.Add(_next);
@@ -293,7 +295,7 @@ public sealed class PrayerView : TabView
         var root = UI.Rows(0, 0, 0, -1);
         var head = UI.Cols(-1, 0);
         head.Children.Add(UI.T("Lokasi", 14, UI.Fg, true));
-        head.Children.Add(UI.Btn(UI.T("Kembali", 11.5, UI.Dim), () => { _locOpen = false; Rebuild(); }, UI.Card, 8, new Thickness(9, 3, 9, 3)).At(0, 1));
+        head.Children.Add(UI.Btn(UI.T("Kembali", 11.5, UI.Dim), () => { _locOpen = false; Rebuild(); Tick(); }, UI.Card, 8, new Thickness(9, 3, 9, 3)).At(0, 1));
         root.Children.Add(head);
 
         var devRow = UI.Cols(0, -1);
@@ -302,7 +304,7 @@ public sealed class PrayerView : TabView
         {
             Settings.Cur.LocMode = "device";
             Settings.Apply();
-            _ = LocationService.RefreshAsync(true).ContinueWith(_ => Dispatcher.BeginInvoke(() => { _locOpen = false; Rebuild(); }));
+            _ = LocationService.RefreshAsync(true).ContinueWith(_ => Dispatcher.BeginInvoke(() => { _locOpen = false; Rebuild(); Tick(); }));
         }, UI.CardOn, 8, new Thickness(10, 4, 10, 4));
         devRow.Children.Add(devBtn);
         var cur = UI.T(string.IsNullOrEmpty(LocationService.Status) ? Settings.Cur.City : LocationService.Status, 11.5, UI.Dim);
@@ -353,6 +355,7 @@ public sealed class PrayerView : TabView
                 _locOpen = false;
                 _cityHits.Clear();
                 Rebuild();
+                Tick();
             }, UI.Card, 8, new Thickness(9, 4, 9, 4));
             item.HorizontalAlignment = HorizontalAlignment.Stretch;
             item.Margin = new Thickness(0, 0, 0, 4);
@@ -365,7 +368,7 @@ public sealed class PrayerView : TabView
     void Tick()
     {
         Ensure();
-        if (_locOpen || Settings.Cur.WorshipMode != "sholat" || _tileRows.Count == 0) return;
+        if (_locOpen || Settings.Cur.WorshipMode != "sholat" || _tileRows.Count == 0 || _next == null || _left == null) return;
         var (name, at) = Next(out int idx);
         _next.Text = $"{L.T(name)} {at:HH.mm}";
         var d = at - DateTime.Now;
