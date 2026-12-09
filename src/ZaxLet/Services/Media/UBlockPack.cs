@@ -40,7 +40,7 @@ public static class UBlockPack
             }
 
             using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("ZaxLet/1.4");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("ZaxLet/1.5");
             Status = L.T("Mencari rilis uBlock..."); progress();
             using var relDoc = JsonDocument.Parse(await http.GetStringAsync(LatestApi));
             string assetUrl = null, fallbackUrl = null;

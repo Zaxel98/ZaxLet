@@ -39,7 +39,7 @@ public static class WhisperPack
         try
         {
             using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = true }) { Timeout = TimeSpan.FromMinutes(15) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("ZaxLet/1.4");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("ZaxLet/1.5");
 
             await DownloadFileAsync(http, BinUrl, tmpZip, "Mengunduh whisper.cpp… {0}%", progress);
             PackHash.Verify(tmpZip, BinSha256);

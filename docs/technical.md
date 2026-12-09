@@ -11,7 +11,7 @@ How the main pieces work, for anyone reading or extending the code. The general 
 
 ## Idle pill and hiding
 
-- Idle shows the battery icon (filled to the charge level) and the clock; the second row is for lyrics, timers and alerts. Tabs: Media, AI, Monitor, Today, Prayer, Water, Communication, Control Panel, Shelf (File and Clipboard), Capture and Timer. Tools and Settings are pinned to the corners of the bar and open their own windows.
+- Idle shows the battery icon (filled to the charge level) and the clock; the second row is for lyrics, timers and alerts. Tabs: Media, AI, Monitor, Today, Sky, Water, Communication, Control Panel, Shelf (File and Clipboard), Capture and Timer. Tools and Settings are pinned to the corners of the bar and open their own windows.
 - A phone notification uses one row in idle (it replaces lyrics/timers); the full conversation (last few messages, three visible, the rest scrolls) lives in the Communication tab.
 - Fullscreen app or hidden pill: a new notification shows the pill briefly (Settings > Phone notifications).
 - Temporary hide: hold Alt while hovering over the pill area (release to restore; hover opens it fully). For longer: the `ctrl+alt+i` hotkey (configurable) or the tray menu; it returns by itself after N minutes. Hover-open is skipped while Alt is down, and Alt also collapses an open pill.
@@ -63,7 +63,7 @@ Han characters belong to both Japanese and Chinese, so the language is decided p
 - **Network type:** `NetInfo` asks `INetworkListManager` (late-bound COM, readable without admin; the HKLM registry copy is not) and checks whether the "ZaxLet HP" firewall rule covers the Public profile.
 - **Clipboard:** `WM_CLIPBOARDUPDATE` feeds `ClipboardHistory` (40 entries, memory only, pinned entries survive Clear).
 - **Yield:** `YieldService` looks at the foreground window under the island with UI Automation (buttons, tabs, edits, menus; cached per window and position) and, when something interactive is covered, makes the island behave like it does in fullscreen. Off by default.
-- **Updates:** `UpdateService` reads `releases/latest`, needs the asset `ZaxLet-update.zip` and its hash (the `digest` field or `ZaxLet-update.zip.sha256`), extracts safely (no entries outside the folder) and lets a small `cmd` script copy the files after the app exits. `installer/build.ps1` writes both files to `installer/out`. Upload them next to `ZaxLetSetup.exe` in every release.
+- **Updates:** `UpdateService` reads `releases/latest`, needs the asset `ZaxLet-update.zip` and its hash (the `digest` field or `ZaxLet-update.zip.sha256`), extracts safely (no entries outside the folder) and lets a small `cmd` script copy the files after the app exits. `installer/build.ps1` writes both files to `artifacts\release`. Upload them next to `ZaxLetSetup.exe` in every release.
 - **Backup:** `SettingsBackup` exports the settings without secrets and, when restoring, keeps the current secrets.
 
 Test hooks: `--feat-test`, `--usage-test`, `--update-test`, `--mon-test` and `--yt-trace=N` write what they found to `*-test.txt` in the data folder; `ZAXLET_DATA_DIR` and `ZAXLET_NO_SINGLE=1` run a second, isolated instance; `ZAXLET_UPDATE_URL` replaces the release API address.
@@ -141,3 +141,10 @@ The Media tab buttons open a locked WebView2 window. The WebView2 managed DLLs a
 - **Phone -> PC Audio (UDP `47892` + `/aud/opus` fallback):** `UdpAudio.java` sends AES-GCM encrypted Opus packets (SHA-256 key derived from pairing token + monotonic 64-bit sequence anti-replay) to `UdpMedia.cs` (`ShareRules.IsLocal`), eliminating TCP head-of-line blocking, with `/aud/opus` WebSocket as automatic fallback. `PhoneAudio.cs` uses `MaxPrebufferMs=280`, `HighWatermarkGapMs=120`, `StablePeriodMs=15_000`.
 - **PC -> Phone Screen, Audio & Control (`/pc/scr/ws`, `/pc/aud/ws`, `/remote`):** `PcScreenStream.cs` streams primary display JPEG frames and alerts `IslandWindow` (`Layar PC dibagikan` + click-to-disconnect); `PcAudioOut.cs` taps `AudioFlow.I` WASAPI loopback to 48 kHz mono PCM; `PcInput.cs` injects `SendInput` mouse/keyboard strictly gated by `Settings.Cur.AllowPhoneControlPc` (OFF by default). `RemotePcActivity.java` and `/remote` browser viewer provide touch/text control and a `Putus` button.
 - **Document Scanner OCR (`POST /ocr`):** Accepts JPEG bytes up to 20 MB and returns Windows `OcrEngine` UTF-8 text (`ScreenOcr.RecognizeBytesAsync`).
+
+## 1.5 Additions
+
+- **Live Activity API (`POST /live`, `DELETE /live`):** Loopback-only endpoints on `ShareServer` protected by the local token; renders an idle pill chip (`_liveChip`) and an open-island banner (`_liveBar`).
+- **Disk Space Analyzer & File Locksmith:** Elevated `ZaxLet.exe --mft-scan ALL` reads NTFS `$MFT` with `FILE_FLAG_NO_BUFFERING` into a validated `%TEMP%\zaxlet-mft-<32hex>.bin` snapshot (`IsSafeOutFile`, `FileMode.CreateNew`). `PortLockTools` uses Windows Restart Manager (`rstrtmgr.dll`) and `GetExtendedTcpTable`, and `ExplorerLockWatch` detects File Explorer "File In Use" dialogs automatically.
+- **Offline AI add-ons & `PackHash`:** `BgRemovePack` (`u2netp.onnx` via Windows ML `LearningModel`) and `WhisperPack` (`whisper.cpp` pinned tag `b5907` + `ggml-tiny.bin`) download to random temp filenames and verify pinned SHA-256 digests through `PackHash`.
+- **WebView2 ad filtering:** `UBlockPack` loads uBlock Origin Lite alongside Brave Shields-style YouTube JSON ad-pruning, CSS hiding, and fast skipper in `WebPlayerWindow`.
