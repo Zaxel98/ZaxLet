@@ -106,8 +106,9 @@ public sealed class ReminderService
         if (!_items.Any(x => x.Enabled)) { _t.Stop(); return; }
         var now = DateTime.Now;
         var threshold = startup ? TimeSpan.FromSeconds(5) : TimeSpan.FromMinutes(2);
+        bool anyDue = _items.Any(x => x.Enabled && x.DueAt <= now);
         var (remaining, due) = ReminderLogic.EvaluateDue(_items, now, MaxLate, threshold);
-        if (remaining.Count == _items.Count && due.Count == 0 && !remaining.Any(x => x.Recurring && x.DueAt <= now)) return;
+        if (remaining.Count == _items.Count && due.Count == 0 && !anyDue) return;
 
         _items.Clear();
         _items.AddRange(remaining);

@@ -175,11 +175,14 @@ public sealed class SysMon
         BatLeft = !Charging && ps.BatteryLifeRemaining > 0 ? UI.Span(TimeSpan.FromSeconds(ps.BatteryLifeRemaining)) + " left" : Charging ? "charging" : "";
     }
 
+    long _slowTicks;
+
     /// <summary>Expensive parts (processes, GPU, temps) called every few seconds from a background thread.</summary>
     public async Task SampleSlowAsync()
     {
-        if ((DateTime.Now - _slowAt).TotalSeconds < 3) return;
-        _slowAt = DateTime.Now;
+        long now = Environment.TickCount64;
+        if (_slowTicks != 0 && now - _slowTicks < 3000) return;
+        _slowTicks = now;
         await Task.WhenAll(Task.Run(SampleTop), Task.Run(SampleGpu), SampleCpuTemp());
     }
 
@@ -291,10 +294,14 @@ public sealed class SysMon
 
     static string ExePath(string name, int pid)
     {
-        if (Paths.TryGetValue(name, out var cached)) return cached;
+        lock (Paths)
+        {
+            if (Paths.TryGetValue(name, out var cached)) return cached;
+            if (Paths.Count > 512) Paths.Clear();
+        }
         string path = null;
         try { using var p = Process.GetProcessById(pid); path = p.MainModule?.FileName; } catch { /* system process: no icon */ }
-        return Paths[name] = path;
+        lock (Paths) return Paths[name] = path;
     }
 
     bool _noNvidia = Environment.GetEnvironmentVariable("ZAXLET_NO_NVIDIA") == "1";   // test fallback path (laptop without NVIDIA) on an NVIDIA PC
@@ -326,8 +333,11 @@ public sealed class SysMon
             var psi = new ProcessStartInfo("nvidia-smi", "--query-gpu=utilization.gpu,temperature.gpu,power.draw --format=csv,noheader,nounits")
             { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
             using var p = Process.Start(psi);
-            var line = p.StandardOutput.ReadLine();
-            p.WaitForExit(1500);
+            if (p == null) return;
+            string line = null;
+            var readTask = Task.Run(() => p.StandardOutput.ReadLine());
+            if (p.WaitForExit(1500)) line = readTask.Result;
+            else { try { p.Kill(true); } catch { } }
             var f = line?.Split(',');
             if (f is { Length: >= 3 })
             {
@@ -398,27 +408,30 @@ public sealed class SysMon
 public static class NetMeter
 {
     public static double DownKb, UpKb;
-    static long _rx, _tx;
-    static DateTime _at;
+    static readonly object _lk = new();
+    static long _rx, _tx, _atTicks;
 
     public static void Sample()
     {
-        var now = DateTime.Now;
-        if ((now - _at).TotalSeconds < 1.5) return;
-        long rx = 0, tx = 0;
-        foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+        long now = Environment.TickCount64;
+        lock (_lk)
         {
-            if (nic.OperationalStatus != OperationalStatus.Up || nic.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
-            var s = nic.GetIPv4Statistics();
-            rx += s.BytesReceived; tx += s.BytesSent;
+            if (_atTicks != 0 && now - _atTicks < 1500) return;
+            long rx = 0, tx = 0;
+            foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (nic.OperationalStatus != OperationalStatus.Up || nic.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
+                var s = nic.GetIPv4Statistics();
+                rx += s.BytesReceived; tx += s.BytesSent;
+            }
+            if (_atTicks != 0)
+            {
+                var dt = Math.Max(0.001, (now - _atTicks) / 1000.0);
+                DownKb = Math.Max(0, (rx - _rx) / 1024.0 / dt);
+                UpKb = Math.Max(0, (tx - _tx) / 1024.0 / dt);
+            }
+            _rx = rx; _tx = tx; _atTicks = now;
         }
-        if (_at != default)
-        {
-            var dt = (now - _at).TotalSeconds;
-            DownKb = Math.Max(0, (rx - _rx) / 1024.0 / dt);
-            UpKb = Math.Max(0, (tx - _tx) / 1024.0 / dt);
-        }
-        _rx = rx; _tx = tx; _at = now;
     }
 
     /// <summary>"3.4M" / "420K" like BrimDeck.</summary>

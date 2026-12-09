@@ -498,6 +498,7 @@ public sealed class CompressPopup : Window
         _runBtnText.Text = L.T("Memproses...");
         ShowProgress(L.T("Mengompres..."));
 
+        _cts?.Dispose();
         _cts = new CancellationTokenSource();
         var token = _cts.Token;
 

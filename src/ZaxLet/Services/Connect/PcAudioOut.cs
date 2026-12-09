@@ -27,8 +27,9 @@ public static class PcAudioOut
     {
         var q = new ConcurrentQueue<byte[]>();
         using var sig = new SemaphoreSlim(0, 64);
-        void OnTap(float[] samples, int count)
+        void OnTap(float[] samples, int rate)
         {
+            int count = samples?.Length ?? 0;
             if (count <= 0 || q.Count > 24) return;
             var pcm = new byte[count * 2];
             for (int i = 0; i < count; i++)

@@ -28,14 +28,38 @@ public static class PhoneNotifs
     public static readonly Dictionary<string, string> Apps = new();            // pkg -> app name (for settings list)
     static readonly Dictionary<string, string> Dismissed = new();                // key -> content when dismissed; reappears if phone sends new content
     static readonly Dictionary<string, ImageSource> Icons = new();
+    static ImageSource _waIcon;
     static bool _inCall, _callPaused, _sawPaused;
     static PhoneNotifs() => MediaService.I.Changed += () => Ui(OnMediaChanged);
     public static int Received;                                                 // diagnostics: count of notification messages from phone
     public static string LastPkg = ""; public static DateTime LastAt;
+    public static DateTime LastWaAt;
+    public static bool WaHandledByPhone => ShareServer.I.AppCount > 0 && (Enabled("com.whatsapp") || Enabled("com.whatsapp.w4b"));
     public static event Action<PhoneNotif> Posted;                              // needs to be shown in pill (UI thread)
     public static event Action Changed;                                         // list changed (UI thread)
 
-    public static ImageSource IconOf(string pkg) { lock (Icons) return Icons.GetValueOrDefault(pkg); }
+    public static ImageSource IconOf(string pkg)
+    {
+        lock (Icons)
+        {
+            if (pkg == "web:whatsapp")
+                return Icons.GetValueOrDefault("com.whatsapp") ?? Icons.GetValueOrDefault("com.whatsapp.w4b") ?? (_waIcon ??= WaIcon());
+            return Icons.GetValueOrDefault(pkg);
+        }
+    }
+
+    static ImageSource WaIcon()
+    {
+        var g = new DrawingGroup();
+        var bg = new SolidColorBrush(Color.FromRgb(0x25, 0xD3, 0x66)); bg.Freeze();
+        var fg = Brushes.White;
+        g.Children.Add(new GeometryDrawing(bg, null, Geometry.Parse("M8,0.5 A7.5,7.5 0 1 1 2.4,12.9 L0.7,15.3 L3.3,13.7 A7.5,7.5 0 0 1 8,0.5 Z")));
+        g.Children.Add(new GeometryDrawing(fg, null, Geometry.Parse("M5.5,4.3 C5.2,4.3 4.8,4.6 4.7,5.0 C4.5,5.6 4.7,6.7 5.5,7.9 C6.3,9.1 7.6,10.2 9.1,10.8 C10.0,11.2 10.6,11.1 11.1,10.7 C11.4,10.4 11.6,9.9 11.5,9.6 C11.4,9.4 10.3,8.9 10.0,8.8 C9.8,8.7 9.6,8.9 9.3,9.3 C9.1,9.5 8.9,9.6 8.6,9.5 C8.1,9.3 7.2,8.6 6.7,7.7 C6.5,7.4 6.7,7.2 6.9,7.0 C7.1,6.8 7.2,6.5 7.1,6.2 C7.0,5.9 6.5,4.7 6.3,4.5 C6.1,4.3 5.8,4.3 5.5,4.3 Z")));
+        g.Freeze();
+        var di = new DrawingImage(g);
+        di.Freeze();
+        return di;
+    }
 
     public static bool IsActive(string key) { lock (Active) return Active.ContainsKey(key); }
 
@@ -70,7 +94,7 @@ public static class PhoneNotifs
                     bi.StreamSource = new System.IO.MemoryStream(Convert.FromBase64String(r.GetProperty("png").GetString()));
                     bi.EndInit();
                     bi.Freeze();
-                    lock (Icons) Icons[pkg] = bi;
+                    lock (Icons) { if (Icons.Count >= 64) Icons.Clear(); Icons[pkg] = bi; }
                     Notify(null, false);
                     break;
                 }
@@ -94,11 +118,13 @@ public static class PhoneNotifs
                             if (gone == n.Title + "\n" + n.Text) break;   // already dismissed with same content (e.g. phone resent on reconnect)
                             Dismissed.Remove(n.Key);
                         }
+                        if (Dismissed.Count > 512) Dismissed.Clear();
                         changed = !Active.TryGetValue(n.Key, out var old) || old.Title != n.Title || old.Text != n.Text || old.Prog != n.Prog;
                         Active[n.Key] = n;
                     }
                     var s = Settings.Cur;
                     bool show = changed && Enabled(n.Pkg) && (!n.Ongoing || s.NotifOngoing) && !string.IsNullOrWhiteSpace(n.Title + n.Text);
+                    if (show && (n.Pkg == "com.whatsapp" || n.Pkg == "com.whatsapp.w4b")) LastWaAt = DateTime.UtcNow;
                     Notify(show ? n : null, true);
                     break;
                 }
@@ -168,6 +194,12 @@ public static class PhoneNotifs
 
     /// <summary>Sample notification for UI testing (long text so marquee scrolling is visible).</summary>
     public static void Test() => Notify(new PhoneNotif { Key = "test", Pkg = "test", App = "Contoh", Title = "Gojek", Text = "Driver sedang menuju lokasi pengantaran, perkiraan tiba 3 menit lagi. Mohon siapkan pesanan Anda.", Device = "Uji" }, false);
+
+    public static void PostWebWhatsApp(string title, string text)
+    {
+        var key = "webwa:" + (string.IsNullOrWhiteSpace(title) ? "msg" : title);
+        Notify(new PhoneNotif { Key = key, Pkg = "web:whatsapp", App = "WhatsApp", Title = title ?? "", Text = text ?? "", Device = "Web" }, false);
+    }
 
     /// <summary>Multi-row display test (--demo-notifs flag): n notifications with distinct keys.</summary>
     public static void Demo(int n)

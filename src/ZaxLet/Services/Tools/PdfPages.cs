@@ -55,6 +55,7 @@ public sealed class PdfSource : IDisposable
     readonly PdfSharp.Pdf.PdfDocument _doc;
     readonly WinPdf.PdfDocument _view;
     readonly MemoryStream _data;
+    IDisposable _viewStream;
     readonly Dictionary<int, BitmapSource> _thumbs = new();
 
     PdfSource(string path, byte[] bytes, string password)
@@ -71,9 +72,10 @@ public sealed class PdfSource : IDisposable
             _view = View(bytes);
             Count = _doc.PageCount;
         }
-        catch (FormatException) { _data.Dispose(); throw; }
+        catch (FormatException) { _doc?.Dispose(); _data.Dispose(); throw; }
         catch (Exception ex)
         {
+            _doc?.Dispose();
             _data.Dispose();
             if (ex.Message.Contains("password", StringComparison.OrdinalIgnoreCase)) throw new PdfPasswordException();
             App.Log(ex);
@@ -81,8 +83,19 @@ public sealed class PdfSource : IDisposable
         }
     }
 
-    static WinPdf.PdfDocument Load(byte[] bytes) =>
-        WinPdf.PdfDocument.LoadFromStreamAsync(new MemoryStream(bytes).AsRandomAccessStream()).AsTask().GetAwaiter().GetResult();
+    WinPdf.PdfDocument Load(byte[] bytes)
+    {
+        var ms = new MemoryStream(bytes);
+        var ras = ms.AsRandomAccessStream();
+        try
+        {
+            var doc = WinPdf.PdfDocument.LoadFromStreamAsync(ras).AsTask().GetAwaiter().GetResult();
+            _viewStream?.Dispose();
+            _viewStream = ras;
+            return doc;
+        }
+        catch { ras.Dispose(); ms.Dispose(); throw; }
+    }
 
     /// <summary>
     /// The thumbnail renderer. Windows.Data.Pdf cannot open every encrypted PDF (AES-256 from PDFsharp, for one), so on failure it
@@ -214,11 +227,12 @@ public sealed class PdfSource : IDisposable
         {
             var pg = o.Pages[Math.Clamp(opt.SignaturePage, 0, o.PageCount - 1)];
             using var gfx = PdfSharp.Drawing.XGraphics.FromPdfPage(pg);
+            var (vw, vh) = ToolFiles.VisualPage(gfx, pg);
             using var img = PdfSharp.Drawing.XImage.FromFile(opt.SignaturePath);
-            double maxW = Math.Min(180, pg.Width.Point * 0.35);
+            double maxW = Math.Min(180, vw * 0.35);
             double scale = maxW / Math.Max(1, img.PointWidth);
             double w = img.PointWidth * scale, h = img.PointHeight * scale;
-            gfx.DrawImage(img, pg.Width.Point - w - 36, pg.Height.Point - h - 42, w, h);
+            gfx.DrawImage(img, vw - w - 36, vh - h - 42, w, h);
         }
         if (!string.IsNullOrEmpty(opt?.Password)) ToolFiles.LockOn(o, opt.Password);
         var tmp = path + ".zaxtmp";
@@ -229,6 +243,7 @@ public sealed class PdfSource : IDisposable
     public void Dispose()
     {
         _doc.Dispose();
+        _viewStream?.Dispose();
         _data.Dispose();
         lock (_thumbs) _thumbs.Clear();
     }

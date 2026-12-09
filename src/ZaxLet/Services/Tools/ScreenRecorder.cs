@@ -31,6 +31,7 @@ public static class ScreenRecorder
     static volatile bool _micRun;
 
     static MediaTranscoder _tc;
+    static IDirect3DDevice _dev;
     static Direct3D11CaptureFramePool _pool;
     static GraphicsCaptureSession _session;
     static BlockingCollection<Direct3D11CaptureFrame> _q;
@@ -43,11 +44,13 @@ public static class ScreenRecorder
     public static async Task<bool> StartAsync(System.Drawing.Rectangle? area, int fps, string file, bool withMic = false)
     {
         if (Active) return false;
+        Windows.Storage.Streams.IRandomAccessStream stream = null;
         try
         {
             if (!GraphicsCaptureSession.IsSupported()) return false;
             var item = ItemForPrimaryMonitor();
-            var device = CreateDevice();
+            _dev = CreateDevice();
+            var device = _dev;
             var full = item.Size;
             var bounds = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
             int w = area?.Width ?? full.Width, h = area?.Height ?? full.Height;
@@ -92,19 +95,22 @@ public static class ScreenRecorder
                 _tc.AddVideoEffect(fx.ActivatableClassId, true, fx.Properties);
             }
 
-            var stream = new FileStream(file, FileMode.Create, FileAccess.ReadWrite, FileShare.Read).AsRandomAccessStream();
+            stream = new FileStream(file, FileMode.Create, FileAccess.ReadWrite, FileShare.Read).AsRandomAccessStream();
             var prep = await _tc.PrepareMediaStreamSourceTranscodeAsync(source, stream, profile);
             if (!prep.CanTranscode) { Cleanup(); stream.Dispose(); TryDelete(file); return false; }
 
             _session = _pool.CreateCaptureSession(item);
             _session.IsCursorCaptureEnabled = true;
             _session.StartCapture();
-            _done = prep.TranscodeAsync().AsTask().ContinueWith(t => { stream.Dispose(); if (t.IsFaulted) App.Log(t.Exception); });
+            var outStream = stream;
+            stream = null;
+            _done = prep.TranscodeAsync().AsTask().ContinueWith(t => { outStream.Dispose(); if (t.IsFaulted) App.Log(t.Exception); });
             return true;
         }
         catch (Exception ex)
         {
             App.Log(ex);
+            try { stream?.Dispose(); } catch { }
             Cleanup();
             TryDelete(file);
             return false;
@@ -131,7 +137,7 @@ public static class ScreenRecorder
             while (aq != null && !aq.IsCompleted)
             {
                 if (!aq.TryTake(out var a, 100)) continue;
-                var w = new DataWriter();
+                using var w = new DataWriter();
                 w.WriteBytes(a.Pcm);
                 e.Request.Sample = MediaStreamSample.CreateFromBuffer(w.DetachBuffer(), a.At);
                 e.Request.Sample.Duration = a.Len;
@@ -141,10 +147,11 @@ public static class ScreenRecorder
         }
         _held?.Dispose(); _held = null;
         Direct3D11CaptureFrame f = null;
+        var q = _q;
         while (f == null)
         {
-            if (_q.IsCompleted) return;   // no sample = end of stream
-            _q.TryTake(out f, 100);
+            if (q == null || q.IsCompleted) return;   // no sample = end of stream
+            q.TryTake(out f, 100);
         }
         if (_t0 == TimeSpan.MinValue) _t0 = f.SystemRelativeTime;
         _held = f;
@@ -169,24 +176,29 @@ public static class ScreenRecorder
 
     static void MicLoop(ManualResetEventSlim ready, ref int rate, ref int ch)
     {
+        AudioEndpoint.IEnumerator en = null;
+        AudioEndpoint.IDevice dev = null;
         AudioFlow.IAudioClient ac = null;
+        AudioFlow.IAudioCaptureClient cap = null;
+        IntPtr pf = IntPtr.Zero;
         try
         {
-            var en = (AudioEndpoint.IEnumerator)new AudioEndpoint.MMDeviceEnumeratorCom();
-            Marshal.ThrowExceptionForHR(en.GetDefaultAudioEndpoint(1, 0, out var dev));   // eCapture, eConsole
+            en = (AudioEndpoint.IEnumerator)new AudioEndpoint.MMDeviceEnumeratorCom();
+            Marshal.ThrowExceptionForHR(en.GetDefaultAudioEndpoint(1, 0, out dev));   // eCapture, eConsole
             var iidAc = typeof(AudioFlow.IAudioClient).GUID;
             Marshal.ThrowExceptionForHR(dev.Activate(ref iidAc, 23, IntPtr.Zero, out var o));
             ac = (AudioFlow.IAudioClient)o;
-            Marshal.ThrowExceptionForHR(ac.GetMixFormat(out var pf));
+            Marshal.ThrowExceptionForHR(ac.GetMixFormat(out pf));
             int tag = Marshal.ReadInt16(pf, 0) & 0xFFFF, c = Marshal.ReadInt16(pf, 2), r = Marshal.ReadInt32(pf, 4), bits = Marshal.ReadInt16(pf, 14);
             bool isFloat = tag == 3 || (tag == 0xFFFE && Marshal.ReadInt32(pf, 24) == 3);
             bool fmtOk = (r == 44100 || r == 48000) && c is 1 or 2 && (isFloat ? bits == 32 : bits == 16);   // what the AAC encoder takes
             if (fmtOk) Marshal.ThrowExceptionForHR(ac.Initialize(0, 0, 2_000_000, 0, pf, IntPtr.Zero));   // shared, 200 ms buffer
             Marshal.FreeCoTaskMem(pf);
+            pf = IntPtr.Zero;
             if (!fmtOk) throw new NotSupportedException($"mic format {tag}/{bits} bit {r} Hz {c} ch");
             var iidCap = typeof(AudioFlow.IAudioCaptureClient).GUID;
             Marshal.ThrowExceptionForHR(ac.GetService(ref iidCap, out var cs));
-            var cap = (AudioFlow.IAudioCaptureClient)cs;
+            cap = (AudioFlow.IAudioCaptureClient)cs;
             Marshal.ThrowExceptionForHR(ac.Start());
             rate = r; ch = c;
             ready.Set();
@@ -223,17 +235,24 @@ public static class ScreenRecorder
             ready.Set();
             _micRun = false;
             try { _aq?.CompleteAdding(); } catch { }
+            if (pf != IntPtr.Zero) Marshal.FreeCoTaskMem(pf);
+            if (cap != null) Marshal.ReleaseComObject(cap);
             if (ac != null) Marshal.ReleaseComObject(ac);
+            if (dev != null) Marshal.ReleaseComObject(dev);
+            if (en != null) Marshal.ReleaseComObject(en);
         }
     }
 
     static void Cleanup()
     {
-        _micRun = false; MicOn = false; _aq = null;
+        _micRun = false; MicOn = false;
+        try { _aq?.Dispose(); } catch { }
+        _aq = null;
         try { _pool?.Dispose(); } catch { }
         try { _held?.Dispose(); } catch { }
-        _pool = null; _session = null; _tc = null; _held = null; _done = null;
-        if (_q != null) { while (_q.TryTake(out var f)) f.Dispose(); _q = null; }
+        try { _dev?.Dispose(); } catch { }
+        _pool = null; _session = null; _tc = null; _held = null; _done = null; _dev = null;
+        if (_q != null) { while (_q.TryTake(out var f)) f.Dispose(); try { _q.Dispose(); } catch { } _q = null; }
     }
 
     static void TryDelete(string file) { try { File.Delete(file); } catch { } }

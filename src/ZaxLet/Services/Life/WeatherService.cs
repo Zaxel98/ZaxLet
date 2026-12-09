@@ -60,7 +60,10 @@ public sealed class WeatherService
         {
             var url = string.Format(CultureInfo.InvariantCulture,
                 "https://api.open-meteo.com/v1/forecast?latitude={0:0.###}&longitude={1:0.###}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code&hourly=precipitation_probability&forecast_days=2&timezone=auto", s.Lat, s.Lon);
-            var now = WeatherParse.Read(await Http.GetStringAsync(url), DateTime.Now);
+            var json = await Http.GetStringAsync(url);
+            if (!Settings.Cur.WeatherOn) return;
+            var cityNow = Settings.Cur.LocMode == "manual" ? DateTime.UtcNow.AddHours(Settings.TzHours) : DateTime.Now;
+            var now = WeatherParse.Read(json, cityNow);
             if (now == null) { LastError = L.T("Data cuaca tidak terbaca"); return; }
             Current = now;
             UpdatedAt = DateTime.Now;

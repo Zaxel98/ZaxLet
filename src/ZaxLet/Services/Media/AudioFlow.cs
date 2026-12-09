@@ -92,6 +92,7 @@ public sealed class AudioFlow
     void Start()
     {
         if (_run) return;
+        if (_th != null && _th.IsAlive) { try { _th.Join(500); } catch { } }
         _run = true;
         _frames = 0; _voiced = 0; _count = 0; _head = 0; _peak = -200; _floor = 200; _minDb = 200; _maxDb = -200; _on = 0;
         Interlocked.Exchange(ref _startedAt, Stopwatch.GetTimestamp());
@@ -104,12 +105,15 @@ public sealed class AudioFlow
 
     void Loop()
     {
+        AudioEndpoint.IEnumerator en = null;
+        AudioEndpoint.IDevice dev = null;
         IAudioClient ac = null;
+        IAudioCaptureClient cap = null;
         IntPtr pf = IntPtr.Zero;
         try
         {
-            var en = (AudioEndpoint.IEnumerator)new AudioEndpoint.MMDeviceEnumeratorCom();
-            Ok(en.GetDefaultAudioEndpoint(0, 0, out var dev));   // eRender, eConsole
+            en = (AudioEndpoint.IEnumerator)new AudioEndpoint.MMDeviceEnumeratorCom();
+            Ok(en.GetDefaultAudioEndpoint(0, 0, out dev));   // eRender, eConsole
             var iidAc = typeof(IAudioClient).GUID;
             Ok(dev.Activate(ref iidAc, 23, IntPtr.Zero, out var o));
             ac = (IAudioClient)o;
@@ -120,7 +124,7 @@ public sealed class AudioFlow
             Ok(ac.Initialize(0, 0x00020000, 2_000_000, 0, pf, IntPtr.Zero));   // shared + loopback, buffer 200 ms
             var iidCap = typeof(IAudioCaptureClient).GUID;
             Ok(ac.GetService(ref iidCap, out var cs));
-            var cap = (IAudioCaptureClient)cs;
+            cap = (IAudioCaptureClient)cs;
             Ok(ac.Start());
 
             var win = Dsp.Hann(Frame);
@@ -132,20 +136,23 @@ public sealed class AudioFlow
                 while (_run && cap.GetNextPacketSize(out var n) == 0 && n > 0)
                 {
                     Ok(cap.GetBuffer(out var data, out var frames, out var flags, out _, out _));
-                    bool silent = (flags & 2) != 0;
-                    for (int f = 0; f < frames; f++)
+                    try
                     {
-                        float s = 0;
-                        if (!silent)
+                        bool silent = (flags & 2) != 0;
+                        for (int f = 0; f < frames; f++)
                         {
-                            for (int c = 0; c < ch; c++)
-                                s += isFloat ? BitConverter.Int32BitsToSingle(Marshal.ReadInt32(data, (f * ch + c) * 4)) : Marshal.ReadInt16(data, (f * ch + c) * 2) / 32768f;
-                            s /= ch;
+                            float s = 0;
+                            if (!silent)
+                            {
+                                for (int c = 0; c < ch; c++)
+                                    s += isFloat ? BitConverter.Int32BitsToSingle(Marshal.ReadInt32(data, (f * ch + c) * 4)) : Marshal.ReadInt16(data, (f * ch + c) * 2) / 32768f;
+                                s /= ch;
+                            }
+                            buf[fill++] = s;
+                            if (fill == Frame) { Tap?.Invoke(buf, rate); Analyze(buf, win, rate, silent); fill = 0; }
                         }
-                        buf[fill++] = s;
-                        if (fill == Frame) { Tap?.Invoke(buf, rate); Analyze(buf, win, rate, silent); fill = 0; }
                     }
-                    Ok(cap.ReleaseBuffer(frames));
+                    finally { cap.ReleaseBuffer(frames); }
                 }
             }
             ac.Stop();
@@ -155,7 +162,10 @@ public sealed class AudioFlow
         {
             _run = false;
             if (pf != IntPtr.Zero) Marshal.FreeCoTaskMem(pf);
+            if (cap != null) Marshal.ReleaseComObject(cap);
             if (ac != null) Marshal.ReleaseComObject(ac);
+            if (dev != null) Marshal.ReleaseComObject(dev);
+            if (en != null) Marshal.ReleaseComObject(en);
         }
     }
 

@@ -181,7 +181,17 @@ public sealed class ShareServer
         }
     }
 
-    public void ResetToken() { Settings.Cur.ShareToken = NewToken(); Settings.Save(); }
+    public void ResetToken()
+    {
+        Settings.Cur.ShareToken = NewToken();
+        Settings.Save();
+        PcScreenStream.DisconnectAll();
+        PcAudioOut.DisconnectAll();
+        PhoneScreen.Disconnect();
+        (Stream S, System.Threading.SemaphoreSlim Lock)[] ctl;
+        lock (_ctl) { ctl = _ctl.Values.ToArray(); _ctl.Clear(); }
+        foreach (var (s, _) in ctl) try { s.Dispose(); } catch { }
+    }
 
     public void Forget(PhoneDevice d, bool block)
     {
@@ -189,6 +199,15 @@ public sealed class ShareServer
         {
             if (block) d.Blocked = true; else Devices.Remove(d);
             Store.Save("devices.json", Devices);
+        }
+        if (block)
+        {
+            PcScreenStream.DisconnectAll();
+            PcAudioOut.DisconnectAll();
+            PhoneScreen.Disconnect();
+            Stream ctlS = null;
+            lock (_ctl) if (_ctl.Remove(d.Id, out var cur)) ctlS = cur.S;
+            try { ctlS?.Dispose(); } catch { }
         }
         System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => DevicesChanged?.Invoke());
     }
@@ -370,7 +389,10 @@ public sealed class ShareServer
                 {
                     if (rq[0] == "GET" && path == "/zaxlet.apk" && File.Exists(ApkPath)) await SendFile(ns, ApkPath, "application/vnd.android.package-archive");
                     else if (rq[0] == "GET" && path == "/" && TlsPort > 0 && hdr.TryGetValue("host", out var hh) && Uri.TryCreate("http://" + hh, UriKind.Absolute, out var hu))
-                        await ns.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 302 Found\r\nLocation: https://{hu.Host}:{TlsPort}/{query}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
+                    {
+                        var safeQ = query.Replace("\r", "").Replace("\n", "");
+                        await ns.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 302 Found\r\nLocation: https://{hu.Host}:{TlsPort}/{safeQ}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
+                    }
                     else await Send(ns, 403, "text/plain", "forbidden");
                     return;
                 }
@@ -384,10 +406,13 @@ public sealed class ShareServer
                 }
                 ShareRules.ResetAuthFailures(remote);
                 var dev = Touch(q.GetValueOrDefault("d"), hdr.GetValueOrDefault("user-agent"), remote, q.GetValueOrDefault("dn"));
-                if (dev?.Blocked == true) { await Send(ns, 403, "text/plain", "perangkat diblokir"); return; }
+                var remoteIp = (remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : remote).ToString();
+                bool ipBlocked;
+                lock (Devices) ipBlocked = Devices.Any(x => x.Blocked && x.Ip == remoteIp);
+                if (dev?.Blocked == true || (dev == null && ipBlocked)) { await Send(ns, 403, "text/plain", "perangkat diblokir"); return; }
 
                 if (rq[0] == "GET" && path == "/") await Send(ns, 200, "text/html; charset=utf-8", Page());
-                else if (rq[0] == "GET" && path == "/remote") await SendRemotePage(ns);
+                else if (rq[0] == "GET" && path == "/remote") await SendRemotePage(ns, tls);
                 else if (rq[0] == "GET" && path == "/ping") await Send(ns, 200, "text/plain", "ok");
                 else if (rq[0] == "GET" && path == "/ctl" && hdr.TryGetValue("sec-websocket-key", out var ck) && dev != null) await CtlSocket(ns, ck, dev);
                 else if (rq[0] == "GET" && path == "/shelf.json")
@@ -405,6 +430,8 @@ public sealed class ShareServer
                 else if (rq[0] == "GET" && path.StartsWith("/d/") && int.TryParse(path[3..], out var idx)) await Download(ns, idx);
                 else if (rq[0] == "POST" && path == "/u") await Upload(ns, q, hdr, all, end + 4, total);
                 else if (rq[0] == "POST" && path == "/ocr") await OcrEndpoint(ns, hdr, all, end + 4, total);
+                else if (rq[0] == "POST" && path == "/live" && IPAddress.IsLoopback(remote)) await LivePost(ns, hdr, all, end + 4, total);
+                else if (rq[0] == "DELETE" && path == "/live" && IPAddress.IsLoopback(remote)) { LiveActivity.Clear(q.GetValueOrDefault("id")); await Send(ns, 200, "text/plain", "ok"); }
                 else await Send(ns, 404, "text/plain", "not found");
             }
             catch { /* connection dropped: ignore */ }
@@ -507,20 +534,28 @@ public sealed class ShareServer
     static Task CamSocket(Stream ns, string key, string device) =>
         WsIn(ns, key, d => { if (d.Length > 2 && d[0] == 0xFF && d[1] == 0xD8) PhoneCam.Push(d, device); });
 
+    static Stream _curAudNs;
+
     // phone audio -> PC: PCM from phone app, played by PhoneAudio as an auxiliary stream (doesn't pause other players)
     static async Task AudSocket(Stream ns, string key)
     {
         var t0 = DateTime.Now;
+        System.Threading.Interlocked.Exchange(ref _curAudNs, ns);
         PhoneAudio.Diag("HP tersambung (audio)");
         try { await WsIn(ns, key, PhoneAudio.Push); }
         catch (Exception ex) { PhoneAudio.Diag("aliran berhenti karena galat: " + ex.GetType().Name + " " + ex.Message); }
-        finally { PhoneAudio.Stop(); PhoneAudio.Diag($"HP terputus setelah {(DateTime.Now - t0).TotalSeconds:0} dtk"); }
+        finally
+        {
+            if (System.Threading.Interlocked.CompareExchange(ref _curAudNs, null, ns) == ns) PhoneAudio.Stop();
+            PhoneAudio.Diag($"HP terputus setelah {(DateTime.Now - t0).TotalSeconds:0} dtk");
+        }
     }
 
     // phone audio -> PC (Opus 48 kHz stereo 20 ms): decoded to PCM then forwarded to PhoneAudio.Push
     static async Task AudOpusSocket(Stream ns, string key)
     {
         var t0 = DateTime.Now;
+        System.Threading.Interlocked.Exchange(ref _curAudNs, ns);
         var opus = new OpusIn();
         long lastStatTick = Environment.TickCount64, pktCount = 0, pktBytes = 0;
         PhoneAudio.Diag("HP tersambung (audio opus)");
@@ -549,18 +584,23 @@ public sealed class ShareServer
             });
         }
         catch (Exception ex) { PhoneAudio.Diag("aliran berhenti karena galat: " + ex.GetType().Name + " " + ex.Message); }
-        finally { StallWatch.Stop(); PhoneAudio.Stop(); PhoneAudio.Diag($"HP terputus setelah {(DateTime.Now - t0).TotalSeconds:0} dtk"); }
+        finally
+        {
+            if (System.Threading.Interlocked.CompareExchange(ref _curAudNs, null, ns) == ns) { StallWatch.Stop(); PhoneAudio.Stop(); }
+            PhoneAudio.Diag($"HP terputus setelah {(DateTime.Now - t0).TotalSeconds:0} dtk");
+        }
     }
 
     // phone screen -> PC (JPEG/info/err) and PC -> HP (touch/key/text controls)
     static string SessionHash(string token) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("zaxlet-sess:" + token))).ToLowerInvariant()[..24];
 
-    async Task SendRemotePage(Stream ns)
+    async Task SendRemotePage(Stream ns, bool tls)
     {
         var html = "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>" + Css + "canvas{width:100%;background:#000;border-radius:10px}</style></head><body><h1>ZaxLet Remote PC</h1><canvas id='cv'></canvas><button class='b g' id='dc'>Putus</button><script>const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/pc/scr/ws');ws.binaryType='blob';ws.onmessage=async e=>{const b=await createImageBitmap(e.data);cv.width=b.width;cv.height=b.height;ctx.drawImage(b,0,0);b.close();};cv.onclick=e=>{const r=cv.getBoundingClientRect();ws.send(JSON.stringify({t:'tap',x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height}));};document.getElementById('dc').onclick=()=>ws.close();</script></body></html>";
         var b = Encoding.UTF8.GetBytes(html);
-        var hdr = $"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {b.Length}\r\nSet-Cookie: zaxlet_sess={SessionHash(Token)}; HttpOnly; SameSite=Strict; Path=/\r\nConnection: close\r\n\r\n";
+        var sec = tls ? "; Secure" : "";
+        var hdr = $"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {b.Length}\r\nSet-Cookie: zaxlet_sess={SessionHash(Token)}; HttpOnly; SameSite=Strict; Path=/{sec}\r\nConnection: close\r\n\r\n";
         await ns.WriteAsync(Encoding.ASCII.GetBytes(hdr));
         await ns.WriteAsync(b);
     }
@@ -713,14 +753,22 @@ public sealed class ShareServer
         { await Send(ns, 403, "text/plain", "ukuran tidak valid"); return; }
         var name = ShareRules.SafeUploadName(q.GetValueOrDefault("n"));
         Directory.CreateDirectory(Shelf.Inbox);
-        var dest = Path.Combine(Shelf.Inbox, name);
-        for (int i = 1; File.Exists(dest); i++)
-            dest = Path.Combine(Shelf.Inbox, $"{Path.GetFileNameWithoutExtension(name)} ({i}){Path.GetExtension(name)}");
+        string dest = null;
+        FileStream fs = null;
+        for (int i = 0; i < 100; i++)
+        {
+            var candidate = i == 0
+                ? Path.Combine(Shelf.Inbox, name)
+                : Path.Combine(Shelf.Inbox, $"{Path.GetFileNameWithoutExtension(name)} ({i}){Path.GetExtension(name)}");
+            try { fs = new FileStream(candidate, FileMode.CreateNew, FileAccess.Write); dest = candidate; break; }
+            catch (IOException) { }
+        }
+        if (fs == null) throw new IOException("gagal membuat berkas unggahan");
 
         long written = 0;
         try
         {
-            using (var fs = new FileStream(dest, FileMode.CreateNew, FileAccess.Write))
+            using (fs)
             {
                 int first = (int)Math.Min(have - bodyStart, len);
                 if (first > 0) { await fs.WriteAsync(all.AsMemory(bodyStart, first)); written = first; }
@@ -741,6 +789,25 @@ public sealed class ShareServer
         Shelf.Add(dest);
         IslandWindow.Instance?.Alert(L.F("Diterima dari HP · {0}", Path.GetFileName(dest)), 6);
         await Send(ns, 200, "text/plain", "ok");
+    }
+
+    static async Task LivePost(Stream ns, Dictionary<string, string> hdr, byte[] all, int bodyStart, int have)
+    {
+        if (!hdr.TryGetValue("content-length", out var cls) || !int.TryParse(cls, out var len) || len <= 0 || len > 8192)
+        { await Send(ns, 400, "text/plain", "invalid length"); return; }
+        var body = new byte[len];
+        int first = Math.Min(have - bodyStart, len);
+        if (first > 0) Buffer.BlockCopy(all, bodyStart, body, 0, first);
+        int got = first;
+        while (got < len)
+        {
+            using var cts = new CancellationTokenSource(5000);
+            int n = await ns.ReadAsync(body.AsMemory(got, len - got), cts.Token);
+            if (n <= 0) return;
+            got += n;
+        }
+        try { LiveActivity.Update(Encoding.UTF8.GetString(body)); await Send(ns, 200, "text/plain", "ok"); }
+        catch { await Send(ns, 400, "text/plain", "bad json"); }
     }
 
     async Task OcrEndpoint(Stream ns, Dictionary<string, string> hdr, byte[] all, int bodyStart, int have)

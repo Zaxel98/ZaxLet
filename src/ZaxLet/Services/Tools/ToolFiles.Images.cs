@@ -297,7 +297,7 @@ public static partial class ToolFiles
         int rx = (int)Math.Clamp(xPct, 0, 99), ry = (int)Math.Clamp(yPct, 0, 99);
         int rw = (int)Math.Clamp(wPct, 1, 100 - rx), rh = (int)Math.Clamp(hPct, 1, 100 - ry);
         int blk = Math.Clamp(blockPx, 4, 48);
-        return Each(files, ".png", "sensor", src =>
+        return Each(files, "sensor", ".png", src =>
         {
             var dst = new Bitmap(src.Width, src.Height, PixelFormat.Format32bppArgb);
             using (var g = Graphics.FromImage(dst))
@@ -327,7 +327,9 @@ public static partial class ToolFiles
         int h = Math.Max(a.Height, b.Height);
         int wA = (int)Math.Round(a.Width * (h / (double)a.Height));
         int wB = (int)Math.Round(b.Width * (h / (double)b.Height));
-        using var dst = new Bitmap(wA + 4 + wB, h, PixelFormat.Format24bppRgb);
+        int w = wA + 4 + wB;
+        if (w > MaxDim || h > MaxDim || (long)w * h > MaxPixels) throw Bad("Gambar terlalu besar untuk dibandingkan");
+        using var dst = new Bitmap(w, h, PixelFormat.Format24bppRgb);
         using (var g = Graphics.FromImage(dst))
         {
             g.Clear(Color.FromArgb(30, 30, 30));
@@ -336,7 +338,7 @@ public static partial class ToolFiles
             g.DrawImage(b, wA + 4, 0, wB, h);
         }
         var outPath = Free(Path.GetDirectoryName(files[0]) ?? "", "banding", ".png");
-        dst.Save(outPath, ImageFormat.Png);
+        Save(dst, outPath);
         string psnrText = a.Width == b.Width && a.Height == b.Height ? $"PSNR: {ComputePsnr(a, b):0.00} dB" : L.T("Ukuran berbeda, ditampilkan berdampingan");
         return new ToolResult($"{a.Width}x{a.Height} vs {b.Width}x{b.Height} · {psnrText}", outPath);
     }
@@ -364,7 +366,7 @@ public static partial class ToolFiles
         Color bg;
         try { bg = ColorTranslator.FromHtml(string.IsNullOrWhiteSpace(bgHex) ? "#1E222A" : bgHex); }
         catch { bg = Color.FromArgb(30, 34, 42); }
-        return Each(files, ".png", "bingkai", src =>
+        return Each(files, "bingkai", ".png", src =>
         {
             var dst = new Bitmap(src.Width + pad * 2, src.Height + pad * 2, PixelFormat.Format32bppArgb);
             using (var g = Graphics.FromImage(dst))
@@ -391,7 +393,7 @@ public static partial class ToolFiles
     public static string RemoveWhiteBg(string[] files, int threshold = 235)
     {
         int thr = Math.Clamp(threshold, 150, 254);
-        return Each(files, ".png", "transparan", src =>
+        return Each(files, "transparan", ".png", src =>
         {
             var dst = new Bitmap(src.Width, src.Height, PixelFormat.Format32bppArgb);
             for (int y = 0; y < src.Height; y++)

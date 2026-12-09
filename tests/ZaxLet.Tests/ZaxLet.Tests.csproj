@@ -54,6 +54,16 @@
     <Compile Include="..\..\src\ZaxLet\Services\Connect\ShareRules.cs" Link="ShareRules.cs" />
     <Compile Include="..\..\src\ZaxLet\Services\Connect\DiscordStatus.cs" Link="DiscordStatus.cs" />
     <Compile Include="..\..\src\ZaxLet\Services\Media\WebHosts.cs" Link="WebHosts.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\System\NetDns.cs" Link="NetDns.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Tools\ClipboardSmart.cs" Link="ClipboardSmart.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Connect\LiveActivity.cs" Link="LiveActivity.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Tools\DiskAnalyzer.cs" Link="DiskAnalyzer.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Tools\PortLockTools.cs" Link="PortLockTools.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Tools\ScrollStitch.cs" Link="ScrollStitch.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Tools\BgRemove.cs" Link="BgRemove.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Tools\VoiceDictation.cs" Link="VoiceDictation.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Tools\ExplorerLockWatch.cs" Link="ExplorerLockWatch.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Tools\NtfsMftScanner.cs" Link="NtfsMftScanner.cs" />
   </ItemGroup>
 
 </Project>

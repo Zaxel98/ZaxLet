@@ -18,7 +18,8 @@ public static class UBlockPack
     public static string Dir => Path.Combine(Settings.Dir, "addons", "ublock");
     static string Marker => Dir + ".remove";
     public static string Status = "";
-    public static bool Busy;
+    static int _busy;
+    public static bool Busy => System.Threading.Volatile.Read(ref _busy) != 0;
 
     public static string FindManifestDir(string rootDir) => WebHosts.FindExtensionManifestDir(rootDir);
 
@@ -26,8 +27,7 @@ public static class UBlockPack
 
     public static async Task DownloadAsync(Action progress)
     {
-        if (Busy) return;
-        Busy = true;
+        if (System.Threading.Interlocked.Exchange(ref _busy, 1) != 0) return;
         var tmp = Path.Combine(Path.GetTempPath(), "zaxlet-ublock.zip");
         var stage = Dir + ".new";
         try
@@ -57,7 +57,9 @@ public static class UBlockPack
                 }
             }
             assetUrl ??= fallbackUrl;
-            if (string.IsNullOrEmpty(assetUrl)) throw new InvalidDataException(L.T("Paket uBlock Origin Lite tidak ditemukan di rilis terbaru."));
+            if (string.IsNullOrEmpty(assetUrl) || !Uri.TryCreate(assetUrl, UriKind.Absolute, out var au) || au.Scheme != Uri.UriSchemeHttps
+                || (!au.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) && !au.Host.EndsWith(".githubusercontent.com", StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException(L.T("Paket uBlock Origin Lite tidak ditemukan di rilis terbaru."));
 
             using (var resp = await http.GetAsync(assetUrl, HttpCompletionOption.ResponseHeadersRead))
             {
@@ -84,7 +86,7 @@ public static class UBlockPack
         }
         finally
         {
-            Busy = false; Status = "";
+            System.Threading.Interlocked.Exchange(ref _busy, 0); Status = "";
             try { File.Delete(tmp); } catch { }
             try { if (Directory.Exists(stage)) Directory.Delete(stage, true); } catch { }
         }

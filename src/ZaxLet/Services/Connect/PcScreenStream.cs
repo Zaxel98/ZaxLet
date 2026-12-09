@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -15,8 +16,7 @@ namespace ZaxLet;
 /// <summary>Streams primary PC screen over /pc/scr/ws and receives remote control commands (gated by PcInput).</summary>
 public static class PcScreenStream
 {
-    static readonly List<Stream> Clients = new();
-    static CancellationTokenSource _cts;
+    static readonly List<(Stream Stream, CancellationTokenSource Cts)> Clients = new();
     static readonly ImageCodecInfo JpegCodec = ImageCodecInfo.GetImageEncoders().First(c => c.MimeType == "image/jpeg");
 
     public static event Action Changed;
@@ -24,25 +24,28 @@ public static class PcScreenStream
 
     public static void DisconnectAll()
     {
-        Stream[] list;
+        (Stream Stream, CancellationTokenSource Cts)[] list;
         lock (Clients) { list = Clients.ToArray(); Clients.Clear(); }
-        try { _cts?.Cancel(); } catch { }
-        foreach (var s in list) { try { s.Dispose(); } catch { } }
+        foreach (var (s, cts) in list)
+        {
+            try { cts.Cancel(); } catch { }
+            try { s.Dispose(); } catch { }
+        }
         if (list.Length > 0) Changed?.Invoke();
     }
 
     public static async Task HandleSocket(Stream ns)
     {
+        var cts = new CancellationTokenSource();
+        var entry = (ns, cts);
         bool first;
         lock (Clients)
         {
-            Clients.Add(ns);
+            Clients.Add(entry);
             first = Clients.Count == 1;
         }
         if (first) Changed?.Invoke();
-        var cts = new CancellationTokenSource();
-        _cts = cts;
-        var sendTask = Task.Run(() => SendLoop(ns, cts.Token), cts.Token);
+        var sendTask = Task.Run(() => SendLoop(ns, cts), cts.Token);
         var hdr = new byte[14];
         try
         {
@@ -69,22 +72,24 @@ public static class PcScreenStream
         catch { }
         finally
         {
-            cts.Cancel();
+            try { cts.Cancel(); } catch { }
             bool last;
-            lock (Clients) last = Clients.Remove(ns) && Clients.Count == 0;
+            lock (Clients) last = Clients.Remove(entry) && Clients.Count == 0;
             if (last) Changed?.Invoke();
             try { await sendTask; } catch { }
+            cts.Dispose();
         }
     }
 
-    static async Task SendLoop(Stream ns, CancellationToken ct)
+    static async Task SendLoop(Stream ns, CancellationTokenSource cts)
     {
+        var ct = cts.Token;
         using var ep = new EncoderParameters(1);
         ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 55L);
         using var ms = new MemoryStream(65536);
-        while (!ct.IsCancellationRequested)
+        try
         {
-            try
+            while (!ct.IsCancellationRequested)
             {
                 var b = WF.Screen.PrimaryScreen.Bounds;
                 int dstW = Math.Min(b.Width, 1280);
@@ -99,15 +104,25 @@ public static class PcScreenStream
                 await WriteWsFrame(ns, 2, buf, len, ct);
                 await Task.Delay(95, ct);
             }
-            catch { break; }
         }
+        catch { }
+        finally { try { cts.Cancel(); } catch { } }
     }
 
     internal static async Task WriteWsFrame(Stream ns, int op, byte[] data, int len, CancellationToken ct)
     {
-        byte[] hdr = len < 126
-            ? new[] { (byte)(0x80 | op), (byte)len }
-            : new[] { (byte)(0x80 | op), (byte)126, (byte)(len >> 8), (byte)(len & 0xFF) };
+        byte[] hdr;
+        if (len < 126)
+            hdr = new[] { (byte)(0x80 | op), (byte)len };
+        else if (len <= 65535)
+            hdr = new[] { (byte)(0x80 | op), (byte)126, (byte)(len >> 8), (byte)(len & 0xFF) };
+        else
+        {
+            hdr = new byte[10];
+            hdr[0] = (byte)(0x80 | op);
+            hdr[1] = 127;
+            BinaryPrimitives.WriteUInt64BigEndian(hdr.AsSpan(2, 8), (ulong)len);
+        }
         await ns.WriteAsync(hdr, ct);
         await ns.WriteAsync(data.AsMemory(0, len), ct);
         await ns.FlushAsync(ct);

@@ -161,10 +161,12 @@ public static class PhoneScreen
 
     static async Task DrainSendQueue(Stream s, SemaphoreSlim wl, ConcurrentQueue<byte[]> q)
     {
+        bool failed = false;
         try
         {
             while (q.TryDequeue(out var frame))
             {
+                if (_stream != s) return;
                 await wl.WaitAsync();
                 try
                 {
@@ -174,11 +176,11 @@ public static class PhoneScreen
                 finally { wl.Release(); }
             }
         }
-        catch { }
+        catch { failed = true; }
         finally
         {
-            Interlocked.Exchange(ref _sending, 0);
-            if (!q.IsEmpty && Interlocked.CompareExchange(ref _sending, 1, 0) == 0)
+            if (_stream == s) Interlocked.Exchange(ref _sending, 0);
+            if (!failed && _stream == s && !q.IsEmpty && Interlocked.CompareExchange(ref _sending, 1, 0) == 0)
                 _ = Task.Run(() => DrainSendQueue(s, wl, q));
         }
     }

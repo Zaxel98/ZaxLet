@@ -36,6 +36,7 @@ public static class WebViewPack
     public static void Hook()
     {
         if (_hooked) return;
+        NativeLibrary.Load(Loader);   // the managed DLL imports "WebView2Loader.dll" by name: a module that is already loaded wins
         _hooked = true;
         AppDomain.CurrentDomain.AssemblyResolve += (_, e) =>
         {
@@ -43,7 +44,6 @@ public static class WebViewPack
             var f = Path.Combine(Dir, n + ".dll");
             return n.StartsWith("Microsoft.Web.WebView2.", StringComparison.Ordinal) && File.Exists(f) ? Assembly.LoadFrom(f) : null;
         };
-        NativeLibrary.Load(Loader);   // the managed DLL imports "WebView2Loader.dll" by name: a module that is already loaded wins
     }
 
     static string Arch => RuntimeInformation.ProcessArchitecture switch { Architecture.Arm64 => "win-arm64", Architecture.X86 => "win-x86", _ => "win-x64" };

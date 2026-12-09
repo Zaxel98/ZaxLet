@@ -45,6 +45,12 @@ public static class ClipboardHistory
             {
                 var d = Clipboard.GetDataObject();
                 if (d == null || d.GetDataPresent("Clipboard Viewer Ignore") || d.GetDataPresent("ExcludeClipboardContentFromMonitorProcessing")) return;
+                if (d.GetDataPresent("CanIncludeInClipboardHistory"))
+                {
+                    var raw = d.GetData("CanIncludeInClipboardHistory");
+                    if (raw is MemoryStream ms && ms.Length >= 4 && ms.ToArray()[0] == 0 && ms.ToArray()[1] == 0 && ms.ToArray()[2] == 0 && ms.ToArray()[3] == 0) return;
+                    if (raw is byte[] bs && bs.Length >= 4 && bs[0] == 0 && bs[1] == 0 && bs[2] == 0 && bs[3] == 0) return;
+                }
                 if (d.GetDataPresent(DataFormats.UnicodeText))
                 {
                     Add(d.GetData(DataFormats.UnicodeText) as string);
@@ -110,9 +116,16 @@ public static class ClipboardHistory
     {
         var hash = Convert.ToHexString(SHA256.HashData(pngBytes));
         if (hash == _ownImageHash) { _ownImageHash = null; return; }
-        double scale = Math.Min(1.0, (double)ThumbWidth / Math.Max(1, frame.PixelWidth));
-        BitmapSource thumb = scale < 1.0 ? new TransformedBitmap(frame, new ScaleTransform(scale, scale)) : frame;
-        if (!thumb.IsFrozen) thumb.Freeze();
+        var thumb = new BitmapImage();
+        using (var ms = new MemoryStream(pngBytes, writable: false))
+        {
+            thumb.BeginInit();
+            thumb.CacheOption = BitmapCacheOption.OnLoad;
+            thumb.DecodePixelWidth = Math.Min(ThumbWidth, Math.Max(1, frame.PixelWidth));
+            thumb.StreamSource = ms;
+            thumb.EndInit();
+        }
+        thumb.Freeze();
         var old = Items.FirstOrDefault(x => x.IsImage && x.ImageHash == hash);
         bool pinned = old?.Pinned ?? false;
         if (old != null) Items.Remove(old);

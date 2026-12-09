@@ -93,10 +93,10 @@ public static class ReminderLogic
             var late = now - item.DueAt;
             if (item.Recurring)
             {
-                if (late < maxLate && item.LastFiredDate != now.Date)
+                if (late < maxLate && item.LastFiredDate != item.DueAt.Date)
                 {
                     due.Add((item, late >= lateThreshold));
-                    item.LastFiredDate = now.Date;
+                    item.LastFiredDate = item.DueAt.Date;
                 }
                 item.DueAt = NextOccurrence(now, item.Hour, item.Minute, item.Days);
                 remaining.Add(item);

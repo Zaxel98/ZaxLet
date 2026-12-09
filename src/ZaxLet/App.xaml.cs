@@ -21,6 +21,8 @@ public partial class App : Application
     {
         // FPS helper (admin): no window, no single-instance mutex, only sends numbers to the requesting ZaxLet
         if (e.Args.Length == 2 && e.Args[0] == "--fps-helper") { FpsHelper.Run(e.Args[1]); Environment.Exit(0); return; }
+        // NTFS MFT scanner helper (admin): reads $MFT sequentially into a temp snapshot and exits
+        if (e.Args.Length == 3 && e.Args[0] == "--mft-scan") { Environment.Exit(NtfsMftScanner.RunHelper(e.Args[1], e.Args[2])); return; }
         // ZAXLET_NO_SINGLE=1: allow a second instance (testing on a PC already running ZaxLet; used with ZAXLET_DATA_DIR)
         bool isSendPhone = e.Args.Contains("--send-phone");
         if (Environment.GetEnvironmentVariable("ZAXLET_NO_SINGLE") != "1")
@@ -257,7 +259,7 @@ public partial class App : Application
     {
         var menu = new WF.ContextMenuStrip();
         menu.Items.Add(L.T("Buka"), null, (_, _) => IslandWindow.Instance?.OpenNow());
-        foreach (var (site, name) in new[] { ("youtube", "YouTube"), ("spotify", "Spotify") })   // one item per player window that exists (minimized ones live in the tray)
+        foreach (var (site, name) in new[] { ("youtube", "YouTube"), ("spotify", "Spotify"), ("whatsapp", "WhatsApp Web") })   // one item per web window that exists (minimized ones live in the tray)
         {
             var web = new WF.ToolStripMenuItem(L.F("Buka jendela {0}", name), null, (_, _) => WebPlayer.Restore(site)) { Visible = false };
             menu.Items.Add(web);

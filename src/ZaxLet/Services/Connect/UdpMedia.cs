@@ -40,6 +40,7 @@ public static class UdpMedia
         try { _udp?.Close(); } catch { }
         _udp = null; _cts = null;
         _opus = null;
+        PhoneAudio.Stop();
     }
 
     static async Task Loop(UdpClient u, CancellationToken ct)
@@ -51,6 +52,7 @@ public static class UdpMedia
                 var res = await u.ReceiveAsync(ct);
                 if (!ShareRules.IsLocal(res.RemoteEndPoint.Address)) continue;
                 var token = Settings.Cur.ShareToken ?? "";
+                if (res.Buffer.Length >= 16 && BinaryPrimitives.ReadInt64BigEndian(res.Buffer.AsSpan(4, 8)) == 0) _lastSeq = -1;
                 if (TryDecryptPacket(token, ref _lastSeq, res.Buffer, out var opus))
                 {
                     var pcm = _opus?.Decode(opus);

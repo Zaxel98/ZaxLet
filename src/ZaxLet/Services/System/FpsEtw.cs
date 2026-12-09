@@ -23,7 +23,7 @@ public sealed class FpsEtw : IDisposable
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern uint StartTraceW(out ulong handle, string name, IntPtr props);
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern uint ControlTraceW(ulong handle, string name, IntPtr props, uint code);
     [DllImport("advapi32.dll")] static extern uint EnableTraceEx2(ulong handle, ref Guid provider, uint control, byte level, ulong any, ulong all, uint timeout, IntPtr p);
-    [DllImport("advapi32.dll")] static extern ulong OpenTraceW(IntPtr logfile);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern ulong OpenTraceW(IntPtr logfile);
     [DllImport("advapi32.dll")] static extern uint ProcessTrace(ulong[] handles, uint count, IntPtr start, IntPtr end);
     [DllImport("advapi32.dll")] static extern uint CloseTrace(ulong handle);
 
@@ -73,7 +73,7 @@ public sealed class FpsEtw : IDisposable
                 if (lfName != IntPtr.Zero) Marshal.FreeHGlobal(lfName);
                 Marshal.FreeHGlobal(lf);
             }
-            if (_open == ulong.MaxValue) { Dispose(); return (uint)Marshal.GetLastWin32Error(); }
+            if (_open == ulong.MaxValue) { uint err = (uint)Marshal.GetLastWin32Error(); Dispose(); return err; }
 
             _thread = new Thread(() => ProcessTrace(new[] { _open }, 1, IntPtr.Zero, IntPtr.Zero)) { IsBackground = true, Name = "fps-etw" };
             _thread.Start();
@@ -129,6 +129,8 @@ public sealed class FpsEtw : IDisposable
             _session = 0;
         }
         if (_open != ulong.MaxValue) { CloseTrace(_open); _open = ulong.MaxValue; }
+        try { if (_thread != null && _thread.IsAlive) _thread.Join(500); } catch { }
+        _thread = null;
     }
 }
 

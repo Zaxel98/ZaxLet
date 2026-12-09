@@ -97,18 +97,20 @@ public static class UpdateService
             var dst = AppContext.BaseDirectory.TrimEnd('\\');
             var exe = Path.Combine(dst, "ZaxLet.exe");
             var script = Path.Combine(work, "apply.cmd");
-            // wait for ZaxLet to exit (max ~20 s), copy (robocopy retries while files are still locked), then reopen
+            bool writable;   // install folders in Program Files etc. require admin to copy: request UAC, don't fail silently after ZaxLet exits
+            try { var probe = Path.Combine(dst, ".zaxlet-write-test"); File.WriteAllText(probe, ""); File.Delete(probe); writable = true; }
+            catch { writable = false; }
+            static string Bat(string p) => p.Replace("%", "%%");
+            // wait for ZaxLet to exit (max ~20 s), copy (robocopy retries while files are still locked), then reopen (via explorer.exe if elevated so ZaxLet doesn't run as Admin)
+            var launch = writable ? $"start \"\" \"{Bat(exe)}\" --updated\r\n" : $"explorer.exe \"{Bat(exe)}\"\r\n";
             File.WriteAllText(script, "@echo off\r\n" +
                 "for /l %%i in (1,1,20) do (\r\n" +
                 "  tasklist /FI \"IMAGENAME eq ZaxLet.exe\" /NH | find /I \"ZaxLet.exe\" >nul || goto :go\r\n" +
                 "  timeout /t 1 /nobreak >nul\r\n" +
                 ")\r\n" +
                 ":go\r\n" +
-                $"robocopy \"{src}\" \"{dst}\" /E /R:10 /W:1 /NFL /NDL /NJH /NJS /NP >nul\r\n" +
-                $"start \"\" \"{exe}\" --updated\r\n");
-            bool writable;   // install folders in Program Files etc. require admin to copy: request UAC, don't fail silently after ZaxLet exits
-            try { var probe = Path.Combine(dst, ".zaxlet-write-test"); File.WriteAllText(probe, ""); File.Delete(probe); writable = true; }
-            catch { writable = false; }
+                $"robocopy \"{Bat(src)}\" \"{Bat(dst)}\" /E /R:10 /W:1 /NFL /NDL /NJH /NJS /NP >nul\r\n" +
+                launch);
             Set(L.T(writable ? "Memasang pembaruan…" : "Folder ZaxLet butuh izin admin untuk pembaruan: pilih Ya di jendela Windows."));
             Process.Start(writable
                 ? new ProcessStartInfo("cmd.exe", $"/c \"{script}\"") { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = work }

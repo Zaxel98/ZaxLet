@@ -149,8 +149,10 @@ public static class VirtualCam
     {
         _run = false;
         _paused = false;
-        _cts?.Cancel();
+        try { _cts?.Cancel(); } catch { }
         _t?.Join(1500);   // camera is deleted by Loop on exit to avoid use-after-free if Join times out
+        try { _cts?.Dispose(); } catch { }
+        _cts = null;
         if (_phoneOn) { ShareServer.I.Command("cam off"); _phoneOn = false; }
         Status = "Mati";
     }
@@ -211,7 +213,7 @@ public static class VirtualCam
                                 scDeleteCamera(cam);
                                 W = nw; H = nh; _ratio = want;
                                 cam = scCreateCamera(W, H, Fps);
-                                if (cam == IntPtr.Zero) { Status = "Kamera virtual gagal dibuat ulang"; _run = false; break; }
+                                if (cam == IntPtr.Zero) { Status = "Kamera virtual gagal dibuat ulang"; Follow(false); _run = false; break; }
                                 Make();
                                 fresh = true; diffSince = DateTime.MaxValue;
                             }

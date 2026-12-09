@@ -331,8 +331,16 @@ public sealed class PrayerView : TabView
             _ = LocationService.SearchCitiesAsync(q, 6).ContinueWith(t => Dispatcher.BeginInvoke(() =>
             {
                 _searching = false;
-                _cityHits = t.Result;
-                _searchMsg = _cityHits.Count == 0 ? L.F("Kota \"{0}\" tidak ditemukan", q) : "";
+                if (t.IsFaulted || t.IsCanceled)
+                {
+                    _cityHits.Clear();
+                    _searchMsg = L.T("Gagal mencari kota");
+                }
+                else
+                {
+                    _cityHits = t.Result;
+                    _searchMsg = _cityHits.Count == 0 ? L.F("Kota \"{0}\" tidak ditemukan", q) : "";
+                }
                 Rebuild();
             }));
         }

@@ -61,6 +61,13 @@ public sealed class ControlView : TabView
     readonly StackPanel _devices = new();
     readonly TextBlock _devErr = UI.T("", 11, UI.Bad);
     readonly StackPanel _list = new();
+    readonly Grid _audioPanel = new();
+    readonly Grid _netPanel = new() { Visibility = Visibility.Collapsed };
+    readonly StackPanel _netInfo = new();
+    readonly StackPanel _netDnsBtns = new();
+    readonly TextBlock _netStatus = UI.T("", 11, UI.Dim);
+    Border _tabAudio, _tabNet;
+    string _mode = "audio";
     readonly DispatcherTimer _t = new() { Interval = TimeSpan.FromMilliseconds(1500) };
     readonly List<RowUI> _rowUIs = new();
     List<AudioOutput.Device> _lastDevs;
@@ -91,16 +98,106 @@ public sealed class ControlView : TabView
         right.Children.Add(UI.T("Mengikuti perangkat keluaran utama", 11, UI.Dim).At(1));
         right.Children.Add(UI.Fade(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Content = _list, Margin = new Thickness(0, 6, 0, 0) }).At(2));
 
-        var root = UI.Cols(-1, -3);
-        root.Children.Add(left.At(0, 0));
-        root.Children.Add(right.At(0, 1));
+        _audioPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _audioPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
+        _audioPanel.Children.Add(left.At(0, 0));
+        _audioPanel.Children.Add(right.At(0, 1));
+
+        var netLeft = UI.Rows(0, -1);
+        netLeft.Margin = new Thickness(0, 0, 14, 0);
+        netLeft.Children.Add(UI.T("Jaringan aktif", 13, null, true));
+        netLeft.Children.Add(_netInfo.At(1));
+        var netRight = UI.Rows(0, 0, -1);
+        netRight.Children.Add(UI.T("Ganti DNS cepat", 13, null, true));
+        _netStatus.Margin = new Thickness(0, 2, 0, 6);
+        netRight.Children.Add(_netStatus.At(1));
+        netRight.Children.Add(_netDnsBtns.At(2));
+        _netPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.2, GridUnitType.Star) });
+        _netPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.8, GridUnitType.Star) });
+        _netPanel.Children.Add(netLeft.At(0, 0));
+        _netPanel.Children.Add(netRight.At(0, 1));
+
+        var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        _tabAudio = UI.Btn(UI.T("Audio", 12, UI.Fg, true), () => SetMode("audio"), UI.CardOn, 10, new Thickness(10, 4, 10, 4));
+        _tabNet = UI.Btn(UI.T("Jaringan & DNS", 12, UI.Dim, true), () => SetMode("net"), UI.Card, 10, new Thickness(10, 4, 10, 4));
+        _tabNet.Margin = new Thickness(6, 0, 0, 0);
+        bar.Children.Add(_tabAudio);
+        bar.Children.Add(_tabNet);
+
+        var root = UI.Rows(0, -1);
+        root.Children.Add(bar);
+        root.Children.Add(_audioPanel.At(1));
+        root.Children.Add(_netPanel.At(1));
         Children.Add(root);
         _t.Tick += (_, _) =>
         {
             if (_drag) return;
-            RenderDevices();
-            Render();
+            if (_mode == "audio") { RenderDevices(); Render(); }
+            else RenderNet();
         };   // periodic refresh: devices or apps appear/disappear, volume/default changed from elsewhere
+    }
+
+    void SetMode(string m)
+    {
+        _mode = m;
+        bool net = m == "net";
+        _audioPanel.Visibility = net ? Visibility.Collapsed : Visibility.Visible;
+        _netPanel.Visibility = net ? Visibility.Visible : Visibility.Collapsed;
+        _tabAudio.Background = net ? UI.Card : UI.CardOn;
+        _tabNet.Background = net ? UI.CardOn : UI.Card;
+        ((TextBlock)_tabAudio.Child).Foreground = net ? UI.Dim : UI.Fg;
+        ((TextBlock)_tabNet.Child).Foreground = net ? UI.Fg : UI.Dim;
+        if (net) RenderNet(); else { RenderDevices(); Render(); }
+    }
+
+    void RenderNet()
+    {
+        var st = NetDns.Read();
+        _netInfo.Children.Clear();
+        _netDnsBtns.Children.Clear();
+        void InfoRow(string k, string v, bool copy = false)
+        {
+            if (string.IsNullOrEmpty(v)) return;
+            var sp = new StackPanel { Margin = new Thickness(0, 5, 0, 0) };
+            sp.Children.Add(UI.T(k, 10.5, UI.Dim));
+            if (copy)
+            {
+                var vt = UI.T(v, 12.5, UI.Fg, true);
+                var b = UI.Btn(vt, () => { try { Clipboard.SetText(v); vt.Text = L.T("Disalin ✓"); } catch { } }, UI.Card, 8, new Thickness(8, 3, 8, 3));
+                b.HorizontalAlignment = HorizontalAlignment.Left;
+                b.Margin = new Thickness(0, 2, 0, 0);
+                b.ToolTip = L.T("Klik untuk salin");
+                sp.Children.Add(b);
+            }
+            else sp.Children.Add(UI.T(v, 12.5, UI.Fg, true));
+            _netInfo.Children.Add(sp);
+        }
+        if (string.IsNullOrEmpty(st.Adapter))
+            _netInfo.Children.Add(UI.T("Tidak ada jaringan aktif.", 12, UI.Dim));
+        else
+        {
+            InfoRow("Adaptor", st.Adapter);
+            InfoRow("IP Lokal", st.LocalIp, true);
+            InfoRow("IP Tailscale", st.TailscaleIp, true);
+            InfoRow("DNS Saat Ini", st.DnsText);
+        }
+        var wrap = new WrapPanel();
+        foreach (var (lbl, p1, p2) in NetDns.Presets)
+        {
+            var (label, a, b) = (lbl, p1, p2);
+            bool active = string.IsNullOrEmpty(a) ? st.DnsText.StartsWith("DHCP") : st.DnsText.StartsWith(a);
+            var btn = UI.Btn(UI.T(label, 12, active ? UI.Fg : UI.Dim, active), () =>
+            {
+                if (string.IsNullOrEmpty(st.Adapter)) return;
+                _netStatus.Text = NetDns.ApplyDns(st.Adapter, a, b) ? L.F("Menerapkan DNS {0}…", label) : L.T("Gagal menerapkan DNS");
+            }, active ? UI.AccentBg : UI.Card, 10, new Thickness(11, 6, 11, 6));
+            btn.Margin = new Thickness(0, 0, 6, 6);
+            wrap.Children.Add(btn);
+        }
+        var flush = UI.Btn(UI.T("Flush DNS", 12, UI.Dim), () => { NetDns.FlushDns(); _netStatus.Text = L.T("Cache DNS dibersihkan ✓"); }, UI.Card, 10, new Thickness(11, 6, 11, 6));
+        flush.Margin = new Thickness(0, 0, 6, 6);
+        wrap.Children.Add(flush);
+        _netDnsBtns.Children.Add(wrap);
     }
 
     public override void OnShow()
@@ -285,6 +382,7 @@ public sealed class ControlView : TabView
                 if (bar.ActualWidth <= 0 || !force && (DateTime.Now - last).TotalMilliseconds < 60) return;
                 last = DateTime.Now;
                 float f = (float)Math.Clamp(e.GetPosition(bar).X / bar.ActualWidth, 0, 1);
+                if (rui.Mute && f > 0) AppMixer.SetMute(name, false);
                 if (_dragHandle != null) _dragHandle.Set(f);
                 else AppMixer.Set(name, f);
                 rui.Update(f, f <= 0 && rui.Mute);
@@ -305,6 +403,7 @@ public sealed class ControlView : TabView
             {
                 if (e.Key is not (System.Windows.Input.Key.Left or System.Windows.Input.Key.Right)) return;
                 float next = Math.Clamp(rui.Vol + (e.Key == System.Windows.Input.Key.Right ? 0.05f : -0.05f), 0f, 1f);
+                if (rui.Mute && next > 0) AppMixer.SetMute(name, false);
                 AppMixer.Set(name, next);
                 rui.Update(next, next <= 0 && rui.Mute);
                 e.Handled = true;

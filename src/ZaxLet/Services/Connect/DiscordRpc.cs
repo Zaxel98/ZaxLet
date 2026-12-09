@@ -176,6 +176,7 @@ public sealed class DiscordRpc
             {
                 await ReadFull(head, 8);
                 int op = BitConverter.ToInt32(head, 0), len = BitConverter.ToInt32(head, 4);
+                if (len < 0 || len > 4 * 1024 * 1024) throw new IOException("ukuran frame tidak valid");
                 var data = new byte[len];
                 await ReadFull(data, len);
                 if (op == 2) return;
@@ -210,7 +211,12 @@ public sealed class DiscordRpc
         if (nonce != null) { lock (_pending) _pending.Remove(nonce, out tcs); }
         if (tcs != null)
         {
-            if (evt == "ERROR") tcs.TrySetException(new Exception(m.GetProperty("data").GetProperty("message").GetString()));
+            if (evt == "ERROR")
+            {
+                var err = m.TryGetProperty("data", out var ed) && ed.TryGetProperty("message", out var em) && em.ValueKind == JsonValueKind.String
+                    ? em.GetString() : "Discord RPC error";
+                tcs.TrySetException(new Exception(err));
+            }
             else tcs.TrySetResult(m);
             return;
         }

@@ -17,6 +17,9 @@ public sealed class QuickWindow : Window
     readonly IntPtr _prevFg;
     readonly TextBox _box;
     readonly TextBlock _hint;
+    readonly StackPanel _results = new() { Margin = new Thickness(0, 6, 0, 0) };
+    System.Collections.Generic.List<QuickLauncher.LaunchItem> _hits = new();
+    int _selIdx;
 
     public static void Toggle()
     {
@@ -41,20 +44,34 @@ public sealed class QuickWindow : Window
         _box = new TextBox { FontSize = 17, Foreground = Brushes.White, CaretBrush = Brushes.White, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0, 2, 0, 2) };
         _hint = new TextBlock { Text = L.T(QuickCmd.Help), FontSize = 11.5, Foreground = UI.Faint, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
         var sp = new StackPanel();
-        sp.Children.Add(_box); sp.Children.Add(_hint);
+        sp.Children.Add(_box); sp.Children.Add(_results); sp.Children.Add(_hint);
         Content = new Border { Background = Brushes.Black, BorderBrush = UI.Track, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(18, 12, 18, 12), Child = sp };
 
         _box.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape) { Close(); e.Handled = true; }
+            else if (e.Key == Key.Down && _hits.Count > 0) { _selIdx = (_selIdx + 1) % _hits.Count; RenderHits(); e.Handled = true; }
+            else if (e.Key == Key.Up && _hits.Count > 0) { _selIdx = (_selIdx - 1 + _hits.Count) % _hits.Count; RenderHits(); e.Handled = true; }
             else if (e.Key == Key.Enter) { Run(_box.Text); e.Handled = true; }
         };
         _box.TextChanged += (_, _) =>   // calculation results appear live while typing
         {
             _sleepArmed = false;
             var p = QuickCmd.Parse(_box.Text);
-            _hint.Foreground = p.Kind == QuickCmd.Kind.Calc ? UI.Accent : UI.Faint;
-            _hint.Text = p.Kind == QuickCmd.Kind.Calc ? (p.Arg.Contains('=') ? p.Arg : "= " + p.Arg) : L.T(QuickCmd.Help);
+            if (p.Kind == QuickCmd.Kind.Calc)
+            {
+                _hits.Clear(); RenderHits();
+                _hint.Foreground = UI.Accent;
+                _hint.Text = p.Arg.Contains('=') ? p.Arg : "= " + p.Arg;
+            }
+            else
+            {
+                _hits = QuickLauncher.Search(_box.Text, 6);
+                _selIdx = 0;
+                RenderHits();
+                _hint.Foreground = UI.Faint;
+                _hint.Text = _hits.Count > 0 ? L.T("↑↓ pilih · Enter jalankan") : L.T(QuickCmd.Help);
+            }
         };
         Deactivated += (_, _) => { if (_cur == this) Close(); };
         Closed += (_, _) => { if (_cur == this) _cur = null; };
@@ -62,11 +79,39 @@ public sealed class QuickWindow : Window
 
     bool _sleepArmed;
 
+    void RenderHits()
+    {
+        _results.Children.Clear();
+        for (int i = 0; i < _hits.Count; i++)
+        {
+            var h = _hits[i];
+            bool on = i == _selIdx;
+            var row = UI.Cols(44, -1);
+            row.Children.Add(UI.T(h.Kind, 10.5, on ? UI.Accent : UI.Faint, true));
+            var txt = new StackPanel { Orientation = Orientation.Horizontal };
+            txt.Children.Add(UI.T(h.Name, 12.5, UI.Fg, on));
+            if (!string.IsNullOrWhiteSpace(h.Sub))
+            {
+                var sub = UI.T("  " + h.Sub, 11, UI.Dim);
+                sub.TextTrimming = TextTrimming.CharacterEllipsis;
+                txt.Children.Add(sub);
+            }
+            row.Children.Add(txt.At(0, 1));
+            var b = UI.Btn(row, () => { Close(); h.Run(); }, on ? UI.CardOn : Brushes.Transparent, 8, new Thickness(8, 4, 8, 4));
+            b.Margin = new Thickness(0, 2, 0, 0);
+            _results.Children.Add(b);
+        }
+    }
+
     void Run(string text)
     {
         var c = QuickCmd.Parse(text);
         if (c.Kind == QuickCmd.Kind.None) { Close(); return; }
-        if (c.Kind == QuickCmd.Kind.Unknown) { _hint.Text = L.T(c.Arg); _hint.Foreground = UI.Warn; return; }   // stay open: fix typo
+        if (c.Kind == QuickCmd.Kind.Unknown)
+        {
+            if (_hits.Count > 0 && _selIdx < _hits.Count) { var h = _hits[_selIdx]; Close(); h.Run(); return; }
+            _hint.Text = L.T(c.Arg); _hint.Foreground = UI.Warn; return;
+        }   // stay open: fix typo
         UsageHook.Hit("quick:" + c.Kind);
         string msg;
         var isl = IslandWindow.Instance;

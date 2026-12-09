@@ -51,7 +51,13 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <Grid x:Name="Host" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" ClipToBounds="True" Margin="14,0,0,0"/>
+                <Grid x:Name="HostWrap" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" ClipToBounds="True" Margin="14,0,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Grid x:Name="Host" Grid.Row="1" ClipToBounds="True"/>
+                </Grid>
                 <Border x:Name="TabBarBorder" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" BorderBrush="#1FFFFFFF" BorderThickness="0,1,0,0" Margin="14,0">
                     <!-- Tools pinned left/top, Settings pinned right/bottom; the tabs between them shrink instead of overlapping -->
                     <Grid x:Name="TabBarGrid" VerticalAlignment="Center">

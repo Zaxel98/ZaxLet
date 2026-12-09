@@ -29,6 +29,7 @@ public sealed class AnnotateWindow : Window
     };
 
     public SD.Bitmap Result { get; private set; }
+    public bool PinResult { get; private set; }
 
     readonly int _pxW, _pxH;
     readonly float _dpiX, _dpiY;
@@ -191,12 +192,22 @@ public sealed class AnnotateWindow : Window
         clearBtn.Margin = new Thickness(0, 0, 8, 0);
         bar.Children.Add(clearBtn);
 
+        var pinRow = new StackPanel { Orientation = Orientation.Horizontal };
+        var pinIcon = UI.Icon("\uE718", 13, UI.Fg);
+        pinIcon.Margin = new Thickness(0, 0, 5, 0);
+        pinRow.Children.Add(pinIcon);
+        pinRow.Children.Add(UI.T("Sematkan", 12, UI.Fg, true));
+        var pinBtn = UI.Btn(pinRow, () => Save(pin: true), UI.Card, 8, new Thickness(11, 6, 11, 6));
+        pinBtn.ToolTip = L.T("Sematkan ke layar");
+        pinBtn.Margin = new Thickness(0, 0, 6, 0);
+        bar.Children.Add(pinBtn);
+
         var saveRow = new StackPanel { Orientation = Orientation.Horizontal };
         var okIcon = UI.Icon("\uE73E", 13, Brushes.Black);
         okIcon.Margin = new Thickness(0, 0, 5, 0);
         saveRow.Children.Add(okIcon);
         saveRow.Children.Add(UI.T("Simpan", 12, Brushes.Black, true));
-        var saveBtn = UI.Btn(saveRow, Save, UI.Accent, 8, new Thickness(12, 6, 12, 6));
+        var saveBtn = UI.Btn(saveRow, () => Save(pin: false), UI.Accent, 8, new Thickness(12, 6, 12, 6));
         saveBtn.ToolTip = L.T("Simpan (Enter)");
         bar.Children.Add(saveBtn);
 
@@ -386,8 +397,11 @@ public sealed class AnnotateWindow : Window
         Close();
     }
 
-    void Save()
+    void Save() => Save(pin: false);
+
+    void Save(bool pin)
     {
+        PinResult = pin;
         if (_canvas.Children.Count > 0 && _src != null)
         {
             try { Result = ToDrawingBitmap(RenderAnnotated()); }

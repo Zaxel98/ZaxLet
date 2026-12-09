@@ -45,7 +45,7 @@ public static partial class ToolFiles
             {
                 if (!Directory.Exists(p)) { Add(p, Path.GetFileName(p)); continue; }
                 var fullDir = Path.GetFullPath(p).TrimEnd('\\');
-                var root = Path.GetDirectoryName(fullDir);
+                var root = Path.GetDirectoryName(fullDir) ?? fullDir;
                 AddEmptyDir(fullDir, root);
                 foreach (var d in Directory.EnumerateDirectories(fullDir, "*", allEntries))
                     AddEmptyDir(d, root);

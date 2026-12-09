@@ -29,7 +29,7 @@ public static class SettingsBackup
     {
         JsonObject b;
         try { b = JsonNode.Parse(backupJson) as JsonObject; } catch (JsonException) { b = null; }
-        if (b == null || b["zaxlet"]?.GetValue<int>() != Format || b["settings"] is not JsonObject restored)
+        if (b == null || b["zaxlet"] is not JsonValue jv || !jv.TryGetValue<int>(out var fmt) || fmt != Format || b["settings"] is not JsonObject restored)
             throw new FormatException("Berkas ini bukan cadangan pengaturan ZaxLet.");
         var cur = JsonNode.Parse(currentJson).AsObject();
         foreach (var k in Secrets) if (cur.ContainsKey(k)) restored[k] = cur[k]?.DeepClone();

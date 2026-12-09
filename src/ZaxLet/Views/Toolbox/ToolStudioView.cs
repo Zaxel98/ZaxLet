@@ -141,7 +141,7 @@ public sealed class ToolStudioView : Grid, IToolStudio
         var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
         _runBtn = UI.Btn(UI.T("Jalankan", 12, Art.Ink, true), RunText, Art.Tint(_studio.Cat), 8, new Thickness(12, 5, 12, 5));
         bar.Children.Add(_runBtn);
-        _copyBtn = UI.Btn(UI.T("Salin", 12, UI.Fg), () => { if (!string.IsNullOrEmpty(_outBox.Text)) Clipboard.SetText(_outBox.Text); }, UI.Card, 8, new Thickness(12, 5, 12, 5));
+        _copyBtn = UI.Btn(UI.T("Salin", 12, UI.Fg), () => { if (!string.IsNullOrEmpty(_outBox.Text)) try { Clipboard.SetText(_outBox.Text); } catch { } }, UI.Card, 8, new Thickness(12, 5, 12, 5));
         _copyBtn.Margin = new Thickness(6, 0, 0, 0);
         bar.Children.Add(_copyBtn);
         DockPanel.SetDock(bar, Dock.Top);

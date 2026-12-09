@@ -613,6 +613,7 @@ public sealed class DupWindow : Window
             {
                 _statusLabel.Foreground = UI.Warn;
                 _statusLabel.Text = L.F("{0:N0} dipindahkan, {1:N0} gagal (dilewati): {2}", moved.Count, failed.Count, failed[0].Error);
+                PortLockWindow.Show(failed[0].Path, L.T("File gagal dihapus — memeriksa proses pengunci…"));
             }
         }
         catch (Exception ex)

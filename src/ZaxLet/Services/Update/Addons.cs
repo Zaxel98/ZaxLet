@@ -15,7 +15,7 @@ namespace ZaxLet;
 /// </summary>
 public sealed class Addon
 {
-    public string Id, Name, Desc, Size;
+    public string Id, Category, Name, Desc, Size;
     public Func<bool> Installed;
     public Func<string> Detail;                // extra detail (e.g. detected on PATH)
     public Func<Action, Task> Install;         // parameter: progress callback (background thread)
@@ -31,7 +31,7 @@ public static class Addons
     {
         new Addon
         {
-            Id = "romaji", Name = "Paket tulisan Latin (semua bahasa)", Size = "±15 MB",
+            Id = "romaji", Category = "Bahasa", Name = "Paket tulisan Latin (semua bahasa)", Size = "±15 MB",
             Desc = "Satu-satunya unduhan untuk tulisan Latin: kamus kanji Jepang (MeCab + IPAdic) dan tabel pinyin Mandarin. Kana, Korea, Rusia/Kiril, Yunani, dan Arab sudah ada di aplikasi tanpa unduhan.",
             Installed = () => RomajiPack.Installed,
             Install = async p => { await RomajiPack.DownloadAsync(p); IslandWindow.Instance?.Dispatcher.BeginInvoke(() => { Translit.ResetPinyin(); MediaService.I.RefreshRomaji(); }); },
@@ -40,7 +40,20 @@ public static class Addons
         },
         new Addon
         {
-            Id = "ffmpeg", Name = "ffmpeg (alat Media)", Size = "±100 MB",
+            Id = "webview", Category = "Media & Web", Name = "WebView + Adblock (YouTube, Spotify, WhatsApp)", Size = "±13 MB",
+            Desc = "Membuka YouTube, Spotify, dan WhatsApp Web di jendela ZaxLet lengkap dengan pemblokir iklan uBlock Origin Lite (uBOLite MV3) untuk YouTube & Spotify. Memakai Edge WebView2 yang sudah ada di Windows; mati total selama jendelanya tertutup.",
+            Installed = () => WebViewPack.Installed && UBlockPack.Installed,
+            Install = async p =>
+            {
+                if (!WebViewPack.Installed) await WebViewPack.DownloadAsync(p);
+                if (!UBlockPack.Installed) await UBlockPack.DownloadAsync(p);
+            },
+            Remove = () => { WebPlayer.Close(); UBlockPack.Remove(); WebViewPack.Remove(); },
+            Progress = () => !string.IsNullOrEmpty(WebViewPack.Status) ? WebViewPack.Status : UBlockPack.Status,
+        },
+        new Addon
+        {
+            Id = "ffmpeg", Category = "Media & Web", Name = "ffmpeg (alat Media)", Size = "±100 MB",
             Desc = "Untuk alat Media (ambil audio, kompres video, ubah ke MP4, potong video, video ke GIF, ubah format audio). Rekam layar, termasuk dengan mikrofon, dan tangkapan layar tidak memerlukannya.",
             Installed = () => CaptureService.FindFfmpeg() != null,
             Detail = () => File.Exists(FfmpegPack.Exe) ? "" : CaptureService.FindFfmpeg() is { } p ? "terdeteksi: " + p : "",
@@ -50,21 +63,21 @@ public static class Addons
         },
         new Addon
         {
-            Id = "webview", Name = "WebView (YouTube dan Spotify)", Size = "±8 MB",
-            Desc = "Membuka YouTube dan Spotify di jendela ZaxLet lewat tombol di tab Media. Memakai Edge WebView2 yang sudah ada di Windows; mati total selama jendelanya tertutup.",
-            Installed = () => WebViewPack.Installed,
-            Install = WebViewPack.DownloadAsync,
-            Remove = () => { WebPlayer.Close(); WebViewPack.Remove(); },
-            Progress = () => WebViewPack.Status,
+            Id = "bgremove", Category = "AI Offline", Name = "Hapus latar AI (offline)", Size = "±5 MB",
+            Desc = "Model AI lokal (u2netp.onnx) untuk menghapus latar belakang foto di Studio Gambar tanpa internet.",
+            Installed = () => BgRemovePack.Installed,
+            Install = BgRemovePack.DownloadAsync,
+            Remove = BgRemovePack.Remove,
+            Progress = () => BgRemovePack.Status,
         },
         new Addon
         {
-            Id = "ublock", Name = "uBlock Origin Lite (WebView)", Size = "±5 MB",
-            Desc = "Ekstensi pemblokir iklan penuh untuk jendela YouTube dan Spotify (uBlock Origin Lite MV3 dari GitHub resmi, hanya diunduh bila diminta).",
-            Installed = () => UBlockPack.Installed,
-            Install = UBlockPack.DownloadAsync,
-            Remove = () => { WebPlayer.Close(); UBlockPack.Remove(); },
-            Progress = () => UBlockPack.Status,
+            Id = "whisper", Category = "AI Offline", Name = "Dikte suara offline (Whisper)", Size = "±85 MB",
+            Desc = "Transkripsi suara lokal (whisper.cpp + model tiny) untuk mengetik cepat ke kursor aktif lewat pintasan atau tab Tangkap.",
+            Installed = () => WhisperPack.Installed,
+            Install = WhisperPack.DownloadAsync,
+            Remove = WhisperPack.Remove,
+            Progress = () => WhisperPack.Status,
         },
     };
 }

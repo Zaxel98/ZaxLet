@@ -99,10 +99,11 @@ public sealed class PerfProbe : IDisposable
         try
         {
             var (c, g) = PerfFormat.ParseLhmVolts(await Http.GetStringAsync("http://localhost:8085/data.json"));
-            _cpuV = c; _gpuV = g;
+            lock (_voltLk) { _cpuV = c; _gpuV = g; }
         }
-        catch { _cpuV = _gpuV = null; }
+        catch { lock (_voltLk) { _cpuV = _gpuV = null; } }
     }
+    readonly object _voltLk = new();
 
     public static async System.Threading.Tasks.Task<bool> LhmUp()
     {
@@ -131,8 +132,10 @@ public sealed class PerfProbe : IDisposable
         if (_wantVolt)
         {
             if (DateTime.UtcNow - _voltAt > TimeSpan.FromSeconds(3)) { _voltAt = DateTime.UtcNow; _ = FetchVolts(); }
-            v["cpuvolt"] = _cpuV is { } cv ? $"{cv:0.000} V" : "butuh LHM";
-            v["gpuvolt"] = _gpuV is { } gv ? $"{gv:0.000} V" : "butuh LHM";
+            double? cv, gv;
+            lock (_voltLk) { cv = _cpuV; gv = _gpuV; }
+            v["cpuvolt"] = cv is { } c ? $"{c:0.000} V" : "butuh LHM";
+            v["gpuvolt"] = gv is { } g ? $"{g:0.000} V" : "butuh LHM";
         }
         double? busiest = null;
         foreach (var (name, x) in _q.Read(_cores)) if (!name.Contains("_Total") && (busiest == null || x > busiest)) busiest = x;   // "0,3" = processor group 0, core 3

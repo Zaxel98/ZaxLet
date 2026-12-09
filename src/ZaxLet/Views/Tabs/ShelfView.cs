@@ -139,13 +139,13 @@ public sealed class ShelfView : TabView
 
     void TogglePhone()
     {
-        _phone = !_phone;
-        if (_phone) VirtualCam.EnsureFirewall(() => { ShareServer.I.Start(); PhoneGuide.Show(false); Render(); });   // firewall permission first (single UAC), then phone connection guide shows automatically the first time
+        if (!ShareServer.I.On) VirtualCam.EnsureFirewall(() => { ShareServer.I.Start(); PhoneGuide.Show(false); Render(); });   // firewall permission first (single UAC), then phone connection guide shows automatically the first time
         else { ShareServer.I.Stop(); Render(); }
     }
 
     void Render()
     {
+        _phone = ShareServer.I.On;
         RenderCount++;
         var items = Shelf.Snapshot();
         _selected.IntersectWith(items);

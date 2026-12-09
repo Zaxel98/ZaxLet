@@ -360,7 +360,13 @@ public static class DupFinder
 
                 try
                 {
-                    FileSystem.DeleteFile(d.Path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
+                    var root = Path.GetPathRoot(d.Path);
+                    if (string.IsNullOrEmpty(root) || new DriveInfo(root).DriveType != DriveType.Fixed)
+                    {
+                        failed.Add((d.Path, L.T("Drive tidak mendukung Recycle Bin")));
+                        continue;
+                    }
+                    FileSystem.DeleteFile(d.Path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin, UICancelOption.ThrowException);
                     moved.Add(d.Path);
                 }
                 catch (Exception ex)

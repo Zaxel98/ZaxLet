@@ -15,6 +15,7 @@ namespace ZaxLetCam;
 unsafe static class Frames
 {
     const int Magic = 0x4D414349; // "ICAM"
+    static readonly object _lk = new();
     static MemoryMappedFile _mf;
     static MemoryMappedViewAccessor _va;
     static byte* _p;
@@ -22,19 +23,33 @@ unsafe static class Frames
 
     static bool Open()
     {
-        if (_p != null) return true;
-        if (Environment.TickCount64 < _retryAt) return false;
-        _retryAt = Environment.TickCount64 + 1000;
-        try
+        lock (_lk)
         {
-            var fs = new FileStream(K.FramePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            if (fs.Length < 64 + K.FrameBytes) { fs.Dispose(); return false; }
-            _mf = MemoryMappedFile.CreateFromFile(fs, null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, false);
-            _va = _mf.CreateViewAccessor(0, 64 + K.FrameBytes, MemoryMappedFileAccess.Read);
-            _va.SafeMemoryMappedViewHandle.AcquirePointer(ref _p);
-            return true;
+            if (_p != null) return true;
+            if (Environment.TickCount64 < _retryAt) return false;
+            _retryAt = Environment.TickCount64 + 1000;
+            FileStream fs = null;
+            try
+            {
+                fs = new FileStream(K.FramePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                if (fs.Length < 64 + K.FrameBytes) { fs.Dispose(); return false; }
+                _mf = MemoryMappedFile.CreateFromFile(fs, null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, false);
+                fs = null;
+                _va = _mf.CreateViewAccessor(0, 64 + K.FrameBytes, MemoryMappedFileAccess.Read);
+                _va.SafeMemoryMappedViewHandle.AcquirePointer(ref _p);
+                return true;
+            }
+            catch (Exception e)
+            {
+                _p = null;
+                try { _va?.Dispose(); } catch { }
+                try { _mf?.Dispose(); } catch { }
+                try { fs?.Dispose(); } catch { }
+                _va = null; _mf = null;
+                Log.W("open frame: " + e.Message);
+                return false;
+            }
         }
-        catch (Exception e) { Log.W("open frame: " + e.Message); return false; }
     }
 
     /// <summary>Copy latest frame to dst; if ZaxLet is not sending (not running / phone disconnected), fill a gray frame.</summary>
@@ -70,6 +85,7 @@ public sealed class Activator : AttrBase, IMFActivate
         try
         {
             Log.W("ActivateObject " + riid);
+            try { _src?.Shutdown(); } catch { }
             _src = new MediaSource();
             var p = Marshal.GetComInterfaceForObject(_src, typeof(IMFMediaSourceEx));
             try { return Marshal.QueryInterface(p, ref riid, out obj); }
@@ -259,9 +275,11 @@ public sealed class MediaStream : AttrBase, IMFMediaStream2, IMFMediaStream, IMF
         while (_tokens.TryDequeue(out var t)) if (t != IntPtr.Zero) Marshal.Release(t);
     }
 
+    readonly object _tokLk = new();
+
     public void Dispose()
     {
-        _dead = true; _run = false;
+        lock (_tokLk) { _dead = true; _run = false; }
         while (_tokens.TryDequeue(out var t)) if (t != IntPtr.Zero) Marshal.Release(t);
         try { _q.Shutdown(); } catch { }
     }
@@ -278,10 +296,13 @@ public sealed class MediaStream : AttrBase, IMFMediaStream2, IMFMediaStream, IMF
 
     public int RequestSample(IntPtr token)
     {
-        if (_dead) return K.MF_E_SHUTDOWN;
-        if (token != IntPtr.Zero) Marshal.AddRef(token);
-        _tokens.Enqueue(token);
-        return K.S_OK;
+        lock (_tokLk)
+        {
+            if (_dead) return K.MF_E_SHUTDOWN;
+            if (token != IntPtr.Zero) Marshal.AddRef(token);
+            _tokens.Enqueue(token);
+            return K.S_OK;
+        }
     }
 
     public int SetStreamState(int state) { _run = state == 2; return K.S_OK; }

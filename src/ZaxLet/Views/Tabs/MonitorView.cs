@@ -18,8 +18,12 @@ public sealed class MonitorView : TabView
 
     static readonly Brush Blue = UI.B("#FF3B82F6"), Teal = UI.B("#FF2DD4BF");
 
-    readonly SysMon _s = new();
-    readonly DispatcherTimer _t = new() { Interval = TimeSpan.FromSeconds(1) };
+    static readonly SysMon Shared = new();
+    static readonly HashSet<MonitorView> Active = new();
+    static DispatcherTimer _sharedT;
+    static bool _sharedSampling;
+
+    SysMon _s = Shared;
 
     // 4 font sizes: 18 (main numbers), 12.5 (body), 11.5 (titles/controls), 10 (dimmed captions)
     readonly TextBlock _cpu = UI.T("0%", 18, null, true), _cpuLbl = UI.T("CPU", 10, UI.Dim);
@@ -120,12 +124,23 @@ public sealed class MonitorView : TabView
         ping.Children.Add(netRow.At(0, 1));
         left.Children.Add(ping);
 
-        // bottom row: battery
-        var batRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 12, 0, 0) };
+        // bottom row: battery + Disk Analyzer button
+        var batRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         batRow.Children.Add(_batHost);
         _bat.VerticalAlignment = VerticalAlignment.Center;
         batRow.Children.Add(_bat);
-        left.Children.Add(batRow);
+        var botRow = UI.Cols(-1, 0);
+        botRow.Margin = new Thickness(0, 12, 0, 0);
+        botRow.Children.Add(batRow);
+        var diskLabel = new StackPanel { Orientation = Orientation.Horizontal };
+        var diskIcon = UI.Icon("\uEDA2", 12, UI.Dim);
+        diskIcon.Margin = new Thickness(0, 0, 5, 0);
+        diskLabel.Children.Add(diskIcon);
+        diskLabel.Children.Add(UI.T("Disk", 11.5, UI.Dim, true));
+        var diskBtn = UI.Btn(diskLabel, () => DiskAnalyzerWindow.Show(), UI.Card, 8, new Thickness(9, 4, 9, 4));
+        diskBtn.ToolTip = L.T("Analisis ruang disk (Folder Size Explorer)");
+        botRow.Children.Add(diskBtn.At(0, 1));
+        left.Children.Add(botRow);
 
         var g = UI.Cols(-1, 1, 232);
         g.Children.Add(left);
@@ -148,12 +163,32 @@ public sealed class MonitorView : TabView
         g.Children.Add(right.At(0, 2));
         _rightPanel = right;
         Children.Add(g);
-        _t.Tick += async (_, _) =>
+    }
+
+    static void EnsureTimer()
+    {
+        if (_sharedT != null) return;
+        _sharedT = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _sharedT.Tick += async (_, _) =>
         {
-            var iv = TimeSpan.FromSeconds(PowerSaver.On ? 3 : 1);   // power saver: sample every 3s
-            if (_t.Interval != iv) _t.Interval = iv;
-            _s.Sample(); Render(); await _s.SampleSlowAsync();
-            if (_visible) await PingAsync();
+            if (_sharedSampling || Active.Count == 0) return;
+            _sharedSampling = true;
+            try
+            {
+                var iv = TimeSpan.FromSeconds(PowerSaver.On ? 3 : 1);
+                if (_sharedT.Interval != iv) _sharedT.Interval = iv;
+                Shared.Sample();
+                foreach (var v in Active.ToArray()) v.Render();
+                await Shared.SampleSlowAsync();
+                bool pingChanged = await Shared.SamplePingAsync();
+                foreach (var v in Active.ToArray())
+                {
+                    v.Render();
+                    if (pingChanged) v.RenderPing();
+                }
+            }
+            catch (Exception ex) { App.Log(ex); }
+            finally { _sharedSampling = false; }
         };
     }
 
@@ -176,26 +211,40 @@ public sealed class MonitorView : TabView
             _s.Sample();
             await _s.SampleSlowAsync();
             Render();
-            _warm = true;
         }
         catch (Exception ex) { App.Log(ex); }
     }
-    bool _warm;
 
     // If already warmed up: show last numbers immediately, then fresh samples follow without waiting for the first tick.
     public override void OnShow()
     {
         _visible = true;
         if (_preview) return;
-        if (_warm) Render();
-        _s.Sample(); _t.Start(); Render(); _ = _s.SampleSlowAsync(); _ = PingAsync();
+        Active.Add(this);
+        EnsureTimer();
+        if (Active.Count == 1)
+        {
+            Shared.Sample();
+            _sharedT.Start();
+            _ = Shared.SampleSlowAsync();
+            _ = PingAsync();
+        }
+        Render();
+        RenderPing();
     }
     bool _visible;   // Warm() draws while tab is not open: sensor probe must not start yet
-    public override void OnHide() { _visible = false; _t.Stop(); _probe?.Dispose(); _probe = null; }
+    public override void OnHide()
+    {
+        _visible = false;
+        Active.Remove(this);
+        if (Active.Count == 0) _sharedT?.Stop();
+        _probe?.Dispose();
+        _probe = null;
+    }
 
     internal static MonitorView Preview()
     {
-        var v = new MonitorView { _preview = true };
+        var v = new MonitorView { _preview = true, _s = new SysMon() };
         var s = v._s;
         s.Cpu = 0.37;
         s.CpuTemp = 54;

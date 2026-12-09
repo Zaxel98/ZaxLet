@@ -297,6 +297,10 @@ public sealed class UsageService
             { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, WorkingDirectory = Home };
             using var p = System.Diagnostics.Process.Start(psi);
             p.StandardInput.Close();
+            p.OutputDataReceived += (_, _) => { };
+            p.ErrorDataReceived += (_, _) => { };
+            p.BeginOutputReadLine();
+            p.BeginErrorReadLine();
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
             try { await p.WaitForExitAsync(cts.Token); }
             catch (OperationCanceledException) { try { p.Kill(true); } catch { } return false; }
@@ -620,7 +624,7 @@ public sealed class UsageService
             var path = Path.Combine(CodexDir, "auth.json");
             if (!File.Exists(path)) { Codex.Error = L.T("belum login Codex"); return; }
             using var cred = JsonDocument.Parse(File.ReadAllText(path));
-            if (!cred.RootElement.TryGetProperty("tokens", out var tk) || !tk.TryGetProperty("access_token", out var at))
+            if (!cred.RootElement.TryGetProperty("tokens", out var tk) || !tk.TryGetProperty("access_token", out var at) || at.ValueKind != JsonValueKind.String || string.IsNullOrEmpty(at.GetString()))
             { Codex.Error = L.T("login Codex dengan akun ChatGPT"); return; }
 
             using var req = new HttpRequestMessage(HttpMethod.Get, "https://chatgpt.com/backend-api/wham/usage");
@@ -656,9 +660,10 @@ public sealed class UsageService
     {
         if (!rl.TryGetProperty(prop, out var w) || w.ValueKind != JsonValueKind.Object) return;
         if (!w.TryGetProperty("used_percent", out var u) || u.ValueKind != JsonValueKind.Number) return;
-        long secs = w.TryGetProperty("limit_window_seconds", out var ls) && ls.ValueKind == JsonValueKind.Number ? ls.GetInt64() : 0;
+        long secs = w.TryGetProperty("limit_window_seconds", out var ls) && ls.ValueKind == JsonValueKind.Number
+            ? (ls.TryGetInt64(out var lsv) ? lsv : (long)Math.Round(ls.GetDouble())) : 0;
         DateTimeOffset? reset = w.TryGetProperty("reset_after_seconds", out var ra) && ra.ValueKind == JsonValueKind.Number
-            ? DateTimeOffset.Now.AddSeconds(ra.GetInt64()) : null;
+            ? DateTimeOffset.Now.AddSeconds(ra.TryGetInt64(out var rav) ? rav : ra.GetDouble()) : null;
         into.Add(new QuotaWindow { Label = WindowName(secs), Pct = u.GetDouble(), Reset = reset });
     }
 
@@ -695,33 +700,39 @@ public sealed class UsageService
         var cutoff = UsagePeriod.Oldest(DateTime.Now);
         foreach (var f in Directory.EnumerateFiles(root, "*.jsonl", SearchOption.AllDirectories))
         {
-            var fi = new FileInfo(f);
-            if (fi.LastWriteTime < cutoff) continue;
-            long off = _off.GetValueOrDefault(f);
-            if (fi.Length < off) { off = 0; _codexLast.Remove(f); }
-            if (fi.Length == off) continue;
-            using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            fs.Seek(off, SeekOrigin.Begin);
-            var buf = new byte[1 << 20];
-            var carry = new List<byte>();
-            int n;
-            while ((n = fs.Read(buf, 0, buf.Length)) > 0)
+            try
             {
-                int s = 0;
-                for (int i = 0; i < n; i++)
+                var fi = new FileInfo(f);
+                if (fi.LastWriteTime < cutoff) { _off.Remove(f); _codexLast.Remove(f); continue; }
+                long off = _off.GetValueOrDefault(f);
+                if (fi.Length < off) { off = 0; _codexLast.Remove(f); }
+                if (fi.Length == off) continue;
+                using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                fs.Seek(off, SeekOrigin.Begin);
+                var buf = new byte[1 << 20];
+                var carry = new List<byte>();
+                int n;
+                while ((n = fs.Read(buf, 0, buf.Length)) > 0)
                 {
-                    if (buf[i] != 10) continue;
-                    // work on bytes: large lines (tool output) are never turned into strings, only usage lines are parsed
-                    ReadOnlyMemory<byte> line;
-                    if (carry.Count == 0) line = new ReadOnlyMemory<byte>(buf, s, i - s);
-                    else { carry.AddRange(new ArraySegment<byte>(buf, s, i - s)); line = carry.ToArray(); carry.Clear(); }
-                    s = i + 1;
-                    if (claude) ClaudeLine(line); else CodexLine(f, line);
+                    int s = 0;
+                    for (int i = 0; i < n; i++)
+                    {
+                        if (buf[i] != 10) continue;
+                        // work on bytes: large lines (tool output) are never turned into strings, only usage lines are parsed
+                        ReadOnlyMemory<byte> line;
+                        if (carry.Count == 0) line = new ReadOnlyMemory<byte>(buf, s, i - s);
+                        else { carry.AddRange(new ArraySegment<byte>(buf, s, i - s)); line = carry.ToArray(); carry.Clear(); }
+                        s = i + 1;
+                        if (claude) ClaudeLine(line); else CodexLine(f, line);
+                    }
+                    if (s < n) carry.AddRange(new ArraySegment<byte>(buf, s, n - s));
                 }
-                if (s < n) carry.AddRange(new ArraySegment<byte>(buf, s, n - s));
+                _off[f] = fs.Position - carry.Count;
             }
-            _off[f] = fs.Position - carry.Count;
+            catch { }
         }
+        if (_seen.Count > 50_000) _seen.Clear();
+        if (_off.Count > 2000) foreach (var k in _off.Keys.Where(p => !File.Exists(p)).ToList()) { _off.Remove(k); _codexLast.Remove(k); }
     }
 
     void ClaudeLine(ReadOnlyMemory<byte> line)
@@ -827,7 +838,8 @@ public sealed class UsageService
         d[day] = (cur.Item1 + tok, cur.Item2 + cost);
     }
 
-    static long Lng(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt64() : 0;
+    static long Lng(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number
+        ? (v.TryGetInt64(out var l) ? l : (long)Math.Round(v.GetDouble())) : 0;
 
     // Official Anthropic API pricing (platform.claude.com/docs/en/about-claude/pricing, checked 2026-11-21), USD per million tokens:
     // input, output, cache read, 5-min cache write, 1-hour cache write. New models need to be added here.

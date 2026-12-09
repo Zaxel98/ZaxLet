@@ -333,6 +333,7 @@ public sealed class PdfStudioView : Grid, IToolStudio
     {
         _closed = true;
         _run++;
+        if (_busy) return;   // active save/render will see _closed and dispose _sources in finally
         foreach (var s in _sources) s.Dispose();
         _sources.Clear();
     }
@@ -893,7 +894,11 @@ public sealed class PdfStudioView : Grid, IToolStudio
             foreach (var m in made) { try { File.Delete(m); } catch { } }
             Msg(ex is FormatException ? L.T(ex.Message) : ex.Message, UI.Bad);
         }
-        finally { _busy = false; }
+        finally
+        {
+            _busy = false;
+            if (_closed) { foreach (var s in _sources) s.Dispose(); _sources.Clear(); }
+        }
     }
 
     /// <summary>Writes the PDF; with a target size it is compressed afterwards, and when that cannot reach the target the plain file is kept and the reason returned.</summary>

@@ -265,6 +265,7 @@ public static class PrivacyWatch
             foreach (var n in k.GetSubKeyNames())
             {
                 using var s = k.OpenSubKey(n);
+                if (s == null) continue;
                 if (n == "NonPackaged") { foreach (var m in s.GetSubKeyNames()) { using var t = s.OpenSubKey(m); if (Active(t)) r.Add(Pretty(m)); } }
                 else if (Active(s)) r.Add(Pretty(n));
             }
@@ -322,6 +323,7 @@ public static class NetInfo
         try
         {
             using var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules");
+            if (k == null) return false;
             foreach (var n in k.GetValueNames())
             {
                 if (k.GetValue(n) is not string v || !v.Contains("|Name=ZaxLet HP|", StringComparison.Ordinal)) continue;

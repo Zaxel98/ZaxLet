@@ -9,11 +9,10 @@ using Microsoft.Web.WebView2.Wpf;
 namespace ZaxLet;
 
 /// <summary>
-/// YouTube and Spotify, each in its own locked WebView2 window (the Windows Edge runtime, nothing shipped); both can be open at once. The two
-/// windows share one WebView2 environment, so one browser process group and one sign-in (<c>Settings.Dir\web</c>), and all the code below.
+/// YouTube, Spotify, and WhatsApp Web, each in its own locked WebView2 window (the Windows Edge runtime, nothing shipped); multiple can be open at once.
+/// The windows share one WebView2 environment, so one browser process group and one sign-in (<c>Settings.Dir\web</c>), and all the code below.
 /// A WebView only exists while its window is open: the browser processes are children of ZaxLet and are gone when the last window closes.
-/// Minimized = music mode and off to the tray: view hidden (no painting or video decoding, audio continues), low memory target, periodic
-/// garbage collection.
+/// Minimized = off to the tray: view hidden (no painting or video decoding), low memory target, periodic garbage collection.
 /// </summary>
 public sealed class WebPlayerWindow : Window
 {
@@ -33,24 +32,26 @@ public sealed class WebPlayerWindow : Window
     CoreWebView2Environment _env;
     readonly string _site;
     bool _hidden, _closed;
+    bool IsMedia => _site != "whatsapp";
 
-    public static void CloseIt() { foreach (var w in new System.Collections.Generic.List<WebPlayerWindow>(Wins.Values)) w.Close(); }
+    public static void CloseIt() { WebPlayerWindow[] list; lock (Wins) list = System.Linq.Enumerable.ToArray(Wins.Values); foreach (var w in list) w.Close(); }
 
     /// <summary>True while that site's window exists (shown, or minimized to the tray).</summary>
-    public static bool IsOpen(string site) => Wins.ContainsKey(site);
+    public static bool IsOpen(string site) { lock (Wins) return Wins.ContainsKey(site); }
 
     public static void Open(string site)
     {
         UsageHook.Hit("web-" + site);
-        if (!Wins.ContainsKey(site)) Wins[site] = new WebPlayerWindow(site);
+        lock (Wins) { if (!Wins.ContainsKey(site)) Wins[site] = new WebPlayerWindow(site); }
         Restore(site);
     }
 
     // The island reads the position of the playing window's player from here (Windows reports 0 for WebView2 media sessions).
     static YtProgress.Reading External(string title)
     {
-        foreach (var w in Wins.Values)
-            if (w._snap is { } s && s.Title == title && DateTime.UtcNow - s.At < TimeSpan.FromSeconds(6)) return s.R;
+        lock (Wins)
+            foreach (var w in Wins.Values)
+                if (w._snap is { } s && s.Title == title && DateTime.UtcNow - s.At < TimeSpan.FromSeconds(6)) return s.R;
         return null;
     }
 
@@ -63,7 +64,8 @@ public sealed class WebPlayerWindow : Window
     /// </summary>
     public static void Restore(string site)
     {
-        if (!Wins.TryGetValue(site, out var w)) return;
+        WebPlayerWindow w;
+        lock (Wins) if (!Wins.TryGetValue(site, out w)) return;
         var h = new System.Windows.Interop.WindowInteropHelper(w).EnsureHandle();
         if (!w.IsVisible) w.Show();   // first time only: WPF never shows it again once it has, the hide below is raw Win32
         ShowWindow(h, w._full ? SW_SHOWMAXIMIZED : SW_RESTORE);
@@ -91,16 +93,19 @@ public sealed class WebPlayerWindow : Window
         Loaded += async (_, _) => await InitAsync();
         Closed += (_, _) => Cleanup();
         _posT.Tick += async (_, _) => await ReadPosAsync();
-        _gcT.Tick += async (_, _) => await CollectAsync();
-        YtProgress.External = External;
+        _gcT.Tick += async (_, _) => { await CollectAsync(); await TrimRendererAsync(); };
+        if (IsMedia) YtProgress.External = External;
     }
 
-    static string SiteName(string site) => site == "spotify" ? "Spotify" : "YouTube";
-    static string Home(string site) => site == "spotify" ? "https://open.spotify.com/" : "https://www.youtube.com/";
+    static string SiteName(string site) => site switch { "spotify" => "Spotify", "whatsapp" => "WhatsApp Web", _ => "YouTube" };
+    static string Home(string site) => site switch { "spotify" => "https://open.spotify.com/", "whatsapp" => "https://web.whatsapp.com/", _ => "https://www.youtube.com/" };
+    static string SiteHost(string site) => site switch { "spotify" => "spotify.com", "whatsapp" => "whatsapp.com", _ => "youtube.com" };
 
     static System.Threading.Tasks.Task<CoreWebView2Environment> SharedEnv()
     {
-        var args = "--autoplay-policy=no-user-gesture-required --enable-low-end-device-mode --disable-background-networking --disable-sync";
+        var args = "--autoplay-policy=no-user-gesture-required --enable-low-end-device-mode --disable-background-networking --disable-sync "
+            + "--disable-component-update --disable-default-apps "
+            + "--disable-features=Translate,BackForwardCache,MediaRouter,OptimizationHints";
         var opts = new CoreWebView2EnvironmentOptions(args) { AreBrowserExtensionsEnabled = true };
         return _envTask ??= CoreWebView2Environment.CreateAsync(null, Path.Combine(Settings.Dir, "web"), opts);
     }
@@ -110,7 +115,13 @@ public sealed class WebPlayerWindow : Window
         try
         {
             _env = await SharedEnv();
-            await _wv.EnsureCoreWebView2Async(_env);
+            if (IsMedia) await _wv.EnsureCoreWebView2Async(_env);
+            else
+            {
+                var co = _env.CreateCoreWebView2ControllerOptions();
+                co.ProfileName = "whatsapp";
+                await _wv.EnsureCoreWebView2Async(_env, co);
+            }
             if (_closed) return;
         }
         catch (Exception ex)
@@ -123,8 +134,9 @@ public sealed class WebPlayerWindow : Window
         }
         if (_closed) return;
         var c = _wv.CoreWebView2;
+        c.Profile.PreferredColorScheme = CoreWebView2PreferredColorScheme.Dark;
         c.MemoryUsageTargetLevel = _hidden ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal;
-        if (UBlockPack.FindManifestDir(UBlockPack.Dir) is { } extDir)
+        if (IsMedia && UBlockPack.FindManifestDir(UBlockPack.Dir) is { } extDir)
         {
             try
             {
@@ -135,33 +147,53 @@ public sealed class WebPlayerWindow : Window
             catch (Exception ex) { App.Log(ex); }
         }
         if (_closed) return;
-        await c.AddScriptToExecuteOnDocumentCreatedAsync(Script);
-        if (_closed) return;
-
-        foreach (var h in AdHosts) c.AddWebResourceRequestedFilter("*://*." + h + "/*", CoreWebView2WebResourceContext.All);
-        foreach (var p in YtAdPaths) c.AddWebResourceRequestedFilter("*://*.youtube.com" + p + "*", CoreWebView2WebResourceContext.All);
-        c.WebResourceRequested += (_, e) =>
+        if (IsMedia)
         {
-            var uri = e.Request.Uri;
-            foreach (var p in YtAdPaths)
-                if (uri.Contains(p, StringComparison.Ordinal)) { e.Response = _env.CreateWebResourceResponse(Stream.Null, 200, "OK", "Content-Type: text/plain"); return; }
-            foreach (var h in AdHosts)
-                if (uri.Contains(h, StringComparison.Ordinal)) { e.Response = _env.CreateWebResourceResponse(null, 403, "Blocked", ""); return; }
-        };
+            await c.AddScriptToExecuteOnDocumentCreatedAsync(Script);
+            if (_closed) return;
 
-        // Locked shell: no other sites, popups, downloads, permission prompts, menus or browser shortcuts.
+            foreach (var h in AdHosts) c.AddWebResourceRequestedFilter("*://*." + h + "/*", CoreWebView2WebResourceContext.All);
+            foreach (var p in YtAdPaths) c.AddWebResourceRequestedFilter("*://*.youtube.com" + p + "*", CoreWebView2WebResourceContext.All);
+            c.WebResourceRequested += (_, e) =>
+            {
+                var uri = e.Request.Uri;
+                foreach (var p in YtAdPaths)
+                    if (uri.Contains(p, StringComparison.Ordinal)) { e.Response = _env.CreateWebResourceResponse(Stream.Null, 200, "OK", "Content-Type: text/plain"); return; }
+                foreach (var h in AdHosts)
+                    if (uri.Contains(h, StringComparison.Ordinal)) { e.Response = _env.CreateWebResourceResponse(null, 403, "Blocked", ""); return; }
+            };
+        }
+        else
+        {
+            await c.Profile.SetPermissionStateAsync(CoreWebView2PermissionKind.Notifications, "https://web.whatsapp.com", CoreWebView2PermissionState.Allow);
+            if (_closed) return;
+            await c.AddScriptToExecuteOnDocumentCreatedAsync(WaNotifScript);
+            if (_closed) return;
+            c.WebMessageReceived += (_, e) => OnWaMessage(e.TryGetWebMessageAsString());
+        }
+
+        // Locked shell: no other sites, popups, downloads (except WhatsApp Web), permission prompts, menus or browser shortcuts.
         c.NavigationStarting += (_, e) => { if (!WebHosts.IsAllowed(e.Uri)) e.Cancel = true; };
         c.NewWindowRequested += (_, e) => { e.Handled = true; if (WebHosts.IsAllowed(e.Uri)) c.Navigate(e.Uri); };
-        c.DownloadStarting += (_, e) => e.Cancel = true;
+        c.DownloadStarting += (_, e) => { if (IsMedia) e.Cancel = true; };
         c.ContainsFullScreenElementChanged += (_, _) => SetFullScreen(c.ContainsFullScreenElement);   // the page's fullscreen button covers the whole screen, not just this window
-        c.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
+        c.PermissionRequested += (_, e) =>
+        {
+            if (!IsMedia && e.PermissionKind == CoreWebView2PermissionKind.Notifications)
+            {
+                e.State = CoreWebView2PermissionState.Allow;
+                e.SavesInProfile = true;
+                e.Handled = true;
+            }
+            else e.State = CoreWebView2PermissionState.Deny;
+        };
         var s = c.Settings;
         s.AreDefaultContextMenusEnabled = false; s.AreBrowserAcceleratorKeysEnabled = false; s.IsZoomControlEnabled = false;
         s.AreDevToolsEnabled = false; s.IsStatusBarEnabled = false; s.IsPasswordAutosaveEnabled = false; s.IsGeneralAutofillEnabled = false;
         s.IsBuiltInErrorPageEnabled = false; s.IsSwipeNavigationEnabled = false; s.IsPinchZoomEnabled = false;
 
         c.Navigate(Home(_site));
-        _posT.Start();
+        if (IsMedia) _posT.Start();
         if (_hidden) _gcT.Start();
     }
 
@@ -205,13 +237,49 @@ public sealed class WebPlayerWindow : Window
         if (min == _hidden) return;
         _hidden = min;
         _wv.Visibility = min ? Visibility.Hidden : Visibility.Visible;
-        if (_wv.CoreWebView2 != null) _wv.CoreWebView2.MemoryUsageTargetLevel = min ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal;
-        if (min) _gcT.Start(); else _gcT.Stop();
+        if (_wv.CoreWebView2 != null)
+            _wv.CoreWebView2.MemoryUsageTargetLevel = min ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal;
+        if (min) { _gcT.Start(); _ = TrimSoonAsync(); }
+        else _gcT.Stop();
+    }
+
+    async System.Threading.Tasks.Task TrimSoonAsync()
+    {
+        await System.Threading.Tasks.Task.Delay(1000);
+        if (_closed || !_hidden) return;
+        await CollectAsync();
+        await TrimRendererAsync();
+        await System.Threading.Tasks.Task.Delay(7000);
+        if (_closed || !_hidden) return;
+        await TrimRendererAsync();
+    }
+
+    async System.Threading.Tasks.Task TrimRendererAsync()
+    {
+        if (_closed || !_hidden || _env == null) return;
+        try
+        {
+            var host = SiteHost(_site);
+            bool allHidden = System.Linq.Enumerable.All(Wins.Values, w => w._hidden);
+            foreach (var p in await _env.GetProcessExtendedInfosAsync())
+            {
+                if (allHidden && p.ProcessInfo.Kind == CoreWebView2ProcessKind.Gpu)
+                {
+                    Native.TrimProcess(p.ProcessInfo.ProcessId);
+                    continue;
+                }
+                if (p.ProcessInfo.Kind != CoreWebView2ProcessKind.Renderer) continue;
+                if (System.Linq.Enumerable.Any(p.AssociatedFrameInfos, f => f.Source != null && f.Source.Contains(host, StringComparison.OrdinalIgnoreCase)))
+                    Native.TrimProcess(p.ProcessInfo.ProcessId);
+            }
+        }
+        catch (Exception ex) { App.Log(ex); }
     }
 
     // Only garbage collection is safe here: purging JavaScript memory stops playback.
     async System.Threading.Tasks.Task CollectAsync()
     {
+        if (_closed) return;
         try
         {
             var c = _wv.CoreWebView2;
@@ -220,6 +288,22 @@ public sealed class WebPlayerWindow : Window
             await c.CallDevToolsProtocolMethodAsync("HeapProfiler.collectGarbage", "{}");
         }
         catch (Exception ex) { App.Log(ex); }
+    }
+
+    void OnWaMessage(string raw)
+    {
+        if (_closed || !Settings.Cur.NotifOn || (IsActive && !_hidden)) return;
+        if ((DateTime.UtcNow - PhoneNotifs.LastWaAt).TotalSeconds < 6) return;
+        try
+        {
+            using var d = JsonDocument.Parse(raw);
+            var r = d.RootElement;
+            var t = r.TryGetProperty("t", out var te) ? te.GetString()?.Trim() : "";
+            var b = r.TryGetProperty("b", out var be) ? be.GetString()?.Trim() : "";
+            if (!string.IsNullOrWhiteSpace(t) || !string.IsNullOrWhiteSpace(b))
+                PhoneNotifs.PostWebWhatsApp(t, b);
+        }
+        catch { }
     }
 
     async System.Threading.Tasks.Task ReadPosAsync()
@@ -243,11 +327,44 @@ public sealed class WebPlayerWindow : Window
     {
         _closed = true;
         _posT.Stop(); _gcT.Stop();
-        if (Wins.TryGetValue(_site, out var me) && me == this) Wins.Remove(_site);
-        if (Wins.Count == 0) { YtProgress.External = null; _envTask = null; }
+        lock (Wins)
+        {
+            if (Wins.TryGetValue(_site, out var me) && me == this) Wins.Remove(_site);
+            if (Wins.Count == 0) { YtProgress.External = null; _envTask = null; }
+        }
         _snap = null;
         _wv.Dispose();   // the last window to close ends the WebView2 browser processes: nothing of this stays under ZaxLet
     }
+
+    const string WaNotifScript = """
+(() => {
+  if (window.__zxWa) return;
+  window.__zxWa = true;
+  const send = (t, b) => { try { window.chrome?.webview?.postMessage(JSON.stringify({ t: String(t || ''), b: String(b || '') })); } catch {} };
+  const Orig = window.Notification;
+  if (Orig) {
+    class ZxNotif extends EventTarget {
+      static get permission() { return Orig.permission; }
+      static requestPermission(cb) { return Orig.requestPermission(cb); }
+      constructor(title, opts = {}) {
+        super();
+        this.title = title || '';
+        this.body = (opts && opts.body) || '';
+        send(this.title, this.body);
+      }
+      close() {}
+    }
+    window.Notification = ZxNotif;
+  }
+  const sw = window.ServiceWorkerRegistration && ServiceWorkerRegistration.prototype;
+  if (sw && sw.showNotification) {
+    sw.showNotification = function (title, opts = {}) {
+      send(title, opts && opts.body);
+      return Promise.resolve();
+    };
+  }
+})();
+""";
 
     // Combined with uBlock Origin Lite DNR: YouTube JSON ad-pruning, cosmetic CSS hiding, 150ms fallback skipper, NonStop, and __zxPos().
     const string Script = """
@@ -315,6 +432,14 @@ public sealed class WebPlayerWindow : Window
     const addCss = () => (document.head || document.documentElement).appendChild(st);
     if (document.documentElement) addCss(); else document.addEventListener('DOMContentLoaded', addCss, { once: true });
     setInterval(() => {
+      const enf = q('ytd-enforcement-message-view-model');
+      if (enf) {
+        (enf.closest('tp-yt-paper-dialog') || enf).remove();
+        document.querySelectorAll('tp-yt-iron-overlay-backdrop').forEach(el => el.remove());
+        if (document.body) document.body.style.overflow = '';
+        const vid = q('video');
+        if (vid && vid.paused) vid.play().catch(() => {});
+      }
       const p = q('#movie_player') || q('.html5-video-player');
       const v = q('video');
       if (!p || !v) return;

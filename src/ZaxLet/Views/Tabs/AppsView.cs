@@ -116,6 +116,10 @@ public sealed class AppsView : TabView
             b.Margin = new Thickness(0, 0, 6, 0);
             _chips.Children.Add(b);
         }
+        var wa = UI.Btn(UI.T("WhatsApp Web", 12.5, WebPlayer.IsOpen("whatsapp") ? UI.Fg : UI.Dim), () => WebPlayer.Open("whatsapp"), UI.Card, 12, new Thickness(10, 5, 10, 5));
+        wa.Margin = new Thickness(0, 0, 6, 0);
+        wa.ToolTip = L.T("Buka WhatsApp Web di jendela ZaxLet");
+        _chips.Children.Add(wa);
         if (_sel != "pc:meet")   // info button: Discord/phone connection guide whenever needed
         {
             var info = UI.IconBtn("", () => { if (_sel == "pc:discord") DiscordGuide.Show(true); else PhoneGuide.Show(true); }, 13);

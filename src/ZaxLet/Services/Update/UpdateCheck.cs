@@ -92,14 +92,14 @@ public static class UpdateCheck
     public static void ExtractSafe(string zip, string destDir)
     {
         Directory.CreateDirectory(destDir);
-        var root = Path.GetFullPath(destDir) + Path.DirectorySeparatorChar;
+        var root = Path.GetFullPath(destDir).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
         using var za = ZipFile.OpenRead(zip);
         if (!za.Entries.Any(e => e.FullName.Equals("ZaxLet.exe", StringComparison.OrdinalIgnoreCase))) throw new InvalidDataException("Arsip pembaruan tidak memuat ZaxLet.exe");
         foreach (var e in za.Entries)
         {
             var target = Path.GetFullPath(Path.Combine(destDir, e.FullName));
             if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Entri arsip tidak aman: " + e.FullName);
-            if (e.FullName.EndsWith('/')) { Directory.CreateDirectory(target); continue; }
+            if (e.FullName.EndsWith('/') || e.FullName.EndsWith('\\')) { Directory.CreateDirectory(target); continue; }
             Directory.CreateDirectory(Path.GetDirectoryName(target));
             e.ExtractToFile(target, true);
         }

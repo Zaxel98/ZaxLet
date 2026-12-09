@@ -87,6 +87,7 @@ public sealed partial class MediaService
     }
 
     // lyrics marked wrong by the user (content hash): no longer used, so the next source wins
+    static readonly object _lyricsLk = new();
     static readonly HashSet<string> Rejected = LoadRejected();
     static string RejectedFile => Path.Combine(Settings.Dir, "lyrics", "rejected.txt");
     static HashSet<string> LoadRejected()
@@ -94,7 +95,7 @@ public sealed partial class MediaService
         try { return File.Exists(RejectedFile) ? new HashSet<string>(File.ReadAllLines(RejectedFile)) : new(); } catch { return new(); }
     }
     static string LrcHash(string s) => Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(s)));
-    static bool IsRejected(string lrc) => lrc != null && Rejected.Contains(LrcHash(lrc));
+    static bool IsRejected(string lrc) { if (lrc == null) return false; var h = LrcHash(lrc); lock (_lyricsLk) return Rejected.Contains(h); }
     static string CachePath(string artist, string title) => Path.Combine(Settings.Dir, "lyrics",
         Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes($"{artist}|{title}".ToLowerInvariant()))) + ".lrc");
 
@@ -107,14 +108,16 @@ public sealed partial class MediaService
             var cache = CachePath(Artist, Title);
             if (File.Exists(cache))
             {
-                Rejected.Add(LrcHash(File.ReadAllText(cache)));
+                var h = LrcHash(File.ReadAllText(cache));
+                string[] lines;
+                lock (_lyricsLk) { Rejected.Add(h); lines = Rejected.ToArray(); }
                 Directory.CreateDirectory(Path.GetDirectoryName(RejectedFile));
-                File.WriteAllLines(RejectedFile, Rejected);
+                File.WriteAllLines(RejectedFile, lines);
                 File.Delete(cache);
             }
         }
         catch (Exception ex) { App.Log(ex); }
-        NoLyrics.Remove($"{Artist}|{Title}".ToLowerInvariant());
+        lock (_lyricsLk) NoLyrics.Remove($"{Artist}|{Title}".ToLowerInvariant());
         Lyrics = new(); LyricState = "loading";
         Changed?.Invoke();
         _ = LoadLyrics(_key, Title, Artist, Album);
@@ -124,7 +127,7 @@ public sealed partial class MediaService
     public void RetryLyrics()
     {
         if (!HasSession || string.IsNullOrWhiteSpace(Title) || LyricState is "loading" or "retry" or "listen") return;
-        NoLyrics.Remove($"{Artist}|{Title}".ToLowerInvariant());
+        lock (_lyricsLk) NoLyrics.Remove($"{Artist}|{Title}".ToLowerInvariant());
         Lyrics = new(); LyricState = "loading";
         Changed?.Invoke();
         _ = LoadLyrics(_key, Title, Artist, Album);
@@ -237,7 +240,9 @@ public sealed partial class MediaService
             _rawTitle = _vidTitle; _rawArtist = _vidArtist;
             var shown = TrackId.Parse(_rawTitle, _rawArtist).Show;   // YouTube title "Artist - Title (Audio)" + channel "artistVEVO" -> clean pair
             Title = shown.Title; Artist = shown.Artist; Album = p.AlbumTitle ?? "";
-            IsAd = MediaFilter.IsAd(s.SourceAppUserModelId, p.Title, p.Artist) || MediaFilter.ShortSpotifyAd(s.SourceAppUserModelId, RawDuration);
+            string appId = "";
+            try { appId = s.SourceAppUserModelId ?? ""; } catch { }
+            IsAd = MediaFilter.IsAd(appId, p.Title, p.Artist) || MediaFilter.ShortSpotifyAd(appId, RawDuration);
             if (IsAd) { Title = ZaxLet.L.T("Iklan"); Album = ""; }   // Spotify template text in title slot replaced with ad label
         }
         if (newTrack)
@@ -464,26 +469,29 @@ public sealed partial class MediaService
 
     public string CurrentLine()
     {
-        int i = CurrentIndex();
-        return i < 0 ? "" : Lyrics[i].Text;
+        var l = Lyrics;
+        int i = CurrentIndex(l);
+        return i < 0 ? "" : l[i].Text;
     }
 
     /// <summary>Estimated duration of the currently displayed line (seconds), for setting marquee speed.</summary>
     public double CurrentLineSpan()
     {
-        int i = CurrentIndex();
-        return i < 0 ? 0 : Est(i).Span;
+        var l = Lyrics;
+        int i = CurrentIndex(l);
+        return i < 0 ? 0 : Est(i, l).Span;
     }
 
-    public int CurrentIndex()
+    public int CurrentIndex(List<LyricLine> list = null)
     {
-        if (Lyrics.Count == 0) return -1;
+        var l = list ?? Lyrics;
+        if (l.Count == 0) return -1;
         var p = Position() + TimeSpan.FromMilliseconds(200 + Offset);
-        int lo = 0, hi = Lyrics.Count - 1, ans = -1;
+        int lo = 0, hi = l.Count - 1, ans = -1;
         while (lo <= hi)
         {
             int m = (lo + hi) / 2;
-            if (Lyrics[m].At <= p) { ans = m; lo = m + 1; } else hi = m - 1;
+            if (l[m].At <= p) { ans = m; lo = m + 1; } else hi = m - 1;
         }
         return ans;
     }
@@ -494,10 +502,11 @@ public sealed partial class MediaService
     /// </summary>
     public (int Index, double Progress) Karaoke()
     {
-        int i = CurrentIndex();
+        var list = Lyrics;
+        int i = CurrentIndex(list);
         if (i < 0) return (-1, 0);
-        var l = Lyrics[i];
-        var (sung, vexp, contig) = Est(i);
+        var l = list[i];
+        var (sung, vexp, contig) = Est(i, list);
         var t = Position() + TimeSpan.FromMilliseconds(Offset);
         double elapsed = (t - l.At).TotalSeconds, timeP = Math.Clamp(elapsed / sung, 0, 1);
         DbgK = (i, l.Text, sung, timeP, 0, 0, false);
@@ -689,7 +698,9 @@ public sealed partial class MediaService
 
         // songs recently confirmed missing across all sources: don't query servers again for a while (NetEase also rejects repeated queries)
         var negKey = $"{artist}|{title}".ToLowerInvariant();
-        if (NoLyrics.TryGetValue(negKey, out var until) && DateTime.UtcNow < until)
+        bool negHit;
+        lock (_lyricsLk) negHit = NoLyrics.TryGetValue(negKey, out var until) && DateTime.UtcNow < until;
+        if (negHit)
         {
             if (key == _key) { Lyrics = new(); LyricState = "none"; Ui(() => Changed?.Invoke()); }
             return;
@@ -721,7 +732,19 @@ public sealed partial class MediaService
                 Ui(() => Changed?.Invoke());
                 return;
             }
-            if (!error) { NoLyrics[negKey] = DateTime.UtcNow.AddMinutes(20); break; }   // a source answered: there really are no synced lyrics
+            if (!error)
+            {
+                lock (_lyricsLk)
+                {
+                    if (NoLyrics.Count > 256)
+                    {
+                        var nowUtc = DateTime.UtcNow;
+                        foreach (var k in NoLyrics.Where(kv => nowUtc >= kv.Value).Select(kv => kv.Key).ToList()) NoLyrics.Remove(k);
+                    }
+                    NoLyrics[negKey] = DateTime.UtcNow.AddMinutes(20);
+                }
+                break;
+            }   // a source answered: there really are no synced lyrics
             LyricState = "retry";
             Ui(() => Changed?.Invoke());
             await Task.Delay(TimeSpan.FromSeconds(4 * (attempt + 1)));

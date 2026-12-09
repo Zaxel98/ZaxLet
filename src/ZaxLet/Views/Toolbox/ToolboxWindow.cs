@@ -32,7 +32,9 @@ public sealed partial class ToolboxWindow : Window
     IToolStudio _studio;           // set while a Studio page is open
     string[] _studioFiles;         // --ui-test: files the studio opens with
 
-    public static void ShowIt()
+    public static void ShowIt() => ShowIt(null);
+
+    public static void ShowIt(string toolId)
     {
         UsageHook.Hit("toolbox");
         if (_cur == null)
@@ -43,6 +45,11 @@ public sealed partial class ToolboxWindow : Window
         _cur.Show();
         if (_cur.WindowState == WindowState.Minimized) _cur.WindowState = WindowState.Normal;
         _cur.Activate();
+        if (!string.IsNullOrEmpty(toolId))
+        {
+            var (t, m) = ToolCatalog.Resolve(toolId);
+            if (t != null) _cur.OpenTool(t, m);
+        }
     }
 
     /// <summary>For <c>--ui-test</c>: build without showing, open home, a category or a tool, and hand off the content for PNG rendering.</summary>

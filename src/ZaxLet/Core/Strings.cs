@@ -8,12 +8,12 @@ public static class Strings
     public static readonly Dictionary<string, string> En = new()
     {
         // tabs and general
-        ["Musik"] = "Music", ["Media"] = "Media", ["Buka YouTube di jendela ZaxLet"] = "Open YouTube in a ZaxLet window", ["Buka Spotify di jendela ZaxLet"] = "Open Spotify in a ZaxLet window",
+        ["Musik"] = "Music", ["Media"] = "Media", ["Buka YouTube di jendela ZaxLet"] = "Open YouTube in a ZaxLet window", ["Buka Spotify di jendela ZaxLet"] = "Open Spotify in a ZaxLet window", ["Buka WhatsApp Web di jendela ZaxLet"] = "Open WhatsApp Web in a ZaxLet window",
         ["WebView2 belum terpasang di Windows ini"] = "WebView2 is not installed on this Windows",["Komunikasi"] = "Communication", ["tersambung"] = "connected", ["Mata"] = "Eyes", ["Hari ini"] = "Today", ["Sholat"] = "Prayer", ["Tangkap"] = "Capture",
         ["Minum"] = "Water", ["Atur"] = "Settings", ["Pengaturan"] = "Settings", ["Shelf"] = "Shelf", ["Usage"] = "Usage", ["Monitor"] = "Monitor", ["Timer"] = "Timer",
         ["Aktif"] = "On", ["Nonaktif"] = "Off", ["Kirim"] = "Send", ["Gagal"] = "Failed", ["Salin"] = "Copy", ["Hapus"] = "Remove", ["Unduh"] = "Download", ["Unggah"] = "Upload",
-        ["WebView (YouTube dan Spotify)"] = "WebView (YouTube and Spotify)", ["±8 MB"] = "~8 MB",
-        ["Membuka YouTube dan Spotify di jendela ZaxLet lewat tombol di tab Media. Memakai Edge WebView2 yang sudah ada di Windows; mati total selama jendelanya tertutup."] = "Opens YouTube and Spotify in a ZaxLet window from the buttons in the Media tab. Uses the Edge WebView2 already in Windows; fully off while the window is closed.",
+        ["WebView (YouTube, Spotify, WhatsApp)"] = "WebView (YouTube, Spotify, WhatsApp)", ["±8 MB"] = "~8 MB",
+        ["Membuka YouTube, Spotify, dan WhatsApp Web di jendela ZaxLet lewat tab Media dan Komunikasi. Memakai Edge WebView2 yang sudah ada di Windows; mati total selama jendelanya tertutup."] = "Opens YouTube, Spotify, and WhatsApp Web in a ZaxLet window from the Media and Communication tabs. Uses the Edge WebView2 already in Windows; fully off while the window is closed.",
         ["WebView belum dipasang (±8 MB, sekali saja). Klik untuk memasang lalu membuka."] = "WebView is not installed (~8 MB, one time). Click to install and open.",
         ["Mengunduh WebView…"] = "Downloading WebView…", ["Mengunduh WebView… {0}%"] = "Downloading WebView… {0}%", ["Memasang WebView…"] = "Installing WebView…",
         ["Sidik jari WebView tidak cocok; unduhan dibatalkan."] = "WebView checksum does not match; download cancelled.",
@@ -1082,5 +1082,22 @@ public static class Strings
         ["Audio PC dibagikan · klik untuk putus"] = "PC audio shared · click to disconnect",
         ["Layar & audio PC dibagikan · klik untuk putus"] = "PC screen & audio shared · click to disconnect",
         ["Putus"] = "Disconnect",
+        ["Audio"] = "Audio",
+        ["Jaringan & DNS"] = "Network & DNS",
+        ["Jaringan aktif"] = "Active network",
+        ["Ganti DNS cepat"] = "Quick DNS switch",
+        ["Adaptor"] = "Adapter",
+        ["IP Lokal"] = "Local IP",
+        ["IP Tailscale"] = "Tailscale IP",
+        ["DNS Saat Ini"] = "Current DNS",
+        ["Tidak ada jaringan aktif."] = "No active network.",
+        ["Menerapkan DNS {0}…"] = "Applying {0} DNS…",
+        ["Gagal menerapkan DNS"] = "Failed to apply DNS",
+        ["Cache DNS dibersihkan ✓"] = "DNS cache flushed ✓",
+        ["Teks polos"] = "Plain text",
+        ["Polos ✓"] = "Plain ✓",
+        ["Hapus format warna/font dari clipboard saat ini"] = "Strip color/font formatting from current clipboard",
+        ["{0} disalin ✓"] = "{0} copied ✓",
+        ["↑↓ pilih · Enter jalankan"] = "↑↓ select · Enter run",
     };
 }

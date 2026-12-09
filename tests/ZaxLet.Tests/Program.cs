@@ -697,6 +697,8 @@ if (!miscOk) fail++;
     var cases = new (string Name, bool Ok)[]
     {
         ("webhosts", WebHosts.IsAllowed("https://www.youtube.com/watch?v=x") && WebHosts.IsAllowed("https://open.spotify.com/") && WebHosts.IsAllowed("https://accounts.google.com/x") && WebHosts.IsAllowed("about:blank")
+                     && WebHosts.IsAllowed("https://web.whatsapp.com/") && WebHosts.IsAllowed("https://mmg.whatsapp.net/x")
+                     && !WebHosts.IsAllowed("https://evilwhatsapp.com/") && !WebHosts.IsAllowed("http://web.whatsapp.com/")
                      && !WebHosts.IsAllowed("https://evilgoogle.com/") && !WebHosts.IsAllowed("https://google.com.evil.net/") && !WebHosts.IsAllowed("http://www.youtube.com/") && !WebHosts.IsAllowed("file:///C:/x") && !WebHosts.IsAllowed(null)),
         ("local", ShareRules.IsLocal(ip("192.168.1.5")) && ShareRules.IsLocal(ip("10.0.0.1")) && ShareRules.IsLocal(ip("172.16.0.1")) && ShareRules.IsLocal(ip("172.31.255.1")) && ShareRules.IsLocal(ip("100.64.0.1")) && ShareRules.IsLocal(ip("100.127.1.1")) && ShareRules.IsLocal(ip("::ffff:192.168.0.2")) && ShareRules.IsLocal(ip("127.0.0.1"))
                   && !ShareRules.IsLocal(ip("8.8.8.8")) && !ShareRules.IsLocal(ip("172.32.0.1")) && !ShareRules.IsLocal(ip("100.128.0.1")) && !ShareRules.IsLocal(ip("2001:db8::1"))),
@@ -1026,6 +1028,101 @@ if (!miscOk) fail++;
 
     bool ok = dec1 && !replay && !tamper && limited && expired && gateOff;
     Console.WriteLine(ok ? "R20CONNECT OK" : $"R20CONNECT GAGAL dec={dec1} rep={replay} tamp={tamper} lim={limited} exp={expired} gate={gateOff}");
+    if (!ok) fail++;
+}
+
+// Batch A features: NetDns, ClipboardSmart, LiveActivity
+{
+    bool dnsOk = NetDns.IsValidIpv4("1.1.1.1") && !NetDns.IsValidIpv4("999.1.1.1") && !NetDns.IsValidIpv4("::1")
+        && NetDns.IsSafeAdapterName("Wi-Fi") && !NetDns.IsSafeAdapterName("Wi-Fi\" & calc");
+
+    var u = ClipboardSmart.Detect("https://github.com/Zaxel98/ZaxLet");
+    var c = ClipboardSmart.Detect("#ff8800");
+    var j = ClipboardSmart.Detect("{\"a\":1}");
+    var b64 = ClipboardSmart.Detect("aGVsbG8gd29ybGQ=");
+    var ts = ClipboardSmart.Detect("1700000000");
+    var jwt = ClipboardSmart.Detect("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.sig");
+    bool smartOk = u?.IsUrl == true
+        && c?.Run() == "rgb(255, 136, 0)"
+        && j?.Label == "Pretty JSON" && j.Run().Contains('\n')
+        && b64?.Run() == "hello world"
+        && ts?.Label == "Tanggal"
+        && jwt?.Label == "Decode JWT" && jwt.Run().Contains("\"123\"");
+
+    LiveActivity.Clear();
+    LiveActivity.Update("""{"id":"b1","title":"Build","text":"Compiling","pct":45,"ttl":60}""");
+    var liveCur = LiveActivity.Current();
+    bool liveOk = liveCur != null && LiveActivity.Format(liveCur) == "Build · Compiling · 45%" && LiveActivity.Badge(liveCur) == "45%";
+    LiveActivity.Update("""{"id":"b2","title":"Train","text":"Epoch 1","ttl":60}""");
+    liveOk &= LiveActivity.Badge(LiveActivity.Current()) == "Train";
+    LiveActivity.Update("""{"id":"b3","title":"VeryLongTitleHere","ttl":60}""");
+    liveOk &= LiveActivity.Badge(LiveActivity.Current()) == "VeryLongTit…";
+    LiveActivity.Clear();
+    liveOk &= LiveActivity.Current() == null;
+
+    bool ok = dnsOk && smartOk && liveOk;
+    Console.WriteLine(ok ? "BATCH_A OK" : $"BATCH_A GAGAL dns={dnsOk} smart={smartOk} live={liveOk}");
+    if (!ok) fail++;
+}
+
+// Batch B features: DiskAnalyzer, PortLockTools, ScrollStitch, BgRemove.NormalizeMask, VoiceDictation
+{
+    bool diskOk = DiskAnalyzer.FormatSize(0) == "0 B"
+        && DiskAnalyzer.FormatSize(1536) == "1.5 KB"
+        && DiskAnalyzer.FormatSize(1024 * 1024) == "1.0 MB"
+        && DiskAnalyzer.FormatSize(1024L * 1024 * 1024, "MB") == "1024 MB";
+    var tmpDir = Path.Combine(Path.GetTempPath(), "zaxlet-disk-test-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(tmpDir);
+    try
+    {
+        File.WriteAllBytes(Path.Combine(tmpDir, "a.bin"), new byte[100]);
+        var sub = Directory.CreateDirectory(Path.Combine(tmpDir, "sub")).FullName;
+        File.WriteAllBytes(Path.Combine(sub, "b.bin"), new byte[250]);
+        var (items, total) = DiskAnalyzer.ScanTop(tmpDir, 10);
+        diskOk &= total == 350 && items.Count == 2 && items[0].Name == "sub" && items[0].Bytes == 250 && items[0].Files == 1;
+    }
+    finally { try { Directory.Delete(tmpDir, true); } catch { } }
+    var runs = NtfsMftScanner.ParseDataRuns(new byte[] { 0x11, 0x10, 0x20, 0x11, 0x05, 0xF0, 0x00 }, 0);
+    var fixRec = new byte[1024];
+    fixRec[4] = 48; fixRec[6] = 3;
+    fixRec[48] = 0x55; fixRec[49] = 0xAA;
+    fixRec[50] = 0x11; fixRec[51] = 0x22;
+    fixRec[52] = 0x33; fixRec[53] = 0x44;
+    fixRec[510] = 0x55; fixRec[511] = 0xAA;
+    fixRec[1022] = 0x55; fixRec[1023] = 0xAA;
+    bool fixOk = NtfsMftScanner.ApplyFixup(fixRec, 512) && fixRec[510] == 0x11 && fixRec[1022] == 0x33;
+    diskOk &= runs.Count == 2 && runs[0] == (0x20, 0x10) && runs[1] == (0x20 - 0x10, 0x05) && fixOk;
+
+    var ports = PortLockTools.ListListeningPorts();
+    var filtered = PortLockTools.FilterPorts(new[]
+    {
+        new PortLockTools.PortEntry(8080, "127.0.0.1", 100, "node"),
+        new PortLockTools.PortEntry(5432, "127.0.0.1", 200, "postgres"),
+    }, "node");
+    var (enLock, enFile) = ExplorerLockWatch.ParseLockDialog("File In Use", new[] { "The action can't be completed because the file is open in VLC media player", "clip.mp4", "Try Again", "Cancel" });
+    var (idLock, idFile) = ExplorerLockWatch.ParseLockDialog("File Sedang Digunakan", new[] { "Tindakan tidak dapat diselesaikan karena file terbuka di Notepad", "catatan.txt", "Coba lagi" });
+    bool portOk = ports != null && filtered.Count == 1 && filtered[0].Port == 8080
+        && enLock && enFile == "clip.mp4" && idLock && idFile == "catatan.txt";
+
+    var prev = Enumerable.Range(0, 60).Select(i => (ulong)(i + 1)).ToArray();
+    var next = Enumerable.Range(25, 60).Select(i => (ulong)(i + 1)).ToArray();
+    bool stitchOk = ScrollStitch.FindOverlap(prev, next) == 35 && ScrollStitch.FindOverlap(prev, prev) == 60;
+
+    var norm = BgRemove.NormalizeMask(new[] { 0f, 5f, 10f });
+    bool bgOk = norm.Length == 3 && norm[0] == 0f && Math.Abs(norm[1] - 0.5f) < 0.001f && norm[2] == 1f;
+
+    var wavBytes = VoiceDictation.WriteWav(new byte[320]);
+    bool voiceOk = wavBytes.Length == 44 + 320 && wavBytes[0] == (byte)'R' && wavBytes[8] == (byte)'W'
+        && VoiceDictation.CleanTranscript("  [BLANK_AUDIO]  halo\n  dunia  ") == "halo dunia";
+
+    var tmpRoot = Path.GetTempPath();
+    diskOk &= NtfsMftScanner.IsSafeOutFile(Path.Combine(tmpRoot, "zaxlet-mft-" + new string('a', 32) + ".bin"))
+        && !NtfsMftScanner.IsSafeOutFile(Path.Combine(tmpRoot, "evil.bin"))
+        && !NtfsMftScanner.IsSafeOutFile(@"C:\Windows\System32\zaxlet-mft-" + new string('a', 32) + ".bin")
+        && !NtfsMftScanner.IsSafeOutFile(Path.Combine(tmpRoot, "sub", "zaxlet-mft-" + new string('a', 32) + ".bin"));
+
+    bool ok = diskOk && portOk && stitchOk && bgOk && voiceOk;
+    Console.WriteLine(ok ? "BATCH_B OK" : $"BATCH_B GAGAL disk={diskOk} port={portOk} stitch={stitchOk} bg={bgOk} voice={voiceOk}");
     if (!ok) fail++;
 }
 

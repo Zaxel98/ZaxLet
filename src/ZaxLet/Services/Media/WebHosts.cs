@@ -3,13 +3,14 @@ using System.IO;
 
 namespace ZaxLet;
 
-/// <summary>Where the YouTube/Spotify window may go: the two sites and the sign-in providers they offer. Subdomains count, look-alike hosts do not.</summary>
+/// <summary>Where the YouTube/Spotify/WhatsApp Web window may go: the three sites and the sign-in providers they offer. Subdomains count, look-alike hosts do not.</summary>
 public static class WebHosts
 {
     static readonly string[] Allowed =
     {
         "youtube.com", "google.com", "gstatic.com", "googleapis.com", "googlevideo.com", "ytimg.com", "ggpht.com",
         "spotify.com", "scdn.co", "spotifycdn.com", "apple.com", "facebook.com",
+        "whatsapp.com", "whatsapp.net",
     };
 
     public static bool IsAllowed(string uri)

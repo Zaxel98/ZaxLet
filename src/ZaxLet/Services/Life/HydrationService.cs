@@ -61,13 +61,14 @@ public sealed class HydrationService
     }
 
     /// <summary>When the next reminder is due (null if disabled, goal reached, or outside active hours).</summary>
-    public DateTime? NextReminder()
+    public DateTime? NextReminder(DateTime? nowOverride = null)
     {
         var s = Settings.Cur;
         if (!s.WaterOn || Today >= Goal) return null;
+        var now = nowOverride ?? DateTime.Now;
         var (from, to) = Window();
         var due = new[] { _lastRemind, _lastDrink, from }.Max().AddSeconds(Math.Max(10, s.WaterEverySec));
-        if (due < DateTime.Now) due = DateTime.Now;
+        if (due < now) due = now;
         if (due < from) due = from;
         return due > to ? null : due;
     }
@@ -80,7 +81,7 @@ public sealed class HydrationService
         var (from, to) = Window();
         if (now < from || now > to) return;
         if (IslandWindow.Instance?.Fullscreen == true) return;   // do not disturb during fullscreen (video, game, presentation)
-        if (NextReminder() is not { } due || now < due) return;
+        if (NextReminder(now) is not { } due || now < due) return;
         if (s.WaterSmart)
         {
             double expected = Goal * (now - from).TotalSeconds / (to - from).TotalSeconds;

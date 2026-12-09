@@ -31,7 +31,7 @@ public sealed class PinWindow : Window
         _img.Source = ToBitmapSource(bmp);
         RenderOptions.SetBitmapScalingMode(_img, BitmapScalingMode.HighQuality);
 
-        double dipPerPx = SystemParameters.PrimaryScreenWidth / WF.Screen.PrimaryScreen.Bounds.Width;
+        double dipPerPx = 1.0 / Native.MonitorDpiScale(WF.Screen.FromRectangle(screenPx).Bounds);
         _baseW = Math.Max(20, screenPx.Width * dipPerPx);
         _baseH = Math.Max(20, screenPx.Height * dipPerPx);
 
@@ -164,10 +164,11 @@ public sealed class PinWindow : Window
 
     void ClampToWorkArea(SD.Rectangle? hintPx = null)
     {
-        double dipPerPx = SystemParameters.PrimaryScreenWidth / WF.Screen.PrimaryScreen.Bounds.Width;
+        var primDip = SystemParameters.PrimaryScreenWidth / WF.Screen.PrimaryScreen.Bounds.Width;
         var scr = hintPx is { } r
             ? WF.Screen.FromRectangle(r)
-            : WF.Screen.FromPoint(new SD.Point((int)((Left + Width / 2) / dipPerPx), (int)((Top + Height / 2) / dipPerPx)));
+            : WF.Screen.FromPoint(new SD.Point((int)((Left + Width / 2) / primDip), (int)((Top + Height / 2) / primDip)));
+        double dipPerPx = 1.0 / Native.MonitorDpiScale(scr.Bounds);
         var wa = scr.WorkingArea;
         double waL = wa.Left * dipPerPx, waT = wa.Top * dipPerPx;
         double waR = wa.Right * dipPerPx, waB = wa.Bottom * dipPerPx;

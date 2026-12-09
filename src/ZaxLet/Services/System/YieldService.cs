@@ -25,7 +25,19 @@ public sealed class YieldService
     DateTime _at = DateTime.MinValue;
 
     /// <summary>islandPx returns the island rectangle (left, top, right, bottom) in screen pixels.</summary>
-    public void Start(Func<(int L, int T, int R, int B)> islandPx) => _t = new Timer(_ => Poll(islandPx()), null, Timeout.Infinite, Timeout.Infinite);
+    public void Start(Func<(int L, int T, int R, int B)> islandPx)
+    {
+        Stop();
+        _t = new Timer(_ => Poll(islandPx), null, Timeout.Infinite, Timeout.Infinite);
+    }
+
+    public void Stop()
+    {
+        _on = false;
+        Blocked = false;
+        try { _t?.Dispose(); } catch { }
+        _t = null;
+    }
 
     /// <summary>Timer only runs while the feature is enabled.</summary>
     public void Enable(bool on)
@@ -40,12 +52,13 @@ public sealed class YieldService
     public static bool Overlaps((int L, int T, int R, int B) a, (int L, int T, int R, int B) b, int min = 12) =>
         Math.Min(a.R, b.R) - Math.Max(a.L, b.L) >= min && Math.Min(a.B, b.B) - Math.Max(a.T, b.T) >= min;
 
-    void Poll((int L, int T, int R, int B) island)
+    void Poll(Func<(int L, int T, int R, int B)> islandPx)
     {
         if (Interlocked.Exchange(ref _busy, 1) == 1) return;
         try
         {
             if (!Settings.Cur.YieldOn) { Blocked = false; return; }
+            var island = islandPx();
             var h = Native.GetForegroundWindow();
             if (h == IntPtr.Zero || GetWindowThreadProcessId(h, out var pid) == 0 || pid == Environment.ProcessId || !GetWindowRect(h, out var wr)) { Blocked = false; return; }
             if (!Overlaps((wr.L, wr.T, wr.R2, wr.B), island, 1)) { Blocked = false; return; }

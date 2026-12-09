@@ -1,0 +1,274 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace ZaxLet;
+
+/// <summary>Two-tab utility window for unlocking locked files (Restart Manager) and killing listening TCP ports.</summary>
+public sealed class PortLockWindow : Window
+{
+    static PortLockWindow _cur;
+
+    readonly Border _tabLock, _tabPort;
+    readonly Grid _lockPane = new(), _portPane = new();
+    readonly TextBlock _lockPathTxt = UI.T("Seret file ke sini atau klik Pilih file…", 12, UI.Dim);
+    readonly TextBlock _lockStatus = UI.T("", 11.5, UI.Dim);
+    readonly StackPanel _lockList = new(), _portList = new();
+    readonly TextBox _portSearch = new()
+    {
+        Background = UI.WinCard,
+        Foreground = UI.Fg,
+        CaretBrush = UI.Fg,
+        BorderThickness = new Thickness(1),
+        BorderBrush = UI.Track,
+        Padding = new Thickness(9, 6, 9, 6),
+        FontSize = 12,
+    };
+
+    string _targetFile;
+    System.Collections.Generic.List<PortLockTools.PortEntry> _ports = new();
+
+    public static new void Show() => Show(null, null);
+
+    public static void Show(string filePath, string reason = null)
+    {
+        if (_cur != null)
+        {
+            _cur.Activate();
+            if (!string.IsNullOrWhiteSpace(filePath)) { _cur.Switch(false); _cur.InspectFile(filePath, reason); }
+            return;
+        }
+        _cur = new PortLockWindow();
+        ((Window)_cur).Show();
+        if (!string.IsNullOrWhiteSpace(filePath)) _cur.InspectFile(filePath, reason);
+    }
+
+    PortLockWindow()
+    {
+        Title = L.T("Port & Kunci File — ZaxLet");
+        Width = 640;
+        Height = 460;
+        MinWidth = 480;
+        MinHeight = 360;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Background = UI.WinBg;
+        Foreground = UI.Fg;
+        AllowDrop = true;
+
+        var root = new Grid { Margin = new Thickness(16) };
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        var tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
+        _tabLock = UI.Btn(UI.T("Kunci File", 12.5, UI.Fg, true), () => Switch(false), UI.AccentBg, 8, new Thickness(12, 6, 12, 6));
+        _tabPort = UI.Btn(UI.T("Port TCP", 12.5, UI.Fg, true), () => Switch(true), UI.WinCard, 8, new Thickness(12, 6, 12, 6));
+        _tabPort.Margin = new Thickness(8, 0, 0, 0);
+        tabs.Children.Add(_tabLock);
+        tabs.Children.Add(_tabPort);
+        Grid.SetRow(tabs, 0);
+        root.Children.Add(tabs);
+
+        BuildLockPane();
+        BuildPortPane();
+        _portPane.Visibility = Visibility.Collapsed;
+        Grid.SetRow(_lockPane, 1);
+        Grid.SetRow(_portPane, 1);
+        root.Children.Add(_lockPane);
+        root.Children.Add(_portPane);
+
+        Drop += (_, e) =>
+        {
+            if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
+            {
+                Switch(false);
+                InspectFile(files[0]);
+            }
+        };
+
+        Content = root;
+        Closed += (_, _) => _cur = null;
+    }
+
+    void Switch(bool port)
+    {
+        _lockPane.Visibility = port ? Visibility.Collapsed : Visibility.Visible;
+        _portPane.Visibility = port ? Visibility.Visible : Visibility.Collapsed;
+        _tabLock.Background = port ? UI.WinCard : UI.AccentBg;
+        _tabPort.Background = port ? UI.AccentBg : UI.WinCard;
+        if (port && _ports.Count == 0) RefreshPorts();
+    }
+
+    void BuildLockPane()
+    {
+        _lockPane.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _lockPane.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _lockPane.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        var top = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+        var btns = new StackPanel { Orientation = Orientation.Horizontal };
+        var pickBtn = UI.Btn(UI.T("Pilih file…", 11.5, UI.Fg, true), () =>
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog { Title = L.T("Pilih file yang terkunci") };
+            if (dlg.ShowDialog() == true) InspectFile(dlg.FileName);
+        }, UI.WinCard, 7, new Thickness(10, 6, 10, 6));
+        btns.Children.Add(pickBtn);
+
+        var delBtn = UI.Btn(UI.T("Lepas & hapus", 11.5, UI.Bad, true), UnlockAndDelete, UI.WinCard, 7, new Thickness(10, 6, 10, 6));
+        delBtn.Margin = new Thickness(6, 0, 0, 0);
+        btns.Children.Add(delBtn);
+        DockPanel.SetDock(btns, Dock.Right);
+        top.Children.Add(btns);
+
+        _lockPathTxt.VerticalAlignment = VerticalAlignment.Center;
+        _lockPathTxt.TextTrimming = TextTrimming.CharacterEllipsis;
+        top.Children.Add(_lockPathTxt);
+        Grid.SetRow(top, 0);
+        _lockPane.Children.Add(top);
+
+        _lockStatus.Margin = new Thickness(0, 0, 0, 8);
+        Grid.SetRow(_lockStatus, 1);
+        _lockPane.Children.Add(_lockStatus);
+
+        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _lockList };
+        Grid.SetRow(scroll, 2);
+        _lockPane.Children.Add(scroll);
+    }
+
+    void BuildPortPane()
+    {
+        _portPane.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _portPane.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        var top = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+        var reloadBtn = UI.Btn(UI.T("Muat ulang", 11.5, UI.Fg, true), RefreshPorts, UI.WinCard, 7, new Thickness(10, 6, 10, 6));
+        reloadBtn.Margin = new Thickness(8, 0, 0, 0);
+        DockPanel.SetDock(reloadBtn, Dock.Right);
+        top.Children.Add(reloadBtn);
+
+        _portSearch.TextChanged += (_, _) => RenderPorts();
+        top.Children.Add(_portSearch);
+        Grid.SetRow(top, 0);
+        _portPane.Children.Add(top);
+
+        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _portList };
+        Grid.SetRow(scroll, 1);
+        _portPane.Children.Add(scroll);
+    }
+
+    void InspectFile(string path, string reason = null)
+    {
+        _targetFile = path;
+        _lockPathTxt.Text = path;
+        _lockStatus.Foreground = string.IsNullOrWhiteSpace(reason) ? UI.Dim : UI.Bad;
+        _lockStatus.Text = string.IsNullOrWhiteSpace(reason) ? L.T("Memeriksa proses pengunci…") : reason;
+        _lockList.Children.Clear();
+        _ = Task.Run(() => PortLockTools.FindLockers(path)).ContinueWith(t => Dispatcher.BeginInvoke(() =>
+        {
+            _lockList.Children.Clear();
+            var list = t.IsFaulted ? new() : t.Result;
+            if (list.Count == 0 && string.IsNullOrWhiteSpace(reason))
+            {
+                _lockStatus.Foreground = UI.Dim;
+                _lockStatus.Text = L.T("Tidak ada proses yang mengunci file ini");
+            }
+            else if (list.Count > 0)
+            {
+                _lockStatus.Foreground = UI.Bad;
+                _lockStatus.Text = string.IsNullOrWhiteSpace(reason)
+                    ? L.F("{0} proses mengunci file ini", list.Count)
+                    : reason + " " + L.F("({0} proses ditemukan)", list.Count);
+            }
+            foreach (var l in list)
+            {
+                var row = new DockPanel();
+                var pid = l.Pid;
+                var kill = UI.Btn(UI.T("Tutup proses", 11.5, UI.Bad, true), () =>
+                {
+                    var res = PortLockTools.KillProcess(pid);
+                    if (!res.Ok) MessageBox.Show(this, res.Msg, L.T("Gagal"), MessageBoxButton.OK, MessageBoxImage.Error);
+                    else InspectFile(_targetFile);
+                }, UI.Track, 6, new Thickness(9, 5, 9, 5));
+                DockPanel.SetDock(kill, Dock.Right);
+                row.Children.Add(kill);
+
+                var info = new StackPanel();
+                info.Children.Add(UI.T($"{l.Name} (PID {l.Pid})", 12.5, UI.Fg, true));
+                if (!string.IsNullOrWhiteSpace(l.AppName)) info.Children.Add(UI.T(l.AppName, 11, UI.Dim));
+                row.Children.Add(info);
+
+                _lockList.Children.Add(new Border
+                {
+                    Background = UI.WinCard,
+                    CornerRadius = new CornerRadius(8),
+                    Padding = new Thickness(12, 8, 10, 8),
+                    Margin = new Thickness(0, 0, 0, 6),
+                    Child = row,
+                });
+            }
+        }));
+    }
+
+    void UnlockAndDelete()
+    {
+        if (string.IsNullOrWhiteSpace(_targetFile)) return;
+        var confirm = MessageBox.Show(this,
+            L.F("Matikan proses pengunci dan pindahkan \"{0}\" ke Recycle Bin?", Path.GetFileName(_targetFile)),
+            L.T("Konfirmasi"),
+            MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (confirm != MessageBoxResult.Yes) return;
+
+        var res = PortLockTools.UnlockAndDelete(_targetFile);
+        if (!res.Ok) MessageBox.Show(this, res.Msg, L.T("Gagal"), MessageBoxButton.OK, MessageBoxImage.Error);
+        else
+        {
+            _lockStatus.Text = L.T(res.Msg);
+            _lockList.Children.Clear();
+        }
+    }
+
+    void RefreshPorts()
+    {
+        _ = Task.Run(() => PortLockTools.ListListeningPorts()).ContinueWith(t => Dispatcher.BeginInvoke(() =>
+        {
+            _ports = t.IsFaulted ? new() : t.Result;
+            RenderPorts();
+        }));
+    }
+
+    void RenderPorts()
+    {
+        _portList.Children.Clear();
+        foreach (var p in PortLockTools.FilterPorts(_ports, _portSearch.Text))
+        {
+            var row = new DockPanel();
+            var pid = p.Pid;
+            var kill = UI.Btn(UI.T("Matikan", 11.5, UI.Bad, true), () =>
+            {
+                var res = PortLockTools.KillProcess(pid);
+                if (!res.Ok) MessageBox.Show(this, res.Msg, L.T("Gagal"), MessageBoxButton.OK, MessageBoxImage.Error);
+                else RefreshPorts();
+            }, UI.Track, 6, new Thickness(9, 5, 9, 5));
+            DockPanel.SetDock(kill, Dock.Right);
+            row.Children.Add(kill);
+
+            var info = new StackPanel();
+            info.Children.Add(UI.T($":{p.Port}   {p.ProcessName}", 12.5, UI.Fg, true));
+            info.Children.Add(UI.T($"{p.LocalAddr} · PID {p.Pid}", 11, UI.Dim));
+            row.Children.Add(info);
+
+            _portList.Children.Add(new Border
+            {
+                Background = UI.WinCard,
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12, 8, 10, 8),
+                Margin = new Thickness(0, 0, 0, 6),
+                Child = row,
+            });
+        }
+    }
+}

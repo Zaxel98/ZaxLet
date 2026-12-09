@@ -99,27 +99,32 @@ public static class CaptureService
         UsageHook.Hit("capture:area");
         var scr = Screen;
         var shot = Grab(scr);
-        var picker = new AreaPicker(shot);
-        picker.ShowDialog();
-        if (picker.Result is { } r)
+        SD.Bitmap crop = null;
+        try
         {
-            var crop = shot.Clone(r, SDI.PixelFormat.Format32bppArgb);
-            shot.Dispose();
-            var win = new AnnotateWindow(crop, scr);
-            win.ShowDialog();
-            if (win.Result is { } annotated)
+            var picker = new AreaPicker(shot);
+            picker.ShowDialog();
+            if (picker.Result is { } r)
             {
-                crop.Dispose();
-                Finish(annotated);
-            }
-            else
-            {
-                Finish(crop);
+                crop = shot.Clone(r, SDI.PixelFormat.Format32bppArgb);
+                shot.Dispose(); shot = null;
+                var win = new AnnotateWindow(crop, scr);
+                win.ShowDialog();
+                var res = win.Result ?? crop;
+                if (win.Result != null) { crop.Dispose(); crop = null; }
+                else crop = null;
+                if (win.PinResult)
+                {
+                    if (Settings.Cur.CapClipboard) try { WF.Clipboard.SetImage(res); } catch { }
+                    PinWindow.Show(res, new System.Drawing.Rectangle(scr.X + r.X, scr.Y + r.Y, r.Width, r.Height));
+                }
+                else Finish(res);
             }
         }
-        else
+        finally
         {
-            shot.Dispose();
+            shot?.Dispose();
+            crop?.Dispose();
         }
     });
 
@@ -141,6 +146,53 @@ public static class CaptureService
         finally
         {
             shot.Dispose();
+        }
+    });
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void mouse_event(uint dwFlags, int dx, int dy, int dwData, UIntPtr dwExtraInfo);
+
+    public static void ScrollArea() => HideAndCapture(() =>
+    {
+        UsageHook.Hit("capture:scroll");
+        var scr = Screen;
+        var shot = Grab(scr);
+        System.Drawing.Rectangle? picked = null;
+        try
+        {
+            var picker = new AreaPicker(shot);
+            picker.ShowDialog();
+            picked = picker.Result;
+        }
+        finally { shot.Dispose(); }
+        if (picked is not { } r || r.Height < 40) return;
+
+        var abs = new System.Drawing.Rectangle(scr.X + r.X, scr.Y + r.Y, r.Width, r.Height);
+        var frames = new System.Collections.Generic.List<SD.Bitmap>();
+        try
+        {
+            SetCursorPos(abs.Left + abs.Width / 2, abs.Top + abs.Height / 2);
+            System.Threading.Thread.Sleep(150);
+            frames.Add(Grab(abs));
+            ulong[] prevSig = ScrollStitch.RowSignatures(frames[0]);
+
+            for (int step = 0; step < 15; step++)
+            {
+                if ((Native.GetAsyncKeyState(0x1B) & 0x8000) != 0) break;   // Esc stops scrolling early
+                mouse_event(0x0800, 0, 0, -360, UIntPtr.Zero);             // MOUSEEVENTF_WHEEL
+                System.Threading.Thread.Sleep(280);
+                var next = Grab(abs);
+                var nextSig = ScrollStitch.RowSignatures(next);
+                int ov = ScrollStitch.FindOverlap(prevSig, nextSig);
+                if (ov >= next.Height || ov == 0) { next.Dispose(); break; }
+                frames.Add(next);
+                prevSig = nextSig;
+            }
+            if (ScrollStitch.Stitch(frames) is { } stitched) Finish(stitched);
+        }
+        finally
+        {
+            foreach (var f in frames) f.Dispose();
         }
     });
 
@@ -189,78 +241,95 @@ public static class CaptureService
             if (ScreenRecorder.Active) await ScreenRecorder.StopAsync();
             else if (_rec != null)
             {
-                _rec.StandardInput.Write("q");
-                _rec.StandardInput.Flush();
-                if (!_rec.WaitForExit(FfmpegStopTimeoutMs))
-                    _rec.Kill(true);
+                var p = _rec;
+                _rec = null;
+                await System.Threading.Tasks.Task.Run(() =>
+                {
+                    try
+                    {
+                        p.StandardInput.Write("q");
+                        p.StandardInput.Flush();
+                        if (!p.WaitForExit(FfmpegStopTimeoutMs)) p.Kill(true);
+                    }
+                    finally { p.Dispose(); }
+                });
             }
         }
         catch (Exception ex) { App.Log(ex); }
-        finally
-        {
-            _rec?.Dispose();
-            _rec = null;
-        }
         IslandWindow.Instance?.Alert(L.T("Rekaman tersimpan di Videos\\ZaxLet"), 6);
     }
 
     /// <summary>The built-in recorder (video + microphone, no ffmpeg) goes first; ffmpeg is only the fallback when it is not supported or fails.</summary>
     static async void StartRecord(System.Drawing.Rectangle? area)
     {
-        var ffmpeg = FindFfmpeg();
-        var file = Path.Combine(Dir("v", "ZaxLet"), $"ZaxLet_{DateTime.Now:yyyyMMdd_HHmmss_fff}.mp4");
-        int fps = Math.Clamp(Settings.Cur.RecFps, 5, 60);
-        if (await ScreenRecorder.StartAsync(area, fps, file, RecMic))
+        try
         {
-            bool noMic = RecMic && !ScreenRecorder.MicOn;
-            var m = noMic ? "Mikrofon tidak ditemukan atau gagal, merekam tanpa audio…"
-                : RecMic ? (area != null ? "Merekam area (REC + mic)…" : "Merekam layar (REC + mic)…")
-                : area != null ? "Merekam area…" : "Merekam layar…";
-            IslandWindow.Instance?.Alert(L.T(m), noMic ? 5 : 4);
-            return;
-        }
-        if (ffmpeg == null)
-        {
-            IslandWindow.Instance?.Alert(L.T("Gagal memulai perekaman layar"), 6);
-            return;
-        }
-        string region = area is { } a ? $"-offset_x {a.X} -offset_y {a.Y} -video_size {a.Width}x{a.Height} " : "";
-
-        string mic = RecMic ? FindFirstMic(ffmpeg) : null;
-        bool micMissing = RecMic && mic == null;
-        bool withMic = mic != null;
-
-        if (!LaunchFfmpeg(ffmpeg, fps, region, mic, file))
-        {
-            if (!withMic || !LaunchFfmpeg(ffmpeg, fps, region, null, file))
+            var ffmpeg = FindFfmpeg();
+            var file = Path.Combine(Dir("v", "ZaxLet"), $"ZaxLet_{DateTime.Now:yyyyMMdd_HHmmss_fff}.mp4");
+            int fps = Math.Clamp(Settings.Cur.RecFps, 5, 60);
+            if (await ScreenRecorder.StartAsync(area, fps, file, RecMic))
+            {
+                bool noMic = RecMic && !ScreenRecorder.MicOn;
+                var m = noMic ? "Mikrofon tidak ditemukan atau gagal, merekam tanpa audio…"
+                    : RecMic ? (area != null ? "Merekam area (REC + mic)…" : "Merekam layar (REC + mic)…")
+                    : area != null ? "Merekam area…" : "Merekam layar…";
+                IslandWindow.Instance?.Alert(L.T(m), noMic ? 5 : 4);
+                return;
+            }
+            if (ffmpeg == null)
             {
                 IslandWindow.Instance?.Alert(L.T("Gagal memulai perekaman layar"), 6);
                 return;
             }
-            withMic = false;
-            micMissing = true;
-        }
 
-        var msg = micMissing
-            ? "Mikrofon tidak ditemukan atau gagal, merekam tanpa audio…"
-            : withMic
-                ? (area != null ? "Merekam area (REC + mic)…" : "Merekam layar (REC + mic)…")
-                : (area != null ? "Merekam area…" : "Merekam layar…");
-        IslandWindow.Instance?.Alert(L.T(msg), micMissing ? 5 : 4);
+            string mic = RecMic ? await System.Threading.Tasks.Task.Run(() => FindFirstMic(ffmpeg)) : null;
+            bool micMissing = RecMic && mic == null;
+            bool withMic = mic != null;
+
+            if (!LaunchFfmpeg(ffmpeg, fps, area, mic, file))
+            {
+                if (!withMic || !LaunchFfmpeg(ffmpeg, fps, area, null, file))
+                {
+                    IslandWindow.Instance?.Alert(L.T("Gagal memulai perekaman layar"), 6);
+                    return;
+                }
+                withMic = false;
+                micMissing = true;
+            }
+
+            var msg = micMissing
+                ? "Mikrofon tidak ditemukan atau gagal, merekam tanpa audio…"
+                : withMic
+                    ? (area != null ? "Merekam area (REC + mic)…" : "Merekam layar (REC + mic)…")
+                    : (area != null ? "Merekam area…" : "Merekam layar…");
+            IslandWindow.Instance?.Alert(L.T(msg), micMissing ? 5 : 4);
+        }
+        catch (Exception ex) { App.Log(ex); }
     }
 
-    static bool LaunchFfmpeg(string ffmpeg, int fps, string region, string mic, string file)
+    static bool LaunchFfmpeg(string ffmpeg, int fps, System.Drawing.Rectangle? area, string mic, string file)
     {
         try
         {
-            string audioIn = mic != null ? $"-f dshow -i audio=\"{mic.Replace("\"", "\\\"")}\" " : "";
-            string audioOut = mic != null ? $"-c:a aac -b:a {AudioBitrate} " : "";
-            var args = $"-y -f gdigrab -framerate {fps} {region}-i desktop {audioIn}-c:v libx264 -preset ultrafast -pix_fmt yuv420p {audioOut}\"{file}\"";
-            var psi = new ProcessStartInfo(ffmpeg, args)
+            var psi = new ProcessStartInfo(ffmpeg)
             {
                 UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardInput = true, RedirectStandardError = true
             };
+            var al = psi.ArgumentList;
+            al.Add("-y"); al.Add("-f"); al.Add("gdigrab"); al.Add("-framerate"); al.Add(fps.ToString());
+            if (area is { } a)
+            {
+                al.Add("-offset_x"); al.Add(a.X.ToString());
+                al.Add("-offset_y"); al.Add(a.Y.ToString());
+                al.Add("-video_size"); al.Add($"{a.Width}x{a.Height}");
+            }
+            al.Add("-i"); al.Add("desktop");
+            if (mic != null) { al.Add("-f"); al.Add("dshow"); al.Add("-i"); al.Add("audio=" + mic); }
+            al.Add("-c:v"); al.Add("libx264"); al.Add("-preset"); al.Add("ultrafast"); al.Add("-pix_fmt"); al.Add("yuv420p");
+            if (mic != null) { al.Add("-c:a"); al.Add("aac"); al.Add("-b:a"); al.Add(AudioBitrate); }
+            al.Add(file);
+
             _rec?.Dispose();
             _rec = null;
             _rec = Process.Start(psi);
@@ -289,7 +358,7 @@ public static class CaptureService
             var psi = new ProcessStartInfo(ffmpeg, "-list_devices true -f dshow -i dummy")
             {
                 UseShellExecute = false, CreateNoWindow = true,
-                RedirectStandardError = true, RedirectStandardOutput = true,
+                RedirectStandardError = true,
                 StandardErrorEncoding = Encoding.UTF8
             };
             using var p = Process.Start(psi);

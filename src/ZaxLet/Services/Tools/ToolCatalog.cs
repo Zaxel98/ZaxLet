@@ -75,6 +75,8 @@ public static class ToolCatalog
         if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.FolderName)) DupWindow.Show(dlg.FolderName);
     }
 
+    static void DiskSpace() => DiskAnalyzerWindow.Show();
+
     static ToolResult Qr(ToolInput i)
     {
         string text = i.Text;
@@ -165,6 +167,8 @@ public static class ToolCatalog
                 "Radius", "24", "Padding", "20", "Warna", "#1E222A"),
             F("Gambar", "img-whitebg", "Hapus latar putih", "Jadikan latar putih transparan (untuk tanda tangan)", Images, true,
                 i => Wrote(ToolFiles.RemoveWhiteBg(i.Files, ToolOps.Int(i.Opts[0], 150, 254))), "Ambang", "235"),
+            F("Gambar", "img-aibg", "Hapus latar AI", "Hapus latar foto otomatis secara offline (perlu add-on)", Images, false,
+                i => Wrote(BgRemove.RemoveBackground(i.Files[0]))),
         },
         ["dev-studio"] = new()
         {
@@ -223,6 +227,8 @@ public static class ToolCatalog
                 "Cari di nama", "", "Ganti dengan", "", "Awalan", "", "Mode", "Pratinjau|Terapkan"),
             F("File", "file-info", "Info file", "Ukuran dan tanggal", Any, true, i => new ToolResult(ToolFiles.FileInfoText(i.Files))),
             Go("File", "duplicates", "Cari duplikat", "File kembar dalam satu folder", Duplicates),
+            Go("File", "disk-analyzer", "Analisis ruang disk", "Lihat folder dan file terbesar untuk dibersihkan", DiskSpace),
+            Go("File", "port-lock", "Port & kunci file", "Cek proses pengunci file atau port TCP aktif", () => PortLockWindow.Show()),
         },
         ["media-studio"] = new()
         {
@@ -257,6 +263,6 @@ public static class ToolCatalog
             i => Calc.Run(i.Text.Trim().TrimStart('='))?.Text ?? throw new FormatException("Contoh: 12*5  ·  5 km mi  ·  100 c f")),
         T("Utilitas", "percent-calc", "Kalkulator persen", "Hitung persen, diskon, dan selisih perubahan",
             i => ToolOps.PercentCalc(i.Text)),
-        new() { Cat = "Media", Id = "media-studio", Name = "Studio Media", Hint = "Ambil audio, kompres video, MP4, potong, GIF, ubah audio (ffmpeg)", Filter = Videos + "|" + Sounds.Split('|')[1], Studio = true },
+        new() { Cat = "Media", Id = "media-studio", Name = "Studio Media", Hint = "Ambil audio, kompres video, MP4, potong, GIF, ubah audio (ffmpeg)", Filter = "Media|" + Videos.Split('|')[1] + ";" + Sounds.Split('|')[1], Studio = true },
     };
 }

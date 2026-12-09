@@ -27,7 +27,7 @@ public static class ShareRules
     {
         var name = Path.GetFileName(raw ?? "file");
         foreach (var ch in Path.GetInvalidFileNameChars()) name = name.Replace(ch, '_');
-        return name.Length == 0 ? "file" : name;
+        return name.Length == 0 || name == "." || name == ".." ? "file" : name;
     }
 
     /// <summary>
@@ -58,6 +58,12 @@ public static class ShareRules
     {
         if (ip == null) return;
         long now = nowTicks > 0 ? nowTicks : Environment.TickCount64;
+        if (_authFails.Count > 256)
+        {
+            long cutoff = windowSec * 1000L;
+            foreach (var kv in _authFails)
+                if (now - kv.Value.WindowStartTicks > cutoff) _authFails.TryRemove(kv.Key, out _);
+        }
         var key = ip.ToString();
         _authFails.AddOrUpdate(key, _ => (1, now), (_, prev) =>
             now - prev.WindowStartTicks > windowSec * 1000L ? (1, now) : (prev.Count + 1, prev.WindowStartTicks));

@@ -16,13 +16,13 @@ public sealed class TimerService
 
     readonly DispatcherTimer _t = new() { Interval = TimeSpan.FromMilliseconds(500) };
     TimeSpan _left = TimeSpan.FromMinutes(25), _acc;
-    DateTime _end, _startAt;
+    long _endTicks, _startTicks;
 
     TimerService() { _t.Tick += (_, _) => Step(); }
 
     public TimeSpan Value => Mode == TMode.Stopwatch
-        ? _acc + (Running ? DateTime.Now - _startAt : TimeSpan.Zero)
-        : Running ? Max0(_end - DateTime.Now) : _left;
+        ? _acc + (Running ? TimeSpan.FromMilliseconds(Math.Max(0, Environment.TickCount64 - _startTicks)) : TimeSpan.Zero)
+        : Running ? Max0(TimeSpan.FromMilliseconds(_endTicks - Environment.TickCount64)) : _left;
 
     static TimeSpan Max0(TimeSpan t) => t < TimeSpan.Zero ? TimeSpan.Zero : t;
 
@@ -38,8 +38,9 @@ public sealed class TimerService
     public void Start()
     {
         if (Running) return;
-        if (Mode == TMode.Stopwatch) _startAt = DateTime.Now;
-        else { if (_left <= TimeSpan.Zero) _left = Duration(); _end = DateTime.Now + _left; }
+        long now = Environment.TickCount64;
+        if (Mode == TMode.Stopwatch) _startTicks = now;
+        else { if (_left <= TimeSpan.Zero) _left = Duration(); _endTicks = now + (long)_left.TotalMilliseconds; }
         Running = true;
         _t.Start();
         Tick?.Invoke();
@@ -48,7 +49,9 @@ public sealed class TimerService
     public void Pause()
     {
         if (!Running) return;
-        if (Mode == TMode.Stopwatch) _acc += DateTime.Now - _startAt; else _left = Max0(_end - DateTime.Now);
+        long now = Environment.TickCount64;
+        if (Mode == TMode.Stopwatch) _acc += TimeSpan.FromMilliseconds(Math.Max(0, now - _startTicks));
+        else _left = Max0(TimeSpan.FromMilliseconds(_endTicks - now));
         Running = false;
         _t.Stop();
         Tick?.Invoke();
@@ -79,7 +82,7 @@ public sealed class TimerService
 public static class PrayerAlerts
 {
     static readonly DispatcherTimer T = new() { Interval = TimeSpan.FromSeconds(15) };
-    static string _last = "";
+    static readonly System.Collections.Generic.HashSet<string> _fired = new();
 
     public static readonly (string Key, string Label, double Fajr, double Isha)[] Methods =
     {
@@ -108,8 +111,9 @@ public static class PrayerAlerts
                 foreach (var w in Worship.Due(Worship.Parse(s.WorshipText), now))
                 {
                     var wk = $"{now:yyyyMMdd}{w.At}{w.Label}";
-                    if (wk == _last) continue;
-                    _last = wk;
+                    if (_fired.Contains(wk)) continue;
+                    if (_fired.Count > 64) _fired.Clear();
+                    _fired.Add(wk);
                     IslandWindow.Instance?.Alert(w.Label == "" ? L.T("Waktu ibadah") : L.F("Waktu {0} · {1}", w.Label, w.At.ToString(@"hh\.mm")), 30);
                 }
                 return;
@@ -121,9 +125,10 @@ public static class PrayerAlerts
             foreach (var (name, at) in list)
             {
                 var key = $"{now:yyyyMMdd}{name}";
-                if (now >= at && now < at.AddMinutes(2) && key != _last)
+                if (now >= at && now < at.AddMinutes(2) && !_fired.Contains(key))
                 {
-                    _last = key;
+                    if (_fired.Count > 64) _fired.Clear();
+                    _fired.Add(key);
                     bool imsak = name == "Imsak";
                     bool adhan = !imsak && s.AdhanOn && AdhanPlayer.Play(s.AdhanFile);
                     IslandWindow.Instance?.Alert(L.F("Waktu {0} · {1}", L.T(name), at.ToString("HH.mm")) + (name == "Maghrib" && s.ImsakOn ? " · " + L.T("buka puasa") : "") + (adhan ? " · " + L.T("klik untuk hentikan adzan") : ""), 30);

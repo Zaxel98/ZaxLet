@@ -9,7 +9,7 @@ namespace ZaxLet;
 /// <summary>Page drawing used when <see cref="PdfSource.Write"/> saves from the PDF Studio (page numbers, watermark, password, pictures as pages).</summary>
 public static partial class ToolFiles
 {
-    static (double w, double h) VisualPage(XGraphics g, PdfPage page)
+    internal static (double w, double h) VisualPage(XGraphics g, PdfPage page)
     {
         double w = g.PageSize.Width, h = g.PageSize.Height;
         // a cropped page (or one from a PDF whose MediaBox does not start at 0,0) is not drawn from the PDF origin; y runs down here, up in the PDF

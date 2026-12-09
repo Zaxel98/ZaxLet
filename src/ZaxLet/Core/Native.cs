@@ -32,6 +32,14 @@ static class Native
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
     [DllImport("psapi.dll")] static extern bool GetProcessMemoryInfo(IntPtr h, ref MemCountersEx2 c, uint cb);
 
+    /// <summary>Trims a child process's working set (e.g. a minimized WebView2 renderer) via EmptyWorkingSet.</summary>
+    public static void TrimProcess(int pid)
+    {
+        var h = OpenProcess(0x0100 | 0x1000, false, pid);   // PROCESS_SET_QUOTA | PROCESS_QUERY_LIMITED_INFORMATION
+        if (h == IntPtr.Zero) return;
+        try { EmptyWorkingSet(h); } finally { CloseHandle(h); }
+    }
+
     /// <summary>Private working set in bytes (the number Task Manager shows as Memory): RAM only this process uses, so sums over processes do not count shared pages twice. 0 when the process cannot be opened.</summary>
     public static long PrivateWorkingSet(int pid)
     {
@@ -80,7 +88,7 @@ static class Native
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out Point p);
-    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+    [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vk);
 
     /// <summary>PID of the foreground window's owner (0 if none).</summary>
     public static int ForegroundPid()

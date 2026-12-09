@@ -159,7 +159,7 @@ public static class UI
             Scale(1, 140);
         };
         b.PreviewMouseLeftButtonDown += (_, _) => Scale(.93, 70);
-        b.MouseLeftButtonUp += (_, _) => { Scale(1, 160); click(); };
+        b.MouseLeftButtonUp += (_, e) => { e.Handled = true; Scale(1, 160); click(); };
         return b;
     }
 

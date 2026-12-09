@@ -23,11 +23,25 @@ public sealed class ClipboardView : Grid
         _find.TextChanged += (_, _) => { ph.Visibility = _find.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; Render(); };
         var findBox = new Grid();
         findBox.Children.Add(_find); findBox.Children.Add(ph);
-        var head = UI.Cols(-1, 0);
+        var head = UI.Cols(-1, 0, 0);
         head.Children.Add(findBox);
+        var plainTxt = UI.T("Teks polos", 11.5, UI.Dim);
+        var plain = UI.Btn(plainTxt, () =>
+        {
+            try
+            {
+                if (!Clipboard.ContainsText()) return;
+                Clipboard.SetText(Clipboard.GetText());
+                plainTxt.Text = L.T("Polos ✓");
+            }
+            catch { }
+        }, UI.Card, 9, new Thickness(9, 3, 9, 3));
+        plain.Margin = new Thickness(6, 0, 0, 0);
+        plain.ToolTip = L.T("Hapus format warna/font dari clipboard saat ini");
+        head.Children.Add(plain.At(0, 1));
         var clear = UI.Btn(UI.T("Hapus semua", 11.5, UI.Dim), ClipboardHistory.Clear, UI.Card, 9, new Thickness(9, 3, 9, 3));
         clear.Margin = new Thickness(6, 0, 0, 0);
-        head.Children.Add(clear.At(0, 1));
+        head.Children.Add(clear.At(0, 2));
         root.Children.Add(head);
         var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Content = _list, Margin = new Thickness(0, 8, 0, 0) };
         root.Children.Add(UI.Fade(scroll).At(1));
@@ -76,7 +90,29 @@ public sealed class ClipboardView : Grid
             else
             {
                 var text = UI.T(ClipboardHistory.OneLine(item.Text), 12.5, UI.Fg);
-                cell = new Border { Background = UI.Card, CornerRadius = new CornerRadius(9), Padding = new Thickness(10, 6, 10, 6), Cursor = System.Windows.Input.Cursors.Hand, Child = text };
+                var smart = item.IsSecret ? null : ClipboardSmart.Detect(item.Text);
+                UIElement content = text;
+                if (smart != null)
+                {
+                    var cg = UI.Cols(-1, 0);
+                    cg.Children.Add(text);
+                    var chipTxt = UI.T(smart.Label, 10.5, UI.Accent, true);
+                    var chip = UI.Btn(chipTxt, () =>
+                    {
+                        try
+                        {
+                            var res = smart.Run();
+                            if (smart.IsUrl) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(res) { UseShellExecute = true });
+                            else if (ClipboardHistory.CopyTransformed(item, res)) IslandWindow.Instance?.Alert(L.F("{0} disalin ✓", smart.Label), 2);
+                        }
+                        catch { }
+                    }, UI.CardOn, 7, new Thickness(7, 2, 7, 2));
+                    chip.Margin = new Thickness(8, 0, 0, 0);
+                    chip.VerticalAlignment = VerticalAlignment.Center;
+                    cg.Children.Add(chip.At(0, 1));
+                    content = cg;
+                }
+                cell = new Border { Background = UI.Card, CornerRadius = new CornerRadius(9), Padding = new Thickness(10, 6, 10, 6), Cursor = System.Windows.Input.Cursors.Hand, Child = content };
                 if (!item.IsSecret) cell.ContextMenu = BuildTextMenu(item);
                 cell.ToolTip = (item.Text.Length > 400 ? item.Text[..400] + "…" : item.Text) + L.T("\nKlik: salin · seret: ke aplikasi lain");
                 cell.MouseLeftButtonUp += (_, _) => { UsageHook.Hit("clipboard:copy"); ClipboardHistory.CopyBack(item); text.Text = L.T("Disalin ✓"); };

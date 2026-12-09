@@ -165,7 +165,8 @@ public sealed class SettingsView : TabView
                 var secKey = _page + ":" + title;
                 bool defOpen = secIdx == 0 || (title != "Tab" && !(totalSections > 4 && secIdx >= 3));
                 secOpen = _secOpen.TryGetValue(secKey, out var saved) ? saved : defOpen;
-                _rows.Children.Add(SectionHeader(title, _rows.Children.Count == 0, secOpen, () => { _secOpen[secKey] = !secOpen; Render(); }));
+                bool wasOpen = secOpen;
+                _rows.Children.Add(SectionHeader(title, _rows.Children.Count == 0, secOpen, () => { _secOpen[secKey] = !wasOpen; Render(); }));
                 continue;
             }
             bool adv = raw.StartsWith('~'), more = raw.StartsWith('¶');
@@ -448,6 +449,7 @@ public sealed class SettingsView : TabView
                 yield return ("Pintasan Aksi cepat\nKolom ketik perintah singkat: t 10m, fokus 25, catat beli susu, w link, minum 250, tema neon", KeyRec(() => s.QuickKey, v => s.QuickKey = v));
                 yield return ("Pintasan sembunyikan pill\nMenu tray juga bisa menyembunyikan island", KeyRec(() => s.HideKey, v => s.HideKey = v));
                 yield return ("Pintasan tangkap area", KeyRec(() => s.CapKey, v => s.CapKey = v));
+                yield return ("Pintasan Dikte suara\nMulai/hentikan rekaman suara lalu tempel teks ke kursor aktif (perlu add-on Whisper)", KeyRec(() => s.DictateKey, v => s.DictateKey = v));
                 if (s.Advanced)
                 {
                     yield return ("§Aplikasi rapat", null);
@@ -474,7 +476,7 @@ public sealed class SettingsView : TabView
                 yield return ("Tulisan Latin\nRomaji, pinyin, Hangul, Kiril, Yunani, Arab", Choice(new[] { ("off", "Mati"), ("below", "Di bawah lirik"), ("only", "Ganti lirik asli") },
                     () => !s.LyricRomaji ? "off" : s.RomajiOnly ? "only" : "below", v => { s.LyricRomaji = v != "off"; s.RomajiOnly = v == "only"; }));
                 yield return ("Lirik di pill idle juga pakai tulisan Latin", Toggle(() => s.IdleRomaji, v => s.IdleRomaji = v));
-                yield return ("Paket tulisan Latin", AddonControl(Addons.All[0]));
+                yield return ("Paket tulisan Latin", AddonControl(Addons.All.First(a => a.Id == "romaji")));
                 yield return ("§YouTube", null);
                 yield return ("Baca posisi YouTube dari halaman\nLewat aksesibilitas Windows, hanya saat tab videonya aktif; tidak ada yang dikirim", Toggle(() => s.YtProgress, v => s.YtProgress = v));
                 yield return ("Baca daftar lagu video YouTube panjang\nVideo 8 menit ke atas: judul dan kanal dikirim ke youtube.com untuk mencari daftar lagunya", Toggle(() => s.YtChapters, v => s.YtChapters = v));
@@ -485,7 +487,7 @@ public sealed class SettingsView : TabView
                 var st = PhoneGuide.State();
                 yield return ("§Sambungan", null);
                 yield return ("Panduan sambung HP\n" + L.T("Memasang aplikasi, memasangkan, sampai notifikasi masuk") + ": " + st.Text, Act("Buka panduan", () => PhoneGuide.Show(true), UI.Fg));
-                yield return ("Server sambungan HP\nHarus menyala agar HP bisa tersambung", Toggle(() => ShareServer.I.On, v => { if (v) VirtualCam.EnsureFirewall(() => { ShareServer.I.Start(); Render(); }); else ShareServer.I.Stop(); }, false, Render));
+                yield return ("Server sambungan HP\nHarus menyala agar HP bisa tersambung", Toggle(() => ShareServer.I.On, v => { if (v) VirtualCam.EnsureFirewall(() => { ShareServer.I.Start(); Render(); }); else { ShareServer.I.Stop(); Render(); } }, false, Render));
                 yield return ("Aktif otomatis saat ZaxLet mulai", Toggle(() => s.ShareAuto, v => s.ShareAuto = v));
                 yield return ("Kirim ke HP dari klik kanan (SendTo)", Toggle(() => s.SendToOn, v => { s.SendToOn = v; SendTo.Sync(v); }));
                 yield return ("Izinkan HP mengontrol PC (bawaan mati)", Toggle(() => s.AllowPhoneControlPc, v => s.AllowPhoneControlPc = v));
@@ -637,7 +639,11 @@ public sealed class SettingsView : TabView
 
             case "addons":
                 yield return ("Unduhan tambahan\nTidak ada yang diunduh otomatis; unduh hanya bila fiturnya dibutuhkan", new Border());
-                foreach (var a in Addons.All) yield return (L.T(a.Name) + " · " + a.Size, AddonControl(a));
+                foreach (var grp in Addons.All.GroupBy(a => a.Category))
+                {
+                    if (!string.IsNullOrEmpty(grp.Key)) yield return ("§" + grp.Key, null);
+                    foreach (var a in grp) yield return (L.T(a.Name) + " · " + a.Size, AddonControl(a));
+                }
                 break;
         }
     }
@@ -661,9 +667,9 @@ public sealed class SettingsView : TabView
                 a.Error = ""; a.Busy = true; Render();
                 _ = System.Threading.Tasks.Task.Run(async () =>
                 {
-                    try { await a.Install(() => Dispatcher.BeginInvoke(() => { if (_page == "addons") Render(); })); }
+                    try { await a.Install(() => Dispatcher.BeginInvoke(() => { if (_page is "addons" or "music") Render(); })); }
                     catch (Exception ex) { a.Error = L.T("Gagal: ") + ex.Message; App.Log(ex); }
-                    finally { a.Busy = false; _ = Dispatcher.BeginInvoke(() => { if (_page == "addons") Render(); }); }
+                    finally { a.Busy = false; _ = Dispatcher.BeginInvoke(() => { if (_page is "addons" or "music") Render(); }); }
                 });
             }, on ? UI.Card : UI.AccentBg, 10, new Thickness(10, 4, 10, 4));
             b.Margin = new Thickness(8, 0, 0, 0);
@@ -977,7 +983,7 @@ public sealed class SettingsView : TabView
         var s = Settings.Cur;
         string[] all =
         {
-            s.OpenKey, s.QuickKey, s.HideKey, s.CapKey,
+            s.OpenKey, s.QuickKey, s.HideKey, s.CapKey, s.DictateKey,
             s.AppKeys.GetValueOrDefault("discord.mic", ""), s.AppKeys.GetValueOrDefault("discord.deaf", ""),
             s.AppKeys.GetValueOrDefault("meet.mic", ""), s.AppKeys.GetValueOrDefault("meet.cam", ""),
         };

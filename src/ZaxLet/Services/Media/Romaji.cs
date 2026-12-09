@@ -16,6 +16,7 @@ public static class Romaji
     /// <summary>Called (background thread) when new romaji results are ready in cache; UI just needs to redraw.</summary>
     public static event Action Ready;
     static int _busy;
+    static List<string> _queued;
 
     /// <summary>
     /// Romaji for kanji lines via Kawazu (MeCab + IPAdic). The ~50 MB dictionary is only loaded during this process and then released so RAM is not
@@ -27,7 +28,13 @@ public static class Romaji
         lock (Cache)
             foreach (var l in lines)
                 if (IsJapanese(l) && !Cache.ContainsKey(l) && !todo.Contains(l)) todo.Add(l);
-        if (todo.Count == 0 || !RomajiPack.KanjiInstalled || System.Threading.Interlocked.Exchange(ref _busy, 1) == 1) return;
+        if (todo.Count == 0 || !RomajiPack.KanjiInstalled) return;
+        if (System.Threading.Interlocked.Exchange(ref _busy, 1) == 1) { lock (Cache) _queued = todo; return; }
+        RunPrefetch(todo);
+    }
+
+    static void RunPrefetch(List<string> todo)
+    {
         System.Threading.Tasks.Task.Run(() =>
         {
             try
@@ -42,8 +49,14 @@ public static class Romaji
             catch (Exception ex) { App.Log(ex); }
             finally
             {
-                System.Threading.Interlocked.Exchange(ref _busy, 0);
-                GC.Collect(2, GCCollectionMode.Forced, true, true);   // release dictionary
+                List<string> next;
+                lock (Cache) { next = _queued; _queued = null; }
+                if (next is { Count: > 0 }) RunPrefetch(next);
+                else
+                {
+                    System.Threading.Interlocked.Exchange(ref _busy, 0);
+                    GC.Collect(2, GCCollectionMode.Forced, true, true);   // release dictionary
+                }
                 Ready?.Invoke();
             }
         });

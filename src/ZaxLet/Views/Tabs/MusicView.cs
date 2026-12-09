@@ -137,6 +137,7 @@ public sealed class MusicView : TabView
         volHit.MouseLeftButtonDown += (_, e) => { _volDrag = true; volHit.CaptureMouse(); VolFrom(e, true); };
         volHit.MouseMove += (_, e) => { if (volHit.IsMouseCaptured) VolFrom(e, false); };
         volHit.MouseLeftButtonUp += (_, e) => { if (volHit.IsMouseCaptured) { VolFrom(e, true); volHit.ReleaseMouseCapture(); } _volDrag = false; };
+        volHit.LostMouseCapture += (_, _) => _volDrag = false;
         _sleepBtn = UI.Btn(_sleepTxt, () => { _m.CycleSleepTimer(); Render(); }, UI.Card, 9, new Thickness(8, 2, 8, 3));
         _sleepBtn.HorizontalAlignment = HorizontalAlignment.Right; _sleepBtn.VerticalAlignment = VerticalAlignment.Center;
         volRow.Margin = new Thickness(0);
@@ -329,7 +330,7 @@ public sealed class MusicView : TabView
     }
 
     public override void OnShow() { _recapOn = false; _recapDirty = true; _m.Changed += OnChanged; Romaji.Ready += OnRomajiReady; Settings.Applied += OnRomajiReady; _lastIdx = -2; UpdateOffsetLabel(); _t.Start(); SyncFlow(true); OnChanged(); }
-    public override void OnHide() { _m.Changed -= OnChanged; Romaji.Ready -= OnRomajiReady; Settings.Applied -= OnRomajiReady; _t.Stop(); SyncFlow(false); }
+    public override void OnHide() { _volDrag = false; _m.Changed -= OnChanged; Romaji.Ready -= OnRomajiReady; Settings.Applied -= OnRomajiReady; _t.Stop(); SyncFlow(false); }
 
     void OnChanged() { Render(); PaintLyrics(); UpdateOffsetLabel(); }
 

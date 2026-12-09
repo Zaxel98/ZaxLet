@@ -67,7 +67,7 @@ public sealed class CalendarService
             else if (l.StartsWith("DTSTART") && l.Contains(':'))
             {
                 var v = l[(l.LastIndexOf(':') + 1)..];
-                if (v.Length >= 8 && DateTime.TryParseExact(v[..8], "yyyyMMdd", null, System.Globalization.DateTimeStyles.None, out var d)) date = DateOnly.FromDateTime(d);
+                if (v.Length >= 8 && DateTime.TryParseExact(v[..8], "yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)) date = DateOnly.FromDateTime(d);
             }
             else if (l.StartsWith("SUMMARY:")) name = l[8..].Replace("\\,", ",").Trim();
             else if (l.StartsWith("END:VEVENT") && date != null && name != null) result.TryAdd(date.Value, name);

@@ -86,7 +86,7 @@ public static class PhoneAudio
         if (Busy(_next)) { _droppedBytes += len; return false; }
         Marshal.Copy(src, offset, Marshal.ReadIntPtr(H[_next]), len);
         Marshal.WriteInt32(H[_next], LenOff, len);
-        waveOutWrite(_h, H[_next], HdrSize);
+        if (waveOutWrite(_h, H[_next], HdrSize) != 0) { _droppedBytes += len; return false; }
         Queued[_next] = true;
         SlotLen[_next] = len;
         _next = (_next + 1) % Slots;

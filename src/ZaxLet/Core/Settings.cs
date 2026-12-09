@@ -168,6 +168,7 @@ public sealed class Settings
     public string QuickKey { get; set; } = "";                // global shortcut for Quick Actions box (timer, focus, note, ...); empty = off
     public string OpenKey { get; set; } = "";                   // global shortcut to open/close island from keyboard; empty = off
     public string CapKey { get; set; } = "";                    // global shortcut for area capture; empty = off (Ctrl+Shift+S conflicts with Save As in many apps)
+    public string DictateKey { get; set; } = "";                // global shortcut for offline voice dictation (requires Whisper addon); empty = off
     public int SnoozeMin { get; set; } = 10;                   // 0 = until shown again
     // romaji for Japanese lyrics (like Metrolist)
     public bool LyricRomaji { get; set; } = true;

@@ -46,6 +46,8 @@ public partial class IslandWindow : Window
     public FrameworkElement PillElement => Pill;
 
     const double OpenW = 640, TabH = 200, TabBarH = 46, Flare = 12, IdleH = 36;   // TabH is the same for all tabs
+    double LiveExtra => _liveBar.Visibility == Visibility.Visible ? 28 : 0;
+    double OpenHeight => (SideDock ? TabH + 24 : TabH + TabBarH) + LiveExtra;
     static readonly Brush BattGreen = UI.B("#FF22D35A"), ArrowBlue = UI.B("#FF3B82F6"), UpTeal = UI.B("#FF2DD4BF"), ClaudeCol = UI.B("#FFE8967A"), CodexCol = UI.B("#FF86EFAC"), AgyCol = UI.B("#FF8AB4F8");
 
     readonly Dictionary<string, Func<TabView>> _make = new();
@@ -83,6 +85,12 @@ public partial class IslandWindow : Window
     readonly Canvas _batIcon = new() { Width = 27, Height = 14, VerticalAlignment = VerticalAlignment.Center };
     readonly System.Windows.Shapes.Ellipse _phoneDot = new() { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
     readonly System.Windows.Shapes.Ellipse _voiceDot = new() { Width = 9, Height = 9, Fill = UI.B("#FF22D35A"), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed, ToolTip = L.T("Sedang di voice channel Discord") };
+    readonly System.Windows.Shapes.Ellipse _liveDot = new() { Width = 6, Height = 6, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0) };
+    readonly TextBlock _liveText = new() { FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
+    readonly Border _liveChip = new() { CornerRadius = new CornerRadius(9), Padding = new Thickness(7, 2, 7, 2), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed, Cursor = Cursors.Hand };
+    readonly System.Windows.Shapes.Ellipse _liveBarDot = new() { Width = 6, Height = 6, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+    readonly TextBlock _liveBarText = new() { FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 420 };
+    readonly Border _liveBar = new() { CornerRadius = new CornerRadius(10), Background = UI.B("#EB121418"), BorderThickness = new Thickness(1), Padding = new Thickness(9, 3, 5, 3), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24, 6, 14, 0), Visibility = Visibility.Collapsed };
     readonly Marquee Row2 = new() { Foreground = UI.B("#A6FFFFFF") };
     // phone notifications currently shown in pill: one row per notification (unique key), newest on top
     sealed class NotifRow { public PhoneNotif N; public DateTime Until; public int Count = 1; }   // Count: consecutive distinct notifications from the same app
@@ -91,7 +99,7 @@ public partial class IslandWindow : Window
     bool _snooze, _shown = true;      // _snooze: temporarily hidden by user; _shown: window is currently shown
     DateTime _snoozeUntil = DateTime.MaxValue;
     const double RowH = 22;
-    const int HideHotkeyId = 0x151A, CapHotkeyId = 0x151B, OpenHotkeyId = 0x151C, QuickHotkeyId = 0x151D;
+    const int HideHotkeyId = 0x151A, CapHotkeyId = 0x151B, OpenHotkeyId = 0x151C, QuickHotkeyId = 0x151D, DictateHotkeyId = 0x151E;
     readonly TextBlock TimeText = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Brushes.White, Margin = new Thickness(7, 0, 7, 0) };
     readonly StackPanel _batBox = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(7, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
     readonly UsageChip _chipC = new("C", ClaudeCol), _chipX = new("X", CodexCol), _chipA = new("A", AgyCol);
@@ -131,6 +139,16 @@ public partial class IslandWindow : Window
         _pinBtn.Margin = new Thickness(5, 5, 0, 0);
         Panel.SetZIndex(_pinBtn, 10);
         OpenLayer.Children.Add(_pinBtn);
+        var liveBarRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        liveBarRow.Children.Add(_liveBarDot);
+        liveBarRow.Children.Add(_liveBarText);
+        var liveClose = UI.Btn(UI.T("×", 12, UI.Dim, true), () => { if (LiveActivity.Current() is { } cur) LiveActivity.Clear(cur.Id); }, Brushes.Transparent, 7, new Thickness(5, 0, 5, 1));
+        liveClose.Margin = new Thickness(4, 0, 0, 0);
+        liveClose.ToolTip = L.T("Tutup");
+        liveBarRow.Children.Add(liveClose);
+        _liveBar.Child = liveBarRow;
+        Grid.SetRow(_liveBar, 0);
+        HostWrap.Children.Add(_liveBar);
         UpdatePinButton();
         _closeT.Interval = TimeSpan.FromMilliseconds(Math.Clamp(Settings.Cur.CloseDelayMs, 50, 600000));
 
@@ -149,11 +167,17 @@ public partial class IslandWindow : Window
             if (dragPt is { } p && e.LeftButton == MouseButtonState.Pressed && !_open)
             {
                 var cur = e.GetPosition(this);
-                if (Math.Abs(cur.X - p.X) > 16 || Math.Abs(cur.Y - p.Y) > 16) draggedDock = true;
+                if (Math.Abs(cur.X - p.X) > 16 || Math.Abs(cur.Y - p.Y) > 16)
+                {
+                    draggedDock = true;
+                    if (!Pill.IsMouseCaptured) Pill.CaptureMouse();
+                }
             }
         };
+        Pill.LostMouseCapture += (_, _) => { dragPt = null; draggedDock = false; };
         Pill.MouseLeftButtonUp += (_, e) =>
         {
+            if (Pill.IsMouseCaptured) Pill.ReleaseMouseCapture();
             if (draggedDock)
             {
                 dragPt = null; draggedDock = false; e.Handled = true;
@@ -164,8 +188,7 @@ public partial class IslandWindow : Window
                     if (snap != null && snap != Settings.Cur.IslandDock)
                     {
                         Settings.Cur.IslandDock = snap;
-                        Settings.Save();
-                        ApplyDock(); ApplyScale(); BuildShape();
+                        Settings.Apply();
                     }
                 }
                 return;
@@ -233,6 +256,7 @@ public partial class IslandWindow : Window
         UsageService.I.Changed += _onUsage;
         PcScreenStream.Changed += _onUsage;
         PcAudioOut.Changed += _onUsage;
+        LiveActivity.Changed += _onUsage;
         Settings.Applied += OnSettingsApplied;
         SystemEvents.DisplaySettingsChanged += _onDisplay;
 
@@ -268,6 +292,7 @@ public partial class IslandWindow : Window
         };
         Closed += (_, _) =>
         {
+            _yield.Stop();
             _tick.Stop(); _peekT.Stop(); _altT.Stop(); _closeT.Stop(); _trimOpenT.Stop(); _osdT.Stop();
             trim?.Stop();
             MediaService.I.Changed -= _onMedia;
@@ -275,14 +300,16 @@ public partial class IslandWindow : Window
             UsageService.I.Changed -= _onUsage;
             PcScreenStream.Changed -= _onUsage;
             PcAudioOut.Changed -= _onUsage;
+            LiveActivity.Changed -= _onUsage;
             Settings.Applied -= OnSettingsApplied;
             SystemEvents.DisplaySettingsChanged -= _onDisplay;
             if (_onDiscord != null) DiscordRpc.I.Changed -= _onDiscord;
             if (_onShareDev != null) ShareServer.I.DevicesChanged -= _onShareDev;
             if (_onPhonePosted != null) PhoneNotifs.Posted -= _onPhonePosted;
             if (_onPhoneChanged != null) PhoneNotifs.Changed -= _onPhoneChanged;
-            foreach (var sec in _secondaries.ToArray()) try { sec.Close(); } catch { }
-            _secondaries.Clear();
+            IslandWindow[] secs;
+            lock (_secondaries) { secs = _secondaries.ToArray(); _secondaries.Clear(); }
+            foreach (var sec in secs) try { sec.Close(); } catch { }
         };
     }
 
@@ -298,6 +325,7 @@ public partial class IslandWindow : Window
             else if (_isPrimary && msg == 0x0312 && wp.ToInt32() == CapHotkeyId) { CaptureService.Area(); handled = true; }
             else if (_isPrimary && msg == 0x0312 && wp.ToInt32() == OpenHotkeyId) { ToggleOpenByKey(); handled = true; }
             else if (_isPrimary && msg == 0x0312 && wp.ToInt32() == QuickHotkeyId) { QuickWindow.Toggle(); handled = true; }
+            else if (_isPrimary && msg == 0x0312 && wp.ToInt32() == DictateHotkeyId) { VoiceDictation.Toggle(); handled = true; }
             else HookFeatures(msg, wp, lp, ref handled);
             return IntPtr.Zero;
         });
@@ -313,7 +341,7 @@ public partial class IslandWindow : Window
     {
         var s = Settings.Cur;
         var bad = new List<string>();
-        foreach (var (id, key) in new[] { (HideHotkeyId, s.HideKey), (CapHotkeyId, s.CapKey), (OpenHotkeyId, s.OpenKey), (QuickHotkeyId, s.QuickKey) })
+        foreach (var (id, key) in new[] { (HideHotkeyId, s.HideKey), (CapHotkeyId, s.CapKey), (OpenHotkeyId, s.OpenKey), (QuickHotkeyId, s.QuickKey), (DictateHotkeyId, s.DictateKey) })
         {
             if (string.IsNullOrWhiteSpace(key)) Hotkey.Unregister(h, id);
             else if (!Hotkey.Register(h, id, key)) bad.Add(key);
@@ -432,7 +460,9 @@ public partial class IslandWindow : Window
     {
         if (!_isPrimary) return;
         var a = WF.Screen.AllScreens;
-        int primaryIdx = Settings.Cur.MonitorIdx >= 0 && Settings.Cur.MonitorIdx < a.Length ? Settings.Cur.MonitorIdx : 0;
+        int monIdx = Settings.Cur.MonitorIdx;
+        int primaryIdx = monIdx >= 0 && monIdx < a.Length ? monIdx : Array.IndexOf(a, WF.Screen.PrimaryScreen);
+        if (primaryIdx < 0) primaryIdx = 0;
         var want = new HashSet<int>(IslandLayout.SecondaryMonitorIndices(a.Length, primaryIdx, Settings.Cur.AllMonitors));
 
         for (int i = _secondaries.Count - 1; i >= 0; i--)
@@ -440,7 +470,7 @@ public partial class IslandWindow : Window
             var sec = _secondaries[i];
             if (!want.Contains(sec._monitorOverride))
             {
-                _secondaries.RemoveAt(i);
+                lock (_secondaries) _secondaries.RemoveAt(i);
                 try { sec.Close(); } catch { }
             }
         }
@@ -448,7 +478,7 @@ public partial class IslandWindow : Window
         {
             if (_secondaries.Any(s => s._monitorOverride == idx)) continue;
             var sec = new IslandWindow(false, idx);
-            _secondaries.Add(sec);
+            lock (_secondaries) _secondaries.Add(sec);
             sec.Show();
         }
     }
@@ -489,9 +519,9 @@ public partial class IslandWindow : Window
             OpenLayer.ColumnDefinitions[0].Width = dock == "left" ? new GridLength(TabBarH) : new GridLength(1, GridUnitType.Star);
             OpenLayer.ColumnDefinitions[1].Width = dock == "left" ? new GridLength(1, GridUnitType.Star) : new GridLength(TabBarH);
 
-            Grid.SetRow(Host, 0); Grid.SetRowSpan(Host, 2);
-            Grid.SetColumn(Host, dock == "left" ? 1 : 0); Grid.SetColumnSpan(Host, 1);
-            Host.Margin = new Thickness(dock == "left" ? 10 : 14, 0, 0, 0);
+            Grid.SetRow(HostWrap, 0); Grid.SetRowSpan(HostWrap, 2);
+            Grid.SetColumn(HostWrap, dock == "left" ? 1 : 0); Grid.SetColumnSpan(HostWrap, 1);
+            HostWrap.Margin = new Thickness(dock == "left" ? 10 : 14, 0, 0, 0);
 
             Grid.SetRow(TabBarBorder, 0); Grid.SetRowSpan(TabBarBorder, 2);
             Grid.SetColumn(TabBarBorder, dock == "left" ? 0 : 1); Grid.SetColumnSpan(TabBarBorder, 1);
@@ -515,9 +545,9 @@ public partial class IslandWindow : Window
             OpenLayer.ColumnDefinitions[0].Width = GridLength.Auto;
             OpenLayer.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
 
-            Grid.SetRow(Host, bottom ? 1 : 0); Grid.SetRowSpan(Host, 1);
-            Grid.SetColumn(Host, 0); Grid.SetColumnSpan(Host, 2);
-            Host.Margin = new Thickness(14, 0, 0, 0);
+            Grid.SetRow(HostWrap, bottom ? 1 : 0); Grid.SetRowSpan(HostWrap, 1);
+            Grid.SetColumn(HostWrap, 0); Grid.SetColumnSpan(HostWrap, 2);
+            HostWrap.Margin = new Thickness(14, 0, 0, 0);
 
             Grid.SetRow(TabBarBorder, bottom ? 0 : 1); Grid.SetRowSpan(TabBarBorder, 1);
             Grid.SetColumn(TabBarBorder, 0); Grid.SetColumnSpan(TabBarBorder, 2);
@@ -544,13 +574,13 @@ public partial class IslandWindow : Window
         var wa = Scr.WorkingArea;
         double scale = Native.MonitorDpiScale(b);
         double openW = SideDock ? OpenW + TabBarH : OpenW;
-        double openH = SideDock ? TabH + 24 : TabH + TabBarH;
+        double openH = OpenHeight;
         double pw = pillW ?? (_open ? openW : (_idle.W > 0 ? _idle.W : Pill.Width));
         double ph = pillH ?? (_open ? openH : (_idle.H > 0 ? _idle.H : Pill.Height));
         var rect = IslandLayout.ComputeDockedRect(
             Dock, b.Left, b.Top, b.Width, b.Height, wa.Left, wa.Top, wa.Right, wa.Bottom, scale,
             Settings.Cur.IslandScale, Settings.Cur.IslandOffsetX, pw, ph,
-            Settings.Cur.IslandShape != "pill", OpenW, TabH, TabBarH, Flare);
+            Settings.Cur.IslandShape != "pill", OpenW, TabH + LiveExtra, TabBarH, Flare);
         _userScale.ScaleX = _userScale.ScaleY = rect.Zoom;
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd != IntPtr.Zero)
@@ -779,7 +809,7 @@ public partial class IslandWindow : Window
             Highlight();
             try { _cur.OnShow(); }
             catch (Exception ex) { App.Log(ex); }
-            SetSize(SideDock ? OpenW + TabBarH : OpenW, SideDock ? TabH + 24 : TabH + TabBarH);
+            SetSize(SideDock ? OpenW + TabBarH : OpenW, OpenHeight);
             ApplyTint();
             _trimOpenT.Stop();
             _trimOpenT.Start();
@@ -804,7 +834,7 @@ public partial class IslandWindow : Window
         Highlight();
         try { v.OnShow(); }
         catch (Exception ex) { App.Log(ex); }
-        SetSize(SideDock ? OpenW + TabBarH : OpenW, SideDock ? TabH + 24 : TabH + TabBarH);
+        SetSize(SideDock ? OpenW + TabBarH : OpenW, OpenHeight);
         ApplyTint();
         _trimOpenT.Stop();
         _trimOpenT.Start();
@@ -932,11 +962,16 @@ public partial class IslandWindow : Window
     /// <param name="sound">False for OSD popups that do not need a sound.</param>
     public void Alert(string text, double seconds = 7, Action onClick = null, bool sound = true)
     {
-        if (_isPrimary && _secondaries.Count > 0)
+        if (_isPrimary)
         {
-            var mp = WF.Control.MousePosition;
-            var target = _secondaries.FirstOrDefault(w => w.Scr.Bounds.Contains(mp));
-            if (target != null) { target.Alert(text, seconds, onClick, sound); return; }
+            IslandWindow[] secs;
+            lock (_secondaries) secs = _secondaries.Count > 0 ? _secondaries.ToArray() : null;
+            if (secs != null)
+            {
+                var mp = WF.Control.MousePosition;
+                var target = secs.FirstOrDefault(w => { try { return w.Scr.Bounds.Contains(mp); } catch { return false; } });
+                if (target != null) { target.Alert(text, seconds, onClick, sound); return; }
+            }
         }
         Dispatcher.BeginInvoke(() =>
         {
@@ -955,6 +990,7 @@ public partial class IslandWindow : Window
 
     void Tick()
     {
+        if (_isPrimary) ExplorerLockWatch.Poll();
         if (_snooze && DateTime.Now >= _snoozeUntil) SetSnooze(false);
         CheckFullscreen();
         var s = Settings.Cur;
@@ -1006,6 +1042,25 @@ public partial class IslandWindow : Window
         _usageBox.Visibility = c || x || a ? Visibility.Visible : Visibility.Collapsed;
         _voiceDot.Visibility = full && DiscordRpc.I.InVoice ? Visibility.Visible : Visibility.Collapsed;   // green dot: currently in voice channel
         UpdatePhoneDot(full);
+        var live = full && !mini ? LiveActivity.Current() : null;
+        string liveBadge = live == null ? "" : LiveActivity.Badge(live);
+        bool liveVisChanged = (_liveBar.Visibility == Visibility.Visible) != (live != null);
+        if (live != null)
+        {
+            _liveDot.Fill = UI.Accent;
+            _liveChip.Background = UI.AccentBg;
+            if (_liveText.Text != liveBadge) _liveText.Text = liveBadge;
+            var tip = LiveActivity.Format(live) + "\n" + L.T("Klik kanan untuk tutup");
+            if ((string)_liveChip.ToolTip != tip) _liveChip.ToolTip = tip;
+            _liveChip.Visibility = Visibility.Visible;
+            _liveBarDot.Fill = UI.Accent;
+            _liveBar.BorderBrush = UI.Accent;
+            var fullLive = LiveActivity.Format(live);
+            if (_liveBarText.Text != fullLive) _liveBarText.Text = fullLive;
+            _liveBar.Visibility = Visibility.Visible;
+        }
+        else { _liveChip.Visibility = Visibility.Collapsed; _liveBar.Visibility = Visibility.Collapsed; }
+        if (_open && liveVisChanged) SetSize(SideDock ? OpenW + TabBarH : OpenW, OpenHeight);
         bool sp = full && s.IdleSpeed;
         if (sp) { NetMeter.Sample(); SetSpeed(NetMeter.Fmt(NetMeter.DownKb), s.IdleSpeedStyle == "both" ? NetMeter.Fmt(NetMeter.UpKb) : null); }
         _speed.Visibility = sp ? Visibility.Visible : Visibility.Collapsed;
@@ -1050,7 +1105,7 @@ public partial class IslandWindow : Window
         if (Row2.Text != (text ?? "")) Row2.Text = text ?? "";
         Row2.Foreground = br;
 
-        var key = $"{clock.Length}|{c}|{x}|{a}|{sp}|{_chipC.Key}|{_chipX.Key}|{_chipA.Key}|{_speed.Tag}|{_batText.Text}|{_batText.Visibility}|{_waveOn}|{text != null}|{shownRows}|{_phoneDot.Visibility}|{_voiceDot.Visibility}|{mini}|{clock}";
+        var key = $"{clock.Length}|{c}|{x}|{a}|{sp}|{_chipC.Key}|{_chipX.Key}|{_chipA.Key}|{_speed.Tag}|{_batText.Text}|{_batText.Visibility}|{_waveOn}|{text != null}|{shownRows}|{_phoneDot.Visibility}|{_voiceDot.Visibility}|{liveBadge}|{mini}|{clock}";
         if (key != _idleKey)
         {
             _idleKey = key;
@@ -1108,7 +1163,8 @@ public partial class IslandWindow : Window
     void OpenRow(NotifRow r)
     {
         _rows.Remove(r);
-        if (PhoneNotifs.Listed(r.N) && !_fs && !_snooze) { AppsView.WantPkg = r.N.Pkg; Open(); Select("apps"); }
+        if (r.N.Key.StartsWith("webwa:", StringComparison.Ordinal)) WebPlayer.Restore("whatsapp");
+        else if (PhoneNotifs.Listed(r.N) && !_fs && !_snooze) { AppsView.WantPkg = r.N.Pkg; Open(); Select("apps"); }
         RefreshIdle();
     }
 
@@ -1163,13 +1219,14 @@ public partial class IslandWindow : Window
         ZoneL.Children.Clear(); ZoneC.Children.Clear(); ZoneR.Children.Clear();
         void Put(string pos, UIElement e) => (pos switch { "left" => ZoneL, "right" => ZoneR, _ => ZoneC }).Children.Add(e);
         Put(s.PosWave, _wave); Put(s.PosUsage, _usageBox); Put(s.PosSpeed, _speed); Put(s.PosClock, TimeText); Put(s.PosBattery, _batBox); Put(s.PosVoice, _voiceDot); Put(s.PosPhone, _phoneDot);
+        ZoneR.Children.Add(_liveChip);
     }
 
     // All components have equal margin: gap between any two components = IdleGap, no extra empty space.
     void ApplyGap()
     {
         var m = new Thickness(Settings.Cur.IdleGap / 2.0, 0, Settings.Cur.IdleGap / 2.0, 0);
-        TimeText.Margin = _batBox.Margin = _speed.Margin = _wave.Margin = _chipC.Margin = _chipX.Margin = _chipA.Margin = _voiceDot.Margin = _phoneDot.Margin = m;
+        TimeText.Margin = _batBox.Margin = _speed.Margin = _wave.Margin = _chipC.Margin = _chipX.Margin = _chipA.Margin = _voiceDot.Margin = _phoneDot.Margin = _liveChip.Margin = m;
         _usageBox.Margin = new Thickness(0);
     }
 
@@ -1209,7 +1266,7 @@ public partial class IslandWindow : Window
             _rows.Add(new NotifRow { N = n, Count = count, Until = DateTime.Now.AddSeconds(Math.Max(2, Settings.Cur.NotifShowSec)) });
             _idleKey = ""; RefreshIdle();
         };
-        _onPhoneChanged = () => { _rows.RemoveAll(r => !r.N.Key.StartsWith("test") && !PhoneNotifs.IsActive(r.N.Key)); RefreshIdle(); };
+        _onPhoneChanged = () => { _rows.RemoveAll(r => !r.N.Key.StartsWith("test") && !r.N.Key.StartsWith("webwa:", StringComparison.Ordinal) && !PhoneNotifs.IsActive(r.N.Key)); RefreshIdle(); };
         DiscordRpc.I.Changed += _onDiscord;
         ShareServer.I.DevicesChanged += _onShareDev;
         PhoneNotifs.Posted += _onPhonePosted;
@@ -1224,6 +1281,11 @@ public partial class IslandWindow : Window
         }
         _batBox.Children.Add(_batText);
         _batBox.Children.Add(_batIcon);
+        var liveRow = new StackPanel { Orientation = Orientation.Horizontal };
+        liveRow.Children.Add(_liveDot);
+        liveRow.Children.Add(_liveText);
+        _liveChip.Child = liveRow;
+        _liveChip.MouseRightButtonUp += (_, e) => { e.Handled = true; if (LiveActivity.Current() is { } cur) LiveActivity.Clear(cur.Id); };
         Arrange();
         FixWidths();
         UpdateBattery();
@@ -1303,7 +1365,7 @@ public partial class IslandWindow : Window
         _pillMove.BeginAnimation(TranslateTransform.YProperty, null);
         _shown = false;
         Hide(); // Windows activates the window underneath, so "Window" mode captures the last app
-        if (_isPrimary) foreach (var s in _secondaries) s.Hide();
+        if (_isPrimary) foreach (var s in _secondaries) { s._capturing = true; s._shown = false; s.Hide(); }
         try { DwmFlush(); } catch { }
         Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
         {
@@ -1317,7 +1379,7 @@ public partial class IslandWindow : Window
                 {
                     _capturing = false;
                     SyncVisible();
-                    if (_isPrimary) foreach (var s in _secondaries) s.SyncVisible();
+                    if (_isPrimary) foreach (var s in _secondaries) { s._capturing = false; s.SyncVisible(); }
                     while (_pendingAlerts.Count > 0)
                     {
                         var a = _pendingAlerts.Dequeue();

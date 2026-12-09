@@ -543,12 +543,20 @@ public static class FileCompress
 
     static BitmapSource DecodeFlateImage(PdfDictionary dict, byte[] compressed, int width, int height, int channels)
     {
+        long maxBytes = Math.Min(128L * 1024 * 1024, (long)height * ((long)width * channels + 1));
+        if (maxBytes <= 0) return null;
         byte[] raw;
         using (var inMs = new MemoryStream(compressed, writable: false))
         using (var zlib = new ZLibStream(inMs, CompressionMode.Decompress))
         using (var outMs = new MemoryStream())
         {
-            zlib.CopyTo(outMs);
+            var buf = new byte[65536];
+            int n;
+            while ((n = zlib.Read(buf, 0, buf.Length)) > 0)
+            {
+                if (outMs.Length + n > maxBytes) return null;
+                outMs.Write(buf, 0, n);
+            }
             raw = outMs.ToArray();
         }
 
