@@ -28,6 +28,45 @@ public static class UI
     // opaque surfaces for regular windows (Settings, Duplicate finder): canvas -> card -> border, Raycast-style neutral tiers
     public static readonly Brush WinBg = B("#FF0D0E10"), WinCard = B("#FF151618"), WinSep = B("#FF242728");
 
+    // Tab palette: one distinct hue per tab key with frozen icon brush and very background tint.
+    static readonly System.Collections.Generic.Dictionary<string, (Brush Icon, Brush Tint)> TabPalette = new()
+    {
+        ["music"] = Hue(0xFB, 0x71, 0x85),
+        ["usage"] = Hue(0xA7, 0x8B, 0xFA),
+        ["monitor"] = Hue(0x57, 0xC1, 0xFF),
+        ["calendar"] = Hue(0xFB, 0xBF, 0x24),
+        ["prayer"] = Hue(0x81, 0x8C, 0xF8),
+        ["water"] = Hue(0x22, 0xD3, 0xEE),
+        ["apps"] = Hue(0x34, 0xD3, 0x99),
+        ["ctrl"] = Hue(0x93, 0xC5, 0xFD),
+        ["shelf"] = Hue(0xFB, 0x92, 0x3C),
+        ["tools"] = Hue(0x2D, 0xD4, 0xBF),
+        ["timer"] = Hue(0xF8, 0x71, 0x71),
+        ["toolbox"] = Hue(0x60, 0xA5, 0xFA),
+        ["settings"] = Hue(0xC4, 0xB5, 0xFD),
+    };
+
+    public static (Brush Icon, Brush Tint) Hue(byte r, byte g, byte b) => (Frozen(r, g, b), TintOf(r, g, b));
+
+    // Window background: vertical gradient of the hue, stronger at the top where it shows between the controls.
+    public static Brush TintOf(byte r, byte g, byte b)
+    {
+        static Color At(byte r, byte g, byte b, double f) => Color.FromRgb((byte)(r * f), (byte)(g * f), (byte)(b * f));
+        var br = new LinearGradientBrush(At(r, g, b, .26), At(r, g, b, .06), 90);
+        br.Freeze();
+        return br;
+    }
+
+    static Brush Frozen(byte r, byte g, byte b)
+    {
+        var br = new SolidColorBrush(Color.FromRgb(r, g, b));
+        br.Freeze();
+        return br;
+    }
+
+    public static Brush TabIcon(string key) => key != null && TabPalette.TryGetValue(key, out var p) ? p.Icon : Dim;
+    public static Brush TabTint(string key) => key != null && TabPalette.TryGetValue(key, out var p) ? p.Tint : Brushes.Black;
+
     // accent color can be changed from Settings; read when the view is redrawn
     public static Brush Accent { get; private set; } = B("#FF2DD4BF");
     public static Brush AccentBg { get; private set; } = B("#2E2DD4BF");

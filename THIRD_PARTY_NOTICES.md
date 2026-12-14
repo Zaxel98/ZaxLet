@@ -12,6 +12,7 @@ ZaxLet is built on the components below. Each keeps its own license.
 | Microsoft.Windows.SDK.NET, WinRT.Runtime | Windows media session (SMTC), notifications | MIT (Microsoft) | https://github.com/microsoft/CsWinRT |
 | Concentus 2.2.3 (Logan Stromberg) | Opus audio decoding for phone audio stream | BSD-3-Clause (Opus/Xiph license) | https://github.com/lostromb/concentus |
 | Microsoft.Web.WebView2 1.0.4370.26 (Microsoft) | Embedded browser window for YouTube and Spotify. Optional addon: downloaded from nuget.org (SHA-256 checked) only when you ask for it, not part of the installer. Uses the Edge WebView2 runtime already installed in Windows | BSD-3-Clause-style (LICENSE.txt in the package) | https://www.nuget.org/packages/Microsoft.Web.WebView2 |
+| Simple Icons (path data for the YouTube, Spotify, WhatsApp, Discord and Google Meet logos, in `Core/BrandIcons.cs`) | Service buttons and web window icons. The logos are trademarks of their owners | CC0-1.0 | https://github.com/simple-icons/simple-icons |
 
 ## Optional downloads (not redistributed)
 

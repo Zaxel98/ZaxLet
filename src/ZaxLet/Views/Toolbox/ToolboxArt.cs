@@ -23,7 +23,15 @@ static class ToolboxArt
         ["Media"] = ("D49AD0", "Potong, kompres, dan ubah video serta audio."),
     };
 
-    public static Brush Tint(string category, byte alpha = 255) => UI.B($"#{alpha:X2}{Look[category].Hex}");
+    static readonly Dictionary<(string Cat, byte Alpha), Brush> TintCache = new();
+
+    public static Brush Tint(string category, byte alpha = 255)
+    {
+        var key = (category, alpha);
+        if (!TintCache.TryGetValue(key, out var br))
+            TintCache[key] = br = UI.B($"#{alpha:X2}{Look[category].Hex}");
+        return br;
+    }
 
     /// <summary>Three highlighted tools per category, each with the drawing shown on its card.</summary>
     public static readonly Dictionary<string, (string Id, string Art)[]> Featured = new()
@@ -43,6 +51,21 @@ static class ToolboxArt
         ["file-studio"] = "\uE8B7", ["media-studio"] = "\uE714",
         ["ocr"] = "\uE8E6", ["colorpick"] = "\uEF3C", ["qr"] = "\uED14",
         ["password"] = "\uE8D7", ["date"] = "\uE787", ["calc"] = "\uE8EF", ["percent-calc"] = "\uE94C",
+        ["compress"] = "\uE740", ["img-convert"] = "\uE8AB", ["img-crop"] = "\uE7A8", ["img-rotate"] = "\uE7AD",
+        ["img-combine"] = "\uE8A9", ["img-split"] = "\uF0E2", ["img-watermark"] = "\uE8E9", ["img-clean"] = "\uEA99",
+        ["img-ico"] = "\uEB9F", ["img-info"] = "\uE946", ["img-redact"] = "\uE72E", ["img-compare"] = "\uE8A1",
+        ["img-frame"] = "\uE790", ["img-whitebg"] = "\uE793", ["img-aibg"] = "\uE945",
+        ["json"] = "\uE943", ["csv-json"] = "\uE8FD", ["json-csv"] = "\uF0E2", ["xml"] = "\uE8A5",
+        ["yaml-json"] = "\uE8F1", ["stats"] = "\uE9D2", ["base64"] = "\uE8AC", ["url"] = "\uE71B",
+        ["hash"] = "\uE8D7", ["uuid"] = "\uE8C9", ["timestamp"] = "\uE823", ["jwt"] = "\uE8D7",
+        ["regex"] = "\uE721", ["base-number"] = "\uE8EF", ["px-rem"] = "\uECC6", ["color"] = "\uE790",
+        ["count"] = "\uE8F1", ["case"] = "\uE8D2", ["replace"] = "\uE8AB", ["diff"] = "\uE8A1",
+        ["clean"] = "\uEA99", ["sort"] = "\uE8CB", ["unique"] = "\uE71C", ["extract"] = "\uE71B",
+        ["slug"] = "\uE71B", ["lorem"] = "\uE8A5",
+        ["zip"] = "\uF012", ["unzip"] = "\uE8B7", ["file-hash"] = "\uE8D7", ["rename"] = "\uE8AC",
+        ["file-info"] = "\uE946", ["duplicates"] = "\uE8C8", ["disk-analyzer"] = "\uEDA2", ["port-lock"] = "\uE8D7",
+        ["audio-extract"] = "\uE8D6", ["video-compress"] = "\uE740", ["video-mp4"] = "\uE714", ["video-trim"] = "\uE8C6",
+        ["video-gif"] = "\uE91B", ["audio-convert"] = "\uEC4F",
     };
 
     public static string Glyph(ToolDef tool) => Glyphs.TryGetValue(tool.Id, out var g) ? g : ToolCatalog.Categories.First(c => c.Name == tool.Cat).Glyph;

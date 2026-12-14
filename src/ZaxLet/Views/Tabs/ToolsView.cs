@@ -54,25 +54,28 @@ public sealed class ToolsView : TabView
         root.Children.Add(head);
 
         var recBg = UI.B(RecBgHex);
+        var capHue = UI.TabIcon("tools");
+        var voiceHue = UI.TabIcon("usage");
+        var recHue = UI.B("#FFFFB4B4");
         var row = new UniformGrid { Rows = 2, Columns = 4 };
-        row.Children.Add(Tile("", "Layar penuh", CaptureService.Full, UI.Card));
-        row.Children.Add(Tile("", "Area", CaptureService.Area, UI.Card));
-        row.Children.Add(Tile("", "Jendela", CaptureService.Window, UI.Card));
-        row.Children.Add(Tile("", "Tangkap gulir", CaptureService.ScrollArea, UI.Card));
-        row.Children.Add(Tile("", "Sematkan area", CaptureService.PinArea, UI.Card));
-        row.Children.Add(Tile("", "Dikte suara", VoiceDictation.Toggle, UI.Card));
-        row.Children.Add(Tile("", "Rekam layar", CaptureService.ToggleRecord, recBg));
-        row.Children.Add(Tile("", "Rekam area", CaptureService.ToggleRecordArea, recBg));
+        row.Children.Add(Tile("", "Layar penuh", CaptureService.Full, UI.Card, capHue));
+        row.Children.Add(Tile("", "Area", CaptureService.Area, UI.Card, capHue));
+        row.Children.Add(Tile("", "Jendela", CaptureService.Window, UI.Card, capHue));
+        row.Children.Add(Tile("", "Tangkap gulir", CaptureService.ScrollArea, UI.Card, capHue));
+        row.Children.Add(Tile("", "Sematkan area", CaptureService.PinArea, UI.Card, capHue));
+        row.Children.Add(Tile("", "Dikte suara", VoiceDictation.Toggle, UI.Card, voiceHue));
+        row.Children.Add(Tile("", "Rekam layar", CaptureService.ToggleRecord, recBg, recHue));
+        row.Children.Add(Tile("\uE714", "Rekam area", CaptureService.ToggleRecordArea, recBg, recHue));
         root.Children.Add(row.At(1));
         Children.Add(root);
     }
 
     public override void OnShow() => _paintMic();
 
-    static UIElement Tile(string glyph, string label, Action click, Brush bg)
+    static UIElement Tile(string glyph, string label, Action click, Brush bg, Brush iconFg = null)
     {
         var sp = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        sp.Children.Add(UI.Icon(glyph, 22));
+        sp.Children.Add(UI.Icon(glyph, 22, iconFg));
         var t = UI.T(label, 12.5, null, true);
         t.Margin = new Thickness(0, 8, 0, 0);
         t.HorizontalAlignment = HorizontalAlignment.Center;

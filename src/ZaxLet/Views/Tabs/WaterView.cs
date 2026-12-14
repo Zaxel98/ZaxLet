@@ -38,7 +38,7 @@ sealed class BigRing : Canvas
 public sealed class WaterView : TabView
 {
     public override string Key => "water";
-    public override string Glyph => "\U0001F4A7";
+    public override string Glyph => "\uEB42";
     public override string Label => "Minum";
     public override double H => 170;
 

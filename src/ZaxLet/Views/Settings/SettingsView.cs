@@ -22,7 +22,7 @@ public sealed class SettingsView : TabView
     {
         ("general", "Umum", ""), ("island", "Island", ""), ("content", "Isi & tab", "\uE71D"), ("shortcuts", "Pintasan", "\uE765"),
         ("music", "Musik", ""), ("phone", "HP", ""), ("system", "Usage & Monitor", ""), ("calendar", "Kalender & Sholat", ""),
-        ("remind", "Pengingat", "\U0001F4A7"), ("tools", "Alat", ""), ("addons", "Addon", ""),
+        ("remind", "Pengingat", "\uEB42"), ("tools", "Alat", ""), ("addons", "Addon", ""),
     };
 
     readonly StackPanel _cats = new();

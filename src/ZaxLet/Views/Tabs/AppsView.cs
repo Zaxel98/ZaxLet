@@ -111,12 +111,18 @@ public sealed class AppsView : TabView
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             if (a.Pkg != null && PhoneNotifs.IconOf(a.Pkg) is { } ic)
                 row.Children.Add(new Image { Source = ic, Width = 16, Height = 16, Margin = new Thickness(0, 0, 6, 0) });
+            else if (a.Pkg == null)
+            {
+                var logo = BrandIcons.Element(id == "pc:meet" ? "googlemeet" : "discord", 15);
+                logo.Margin = new Thickness(0, 0, 6, 0);
+                row.Children.Add(logo);
+            }
             row.Children.Add(UI.T(a.Name, 12.5, on ? UI.Fg : UI.Dim, on));
             var b = UI.Btn(row, () => { _sel = id; _picked = true; Render(); }, on ? UI.CardOn : UI.Card, 12, new Thickness(10, 5, 10, 5));
             b.Margin = new Thickness(0, 0, 6, 0);
             _chips.Children.Add(b);
         }
-        var wa = UI.Btn(UI.T("WhatsApp Web", 12.5, WebPlayer.IsOpen("whatsapp") ? UI.Fg : UI.Dim), () => WebPlayer.Open("whatsapp"), UI.Card, 12, new Thickness(10, 5, 10, 5));
+        var wa = UI.Btn(BrandIcons.Element("whatsapp", 16), () => WebPlayer.Open("whatsapp"), UI.Card, 12, new Thickness(9, 5, 9, 5));   // logo only: the chip row is narrow
         wa.Margin = new Thickness(0, 0, 6, 0);
         wa.ToolTip = L.T("Buka WhatsApp Web di jendela ZaxLet");
         _chips.Children.Add(wa);

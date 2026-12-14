@@ -1,0 +1,370 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Markup;
+using System.Windows.Media;
+
+namespace ZaxLet;
+
+public sealed partial class TaskManagerWindow
+{
+    enum StartupSort { Name, Source, Command, Status }
+    enum StartupFilter { All, Enabled, Disabled }
+
+    readonly ObservableCollection<StartupRowVm> _startupVms = new();
+    readonly ListBox _startupList = TaskManagerControls.MakeVirtListBox(SelectionMode.Single);
+    readonly TextBlock _startupEmptyTxt = UI.T("Memuat item startup…", 12, UI.Dim);
+    readonly TextBlock _startupCountTxt = UI.T("0 item", 13, UI.Fg, true);
+    readonly Dictionary<StartupSort, TextBlock> _startupHdrs = new();
+    readonly Dictionary<StartupFilter, Border> _startupChips = new();
+    List<StartupEntry> _startupRaw = new();
+    bool _startupLoaded, _startupLoading;
+    StartupSort _startupSort = StartupSort.Name;
+    bool _startupSortAsc = true;
+    StartupFilter _startupFilter = StartupFilter.All;
+
+    Grid BuildStartupPane()
+    {
+        var g = new Grid();
+        var cardGrid = new Grid();
+        cardGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        cardGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        cardGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        var topRow = new DockPanel { Margin = new Thickness(8, 2, 8, 6) };
+        var chipBar = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var (f, lbl) in new[]
+        {
+            (StartupFilter.All, "Semua"),
+            (StartupFilter.Enabled, "Aktif"),
+            (StartupFilter.Disabled, "Nonaktif"),
+        })
+        {
+            var flt = f;
+            var btn = MakeChipBtn(lbl, () => { _startupFilter = flt; UpdateChipStyles(_startupChips, _startupFilter); RenderStartup(); });
+            _startupChips[flt] = btn;
+            chipBar.Children.Add(btn);
+        }
+        UpdateChipStyles(_startupChips, _startupFilter);
+        DockPanel.SetDock(chipBar, Dock.Right);
+        topRow.Children.Add(chipBar);
+
+        Typography.SetNumeralAlignment(_startupCountTxt, FontNumeralAlignment.Tabular);
+        topRow.Children.Add(_startupCountTxt);
+        Grid.SetRow(topRow, 0);
+        cardGrid.Children.Add(topRow);
+
+        var hdr = BuildStartupHeader();
+        Grid.SetRow(hdr, 1);
+        cardGrid.Children.Add(hdr);
+
+        _startupList.ItemsSource = _startupVms;
+        _startupList.ItemTemplate = BuildStartupRowTemplate();
+        _startupList.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnStartupActionClick));
+        _startupList.ContextMenu = BuildStartupContextMenu();
+
+        var listHost = new Grid();
+        listHost.Children.Add(_startupList);
+        _startupEmptyTxt.HorizontalAlignment = HorizontalAlignment.Center;
+        _startupEmptyTxt.VerticalAlignment = VerticalAlignment.Center;
+        listHost.Children.Add(_startupEmptyTxt);
+        Grid.SetRow(listHost, 2);
+        cardGrid.Children.Add(listHost);
+
+        g.Children.Add(new Border
+        {
+            Background = UI.WinCard,
+            CornerRadius = new CornerRadius(10),
+            BorderBrush = UI.WinSep,
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(6, 6, 6, 4),
+            Child = cardGrid,
+        });
+        return g;
+    }
+
+    UIElement BuildStartupHeader()
+    {
+        var hdr = new Grid { Margin = new Thickness(8, 2, 12, 6) };
+        hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) });
+        hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(145) });
+        hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(82) });
+        hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(116) });
+
+        AddStartupSortHdr(hdr, "Nama", StartupSort.Name, 0, HorizontalAlignment.Left);
+        AddStartupSortHdr(hdr, "Sumber", StartupSort.Source, 1, HorizontalAlignment.Left);
+        AddStartupSortHdr(hdr, "Perintah", StartupSort.Command, 2, HorizontalAlignment.Left);
+        AddStartupSortHdr(hdr, "Status", StartupSort.Status, 3, HorizontalAlignment.Left);
+        AddStaticHdr(hdr, "Aksi", 4, HorizontalAlignment.Right);
+
+        UpdateStartupHeaderLabels();
+        return new Border { BorderBrush = UI.WinSep, BorderThickness = new Thickness(0, 0, 0, 1), Margin = new Thickness(0, 0, 0, 3), Child = hdr };
+    }
+
+    void AddStartupSortHdr(Grid g, string title, StartupSort col, int idx, HorizontalAlignment align)
+    {
+        var tb = UI.T(title, 10.5, UI.Dim, true);
+        tb.Tag = L.T(title);
+        var btn = new Button
+        {
+            Content = tb,
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(4, 2, 4, 2),
+            HorizontalAlignment = align,
+            Cursor = Cursors.Hand,
+        };
+        btn.Click += (_, _) =>
+        {
+            if (_startupSort == col) _startupSortAsc = !_startupSortAsc;
+            else { _startupSort = col; _startupSortAsc = true; }
+            UpdateStartupHeaderLabels();
+            RenderStartup();
+        };
+        _startupHdrs[col] = tb;
+        Grid.SetColumn(btn, idx);
+        g.Children.Add(btn);
+    }
+
+    void UpdateStartupHeaderLabels()
+    {
+        foreach (var (col, tb) in _startupHdrs)
+        {
+            string baseText = (string)tb.Tag;
+            tb.Text = col == _startupSort ? baseText + (_startupSortAsc ? " ▲" : " ▼") : baseText;
+            tb.Foreground = col == _startupSort ? UI.Fg : UI.Dim;
+        }
+    }
+
+    static DataTemplate BuildStartupRowTemplate()
+    {
+        const string xaml = """
+        <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+            <Grid Height="32" Margin="8,1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="190"/>
+                    <ColumnDefinition Width="145"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="82"/>
+                    <ColumnDefinition Width="116"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="#FFF4F4F6" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                <TextBlock Grid.Column="1" Text="{Binding Source}" FontSize="11.5" Foreground="#A6FFFFFF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                <TextBlock Grid.Column="2" Text="{Binding Command}" FontSize="11.5" Foreground="#8CFFFFFF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" ToolTip="{Binding Command}"/>
+                <TextBlock Grid.Column="3" Text="{Binding StatusText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{Binding StatusBrush}" VerticalAlignment="Center"/>
+                <Button Grid.Column="4" Tag="toggle" HorizontalAlignment="Right" VerticalAlignment="Center" Background="#26FFFFFF" BorderThickness="0" Padding="8,4" Cursor="Hand">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xEA18;" Visibility="{Binding AdminVis}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="#FFFFC533" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                        <TextBlock Text="{Binding BtnText}" FontSize="11.5" Foreground="#FFF4F4F6" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </DataTemplate>
+        """;
+        return (DataTemplate)XamlReader.Parse(xaml);
+    }
+
+    ContextMenu BuildStartupContextMenu()
+    {
+        var cm = new ContextMenu();
+        var mToggle = new MenuItem { Header = L.T("Nonaktifkan") };
+        var mLoc = new MenuItem { Header = L.T("Buka lokasi file") };
+        var mCopy = new MenuItem { Header = L.T("Salin perintah") };
+
+        mToggle.Click += async (_, _) =>
+        {
+            if (_startupList.SelectedItem is not StartupRowVm vm) return;
+            var entry = vm.Entry;
+            var res = await Task.Run(() => StartupList.SetEnabled(entry, !entry.Enabled));
+            SetActionStatus(res.Msg, res.Ok);
+            await LoadStartupAsync();
+        };
+
+        mLoc.Click += (_, _) =>
+        {
+            if (_startupList.SelectedItem is not StartupRowVm vm) return;
+            string path = ResolveStartupFilePath(vm.Entry.Command);
+            if (!string.IsNullOrEmpty(path))
+            {
+                try { Process.Start("explorer.exe", $"/select,\"{path}\""); } catch { }
+            }
+            else
+            {
+                SetActionStatus(L.T("Lokasi file tidak ditemukan."), false);
+            }
+        };
+
+        mCopy.Click += (_, _) =>
+        {
+            if (_startupList.SelectedItem is not StartupRowVm vm) return;
+            try
+            {
+                Clipboard.SetText(_privacyMode ? MaskCommandLine(vm.Entry.Command) : vm.Entry.Command);
+                SetActionStatus(L.T("Perintah disalin."), true);
+            }
+            catch { }
+        };
+
+        cm.Items.Add(mToggle);
+        cm.Items.Add(new Separator());
+        cm.Items.Add(mLoc);
+        cm.Items.Add(mCopy);
+
+        cm.Opened += (_, _) =>
+        {
+            var sel = _startupList.SelectedItem as StartupRowVm;
+            bool has = sel != null;
+            mToggle.IsEnabled = has;
+            if (has) mToggle.Header = L.T(sel.Entry.Enabled ? "Nonaktifkan" : "Aktifkan");
+            mLoc.IsEnabled = has && !string.IsNullOrEmpty(ResolveStartupFilePath(sel.Entry.Command));
+            mCopy.IsEnabled = has && !string.IsNullOrEmpty(sel.Entry.Command);
+        };
+
+        return cm;
+    }
+
+    static string ResolveStartupFilePath(string command)
+    {
+        if (string.IsNullOrWhiteSpace(command)) return "";
+        string expanded = Environment.ExpandEnvironmentVariables(command.Trim());
+        string candidate;
+        if (expanded.StartsWith('"'))
+        {
+            int end = expanded.IndexOf('"', 1);
+            candidate = end > 1 ? expanded[1..end] : expanded.Trim('"');
+        }
+        else if (File.Exists(expanded))
+        {
+            candidate = expanded;
+        }
+        else
+        {
+            int sp = expanded.IndexOf(' ');
+            candidate = sp > 0 ? expanded[..sp] : expanded;
+        }
+        return File.Exists(candidate) ? candidate : "";
+    }
+
+    async void OnStartupActionClick(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is not Button btn || (string)btn.Tag != "toggle" || btn.DataContext is not StartupRowVm vm) return;
+        e.Handled = true;
+        btn.IsEnabled = false;
+        var entry = vm.Entry;
+        var res = await Task.Run(() => StartupList.SetEnabled(entry, !entry.Enabled));
+        SetActionStatus(res.Msg, res.Ok);
+        await LoadStartupAsync();
+    }
+
+    async Task LoadStartupAsync()
+    {
+        if (_startupLoading) return;
+        _startupLoading = true;
+        try
+        {
+            var list = await Task.Run(() => StartupList.List());
+            if (_closed || !IsLoaded) return;
+            _startupRaw = list;
+            _startupLoaded = true;
+            RenderStartup();
+        }
+        finally { _startupLoading = false; }
+    }
+
+    void RenderStartup()
+    {
+        var sel = _startupList.SelectedItem as StartupRowVm;
+        string selName = sel?.Entry.Name;
+        string selSource = sel?.Entry.Source;
+
+        _startupVms.Clear();
+        if (!_startupLoaded)
+        {
+            _startupEmptyTxt.Text = L.T("Memuat item startup…");
+            _startupEmptyTxt.Visibility = Visibility.Visible;
+            return;
+        }
+
+        string q = _searchBox.Text.Trim();
+        IEnumerable<StartupEntry> query = _startupRaw;
+        if (_startupFilter == StartupFilter.Enabled)
+            query = query.Where(x => x.Enabled);
+        else if (_startupFilter == StartupFilter.Disabled)
+            query = query.Where(x => !x.Enabled);
+
+        if (!string.IsNullOrEmpty(q))
+        {
+            query = query.Where(x =>
+                x.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                x.Source.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                x.Command.Contains(q, StringComparison.OrdinalIgnoreCase));
+        }
+
+        var items = query.ToList();
+        items.Sort((a, b) =>
+        {
+            int cmp = _startupSort switch
+            {
+                StartupSort.Name => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase),
+                StartupSort.Source => string.Compare(a.Source, b.Source, StringComparison.OrdinalIgnoreCase),
+                StartupSort.Command => string.Compare(a.Command, b.Command, StringComparison.OrdinalIgnoreCase),
+                StartupSort.Status => a.Enabled.CompareTo(b.Enabled),
+                _ => 0,
+            };
+            return _startupSortAsc ? cmp : -cmp;
+        });
+
+        StartupRowVm restore = null;
+        foreach (var e in items)
+        {
+            var vm = new StartupRowVm
+            {
+                Entry = e,
+                Name = e.Name,
+                Source = e.Source,
+                Command = _privacyMode ? MaskCommandLine(e.Command) : e.Command,
+                StatusText = L.T(e.Enabled ? "Aktif" : "Nonaktif"),
+                StatusBrush = e.Enabled ? UI.Good : UI.Dim,
+                BtnText = L.T(e.Enabled ? "Nonaktifkan" : "Aktifkan"),
+                AdminVis = e.NeedsAdmin ? Visibility.Visible : Visibility.Collapsed,
+            };
+            _startupVms.Add(vm);
+            if (selName != null &&
+                string.Equals(e.Name, selName, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(e.Source, selSource, StringComparison.OrdinalIgnoreCase))
+            {
+                restore = vm;
+            }
+        }
+
+        if (restore != null) _startupList.SelectedItem = restore;
+
+        _startupCountTxt.Text = L.F("{0:N0} item", _startupVms.Count);
+        _startupEmptyTxt.Text = _startupVms.Count == 0
+            ? L.T(_startupRaw.Count == 0 ? "Tidak ada item startup." : "Tidak ada item startup yang cocok.")
+            : "";
+        _startupEmptyTxt.Visibility = _startupVms.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    sealed class StartupRowVm
+    {
+        public StartupEntry Entry { get; init; }
+        public string Name { get; init; }
+        public string Source { get; init; }
+        public string Command { get; init; }
+        public string StatusText { get; init; }
+        public Brush StatusBrush { get; init; }
+        public string BtnText { get; init; }
+        public Visibility AdminVis { get; init; }
+    }
+}

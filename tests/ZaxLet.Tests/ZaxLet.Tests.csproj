@@ -64,6 +64,13 @@
     <Compile Include="..\..\src\ZaxLet\Services\Tools\VoiceDictation.cs" Link="VoiceDictation.cs" />
     <Compile Include="..\..\src\ZaxLet\Services\Tools\ExplorerLockWatch.cs" Link="ExplorerLockWatch.cs" />
     <Compile Include="..\..\src\ZaxLet\Services\Tools\NtfsMftScanner.cs" Link="NtfsMftScanner.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\System\Pdh.cs" Link="Pdh.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\System\TaskSampler.cs" Link="TaskSampler.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\System\StartupList.cs" Link="StartupList.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\System\ServiceList.cs" Link="ServiceList.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\System\ProcDetail.cs" Link="ProcDetail.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\System\NetTable.cs" Link="NetTable.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\System\SysInfo.cs" Link="SysInfo.cs" />
   </ItemGroup>
 
 </Project>

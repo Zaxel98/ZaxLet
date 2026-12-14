@@ -67,6 +67,7 @@ public partial class App : Application
         {
             if (a.StartsWith("--tab=")) { Settings.Cur.LastTab = a[6..]; w.OpenNow(); w.KeepOpen(true); }
             else if (a == "--shot") CaptureService.Full();
+            else if (a.StartsWith("--taskmgr")) TaskManagerWindow.OpenTab(a.Length > 10 ? a[10..] : "Proses");   // --taskmgr=Performa (visual testing)
             else if (a == "--fps-test")   // FPS test: tries direct session, prompts UAC if denied; 15s reading FPS -> fps-test.txt
             {
                 System.Threading.Tasks.Task.Run(() =>

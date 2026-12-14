@@ -72,13 +72,13 @@ public sealed partial class ToolboxWindow : Window
         Title = L.T("ZaxLet · Tools");
         Width = 1120; Height = Math.Min(760, SystemParameters.WorkArea.Height - 20); MinWidth = 900; MinHeight = 540;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Background = UI.WinBg;
+        Background = TabScenes.Get("toolbox");
         Foreground = UI.Fg;
         Icon = IslandWindow.Instance?.Icon;
         AllowDrop = true;
 
         var root = UI.Cols(220, 1, -1);
-        root.Background = UI.WinBg;   // Preview renders the content without the window
+        root.Background = TabScenes.Get("toolbox");   // Preview renders the content without the window
         var left = new DockPanel { Margin = new Thickness(12, 14, 10, 12) };
         _search.Height = 34;
         System.Windows.Automation.AutomationProperties.SetName(_search, L.T("Cari tool"));

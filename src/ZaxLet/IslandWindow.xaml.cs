@@ -27,7 +27,7 @@ public partial class IslandWindow : Window
         ["tools"] = ("", "Tangkap"), ["timer"] = ("", "Timer"),
         ["toolbox"] = ("\uE71D", "Tools"),
         ["settings"] = ("", "Atur"),
-        ["water"] = ("\U0001F4A7", "Minum"), ["apps"] = ("", "Komunikasi"),
+        ["water"] = ("\uEB42", "Minum"), ["apps"] = ("", "Komunikasi"),
     };
     public static readonly string[] DefaultOrder = { "music", "usage", "monitor", "calendar", "prayer", "water", "apps", "ctrl", "shelf", "tools", "timer" };
     /// <summary>Tab bar buttons that open their own window instead of showing a tab in the island.</summary>
@@ -693,7 +693,7 @@ public partial class IslandWindow : Window
         label.Margin = new Thickness(6, 0, 2, 0);
         label.Visibility = Visibility.Collapsed;
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        var icon = UI.Icon(TabMeta[key].Glyph, 16, UI.Dim);
+        var icon = UI.Icon(TabMeta[key].Glyph, 16, UI.TabIcon(key));
         row.Children.Add(icon);
         row.Children.Add(label);
         var box = UI.Btn(row, () => Select(key), Brushes.Transparent, 14, new Thickness(10, 6, 10, 6));
@@ -709,8 +709,10 @@ public partial class IslandWindow : Window
         {
             bool on = k == _cur?.Key;
             b.Box.Background = on ? UI.CardOn : Brushes.Transparent;
+            b.Box.BorderBrush = on ? UI.Hairline : Brushes.Transparent;
             b.Label.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-            b.Icon.Foreground = on ? TabAccent() : UI.Dim;
+            b.Icon.Foreground = on && k == "music" ? TabAccent() : UI.TabIcon(k);
+            b.Icon.Opacity = on ? 1.0 : 0.78;
         }
     }
 
@@ -864,8 +866,13 @@ public partial class IslandWindow : Window
     {
         if (!_open) return;
         Highlight();
+        if (Settings.Cur.Theme is not ("black" or "neon")) { Shape.Fill = ThemeFill(); return; }
         var c = MediaService.I.CoverColor;
-        if (_cur?.Key != "music" || c == null || !MediaService.I.HasSession || !Settings.Cur.TintCover || Settings.Cur.Theme is not ("black" or "neon")) { Shape.Fill = ThemeFill(); return; }
+        if (_cur?.Key != "music" || c == null || !MediaService.I.HasSession || !Settings.Cur.TintCover)
+        {
+            Shape.Fill = _cur != null ? TabScenes.Get(_cur.Key) : ThemeFill();
+            return;
+        }
         var t = Color.FromRgb((byte)(c.Value.R * .6), (byte)(c.Value.G * .6), (byte)(c.Value.B * .6));
         var br = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
         br.GradientStops.Add(new GradientStop(Colors.Black, .45));

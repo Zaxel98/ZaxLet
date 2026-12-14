@@ -1126,4 +1126,74 @@ if (!miscOk) fail++;
     if (!ok) fail++;
 }
 
+// Self-check task manager: tree walk, real sampling against a child process we own, startup state, services
+{
+    ProcRow Row(int pid, int ppid, int min) => new(pid, ppid, "x", "", 0, 0, 0, 0, 1, 0, false, new DateTime(2026, 1, 1).AddMinutes(min));
+    var tree = TaskActions.Descendants(10, new[] { Row(10, 1, 5), Row(11, 10, 6), Row(12, 11, 7), Row(13, 10, 1) });   // 13 predates its "parent": reused PID
+    bool treeOk = tree.Count == 2 && tree.Contains(11) && tree.Contains(12);
+
+    using var sampler = new TaskSampler();
+    using var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ping.exe", "-n 30 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true });
+    child.BeginOutputReadLine();
+    System.Threading.Thread.Sleep(500);
+    sampler.Sample();
+    System.Threading.Thread.Sleep(500);
+    var rows = sampler.Sample();
+    var me = rows.FirstOrDefault(r => r.Pid == Environment.ProcessId);
+    var kid = rows.FirstOrDefault(r => r.Pid == child.Id);
+    bool sampleOk = me != null && me.MemBytes > 1_000_000 && me.Threads > 0 && me.Path.EndsWith(".exe") && me.Cpu >= 0 && me.Cpu <= 100
+        && kid != null && kid.ParentPid == Environment.ProcessId && kid.Name.Equals("ping", StringComparison.OrdinalIgnoreCase) && !kid.Suspended;
+
+    bool suspendOk = TaskActions.Suspend(child.Id).Ok;
+    System.Threading.Thread.Sleep(200);
+    suspendOk &= sampler.Sample().Any(r => r.Pid == child.Id && r.Suspended);
+    suspendOk &= TaskActions.Resume(child.Id).Ok;
+    System.Threading.Thread.Sleep(200);
+    suspendOk &= sampler.Sample().Any(r => r.Pid == child.Id && !r.Suspended);
+    bool endOk = TaskActions.End(child.Id, false).Ok && child.WaitForExit(3000);
+    bool guardOk = TaskActions.IsProtected(4, "System") && TaskActions.IsProtected(999999, "lsass") && !TaskActions.End(Environment.ProcessId, false).Ok;
+
+    bool blobOk = StartupList.IsEnabledBlob(null) && StartupList.IsEnabledBlob(new byte[] { 2 }) && !StartupList.IsEnabledBlob(new byte[] { 3 }) && StartupList.IsEnabledBlob(new byte[] { 6 });
+    var startup = StartupList.List();
+    var services = ServiceList.List();
+    bool svcOk = services.Any(s => s.Name == "RpcSs" && s.State == "Running" && s.Pid > 0) && !ServiceList.Control("zaxlet-tidak-ada", "stop").Ok;
+
+    bool ok = treeOk && sampleOk && suspendOk && endOk && guardOk && blobOk && svcOk;
+    Console.WriteLine(ok ? $"TASKMGR OK processes={rows.Count} startup={startup.Count} services={services.Count}"
+        : $"TASKMGR GAGAL tree={treeOk} sample={sampleOk} suspend={suspendOk} end={endOk} guard={guardOk} blob={blobOk} svc={svcOk}");
+    if (!ok) fail++;
+}
+
+// Self-check task manager data: our own sockets and child process must show up; machine specs must be plausible
+{
+    var v4 = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); v4.Start();
+    var v6 = new System.Net.Sockets.TcpListener(System.Net.IPAddress.IPv6Loopback, 0); v6.Start();
+    using var udp = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
+    int p4 = ((System.Net.IPEndPoint)v4.LocalEndpoint).Port, p6 = ((System.Net.IPEndPoint)v6.LocalEndpoint).Port, pu = ((System.Net.IPEndPoint)udp.Client.LocalEndPoint).Port;
+    var conns = NetTable.List();
+    bool Has(string proto, int port, string state) => conns.Any(c => c.Proto == proto && c.LocalPort == port && c.State == state && c.Pid == Environment.ProcessId);
+    bool netOk = Has("TCP", p4, "LISTEN") && Has("TCP6", p6, "LISTEN") && Has("UDP", pu, "");
+    v4.Stop(); v6.Stop();
+
+    using var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ping.exe", "-n 10 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true });
+    System.Threading.Thread.Sleep(300);
+    var d = ProcDetail.Get(child.Id, System.IO.Path.Combine(Environment.SystemDirectory, "ping.exe"));
+    bool detailOk = d.CommandLine.Contains("-n 10 127.0.0.1") && d.User.Contains(Environment.UserName, StringComparison.OrdinalIgnoreCase) && d.Version.Length > 0 && d.Priority.Length > 0 && d.Elevated != null;
+    try { child.Kill(); } catch (InvalidOperationException) { }
+
+    var m = SysInfo.Machine();
+    using var si = new SysInfo();
+    si.Live(); System.Threading.Thread.Sleep(600);
+    var live = si.Live();
+    bool specOk = m.Cpu.Length > 0 && m.Cores > 0 && m.Logical == Environment.ProcessorCount && m.RamBytes > 1L << 30 && m.Gpus.Count > 0
+        && m.Disks.Any(x => x.Bytes > 0 && x.Letters.Contains("C:")) && m.Os.Length > 0;
+    bool liveOk = live.Processes > 30 && live.Threads > live.Processes && live.Handles > 1000 && live.CommittedBytes > 0 && live.CommitLimitBytes >= live.CommittedBytes
+        && live.CachedBytes > 0 && live.PagedPoolBytes > 0 && live.CpuGHz > 0.2 && live.CpuGHz < 8 && live.DiskActivePct is >= 0 and <= 100;
+
+    bool ok = netOk && detailOk && specOk && liveOk && ProcDetail.WindowedPids() != null;
+    Console.WriteLine(ok ? "TASKDATA OK" : $"TASKDATA GAGAL net={netOk} detail={detailOk} spec={specOk} live={liveOk}");
+    Console.WriteLine($"  cpu={m.Cpu} {m.Cores}/{m.Logical} {m.BaseGHz:0.00}GHz now={live.CpuGHz:0.00} ram={m.RamBytes >> 20}MB gpu={string.Join("|", m.Gpus)} disk={string.Join("|", m.Disks.Select(x => $"{x.Model} {x.Bytes / 1000000000}GB {x.Kind} {x.Letters}"))} nic={m.Nics.Count} win={ProcDetail.WindowedPids().Count} conn={conns.Count}");
+    if (!ok) fail++;
+}
+
 return fail;

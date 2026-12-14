@@ -86,7 +86,7 @@ public sealed class WebPlayerWindow : Window
         }
         else WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = UI.WinBg;
-        Icon = IslandWindow.Instance?.Icon;
+        Icon = SiteIcon(site);
         Content = _wv;
         _wv.DefaultBackgroundColor = System.Drawing.Color.Black;
         SourceInitialized += (_, _) => System.Windows.Interop.HwndSource.FromHwnd(new System.Windows.Interop.WindowInteropHelper(this).Handle)?.AddHook(WndProc);
@@ -95,6 +95,19 @@ public sealed class WebPlayerWindow : Window
         _posT.Tick += async (_, _) => await ReadPosAsync();
         _gcT.Tick += async (_, _) => { await CollectAsync(); await TrimRendererAsync(); };
         if (IsMedia) YtProgress.External = External;
+    }
+
+    // Title-bar and taskbar icon: the site's own logo.
+    static System.Windows.Media.ImageSource SiteIcon(string site)
+    {
+        var logo = BrandIcons.Get(site);
+        double k = 64 / Math.Max(logo.Width, logo.Height), w = logo.Width * k, h = logo.Height * k;
+        var visual = new System.Windows.Media.DrawingVisual();
+        using (var dc = visual.RenderOpen()) dc.DrawImage(logo, new Rect((64 - w) / 2, (64 - h) / 2, w, h));
+        var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(64, 64, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        bmp.Render(visual);
+        bmp.Freeze();
+        return bmp;
     }
 
     static string SiteName(string site) => site switch { "spotify" => "Spotify", "whatsapp" => "WhatsApp Web", _ => "YouTube" };

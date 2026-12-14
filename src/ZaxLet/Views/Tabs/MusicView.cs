@@ -203,13 +203,21 @@ public sealed class MusicView : TabView
     /// <summary>Buttons that open YouTube / Spotify in ZaxLet's own browser window (<see cref="WebPlayerWindow"/>).</summary>
     static StackPanel WebButtons()
     {
+        static Border WebBtn(string brand, string label, string tip, Action click)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var ic = BrandIcons.Element(brand, 13);
+            ic.Margin = new Thickness(0, 0, 5, 0);
+            row.Children.Add(ic);
+            row.Children.Add(UI.T(label, 11, UI.Dim));
+            var b = UI.Btn(row, click, UI.Card, 9, new Thickness(8, 2, 8, 3));
+            b.ToolTip = L.T(tip);
+            return b;
+        }
         var p = new StackPanel { Orientation = Orientation.Horizontal };
-        var yt = UI.Btn(UI.T("YouTube", 11, UI.Dim), () => WebPlayer.Open("youtube"), UI.Card, 9, new Thickness(8, 2, 8, 3));
-        yt.ToolTip = L.T("Buka YouTube di jendela ZaxLet");
-        var sp = UI.Btn(UI.T("Spotify", 11, UI.Dim), () => WebPlayer.Open("spotify"), UI.Card, 9, new Thickness(8, 2, 8, 3));
-        sp.ToolTip = L.T("Buka Spotify di jendela ZaxLet");
+        p.Children.Add(WebBtn("youtube", "YouTube", "Buka YouTube di jendela ZaxLet", () => WebPlayer.Open("youtube")));
+        var sp = WebBtn("spotify", "Spotify", "Buka Spotify di jendela ZaxLet", () => WebPlayer.Open("spotify"));
         sp.Margin = new Thickness(6, 0, 0, 0);
-        p.Children.Add(yt);
         p.Children.Add(sp);
         return p;
     }

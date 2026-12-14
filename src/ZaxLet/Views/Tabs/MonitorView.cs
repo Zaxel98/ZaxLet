@@ -132,6 +132,16 @@ public sealed class MonitorView : TabView
         var botRow = UI.Cols(-1, 0);
         botRow.Margin = new Thickness(0, 12, 0, 0);
         botRow.Children.Add(batRow);
+        var botBtns = new StackPanel { Orientation = Orientation.Horizontal };
+        var detailLabel = new StackPanel { Orientation = Orientation.Horizontal };
+        var detailIcon = UI.Icon("\uE9D9", 12, UI.Dim);
+        detailIcon.Margin = new Thickness(0, 0, 5, 0);
+        detailLabel.Children.Add(detailIcon);
+        detailLabel.Children.Add(UI.T("Detail", 11.5, UI.Dim, true));
+        var detailBtn = UI.Btn(detailLabel, () => TaskManagerWindow.Show(), UI.Card, 8, new Thickness(9, 4, 9, 4));
+        detailBtn.ToolTip = L.T("Task manager: proses, performa, startup, layanan");
+        detailBtn.Margin = new Thickness(0, 0, 6, 0);
+        botBtns.Children.Add(detailBtn);
         var diskLabel = new StackPanel { Orientation = Orientation.Horizontal };
         var diskIcon = UI.Icon("\uEDA2", 12, UI.Dim);
         diskIcon.Margin = new Thickness(0, 0, 5, 0);
@@ -139,7 +149,8 @@ public sealed class MonitorView : TabView
         diskLabel.Children.Add(UI.T("Disk", 11.5, UI.Dim, true));
         var diskBtn = UI.Btn(diskLabel, () => DiskAnalyzerWindow.Show(), UI.Card, 8, new Thickness(9, 4, 9, 4));
         diskBtn.ToolTip = L.T("Analisis ruang disk (Folder Size Explorer)");
-        botRow.Children.Add(diskBtn.At(0, 1));
+        botBtns.Children.Add(diskBtn);
+        botRow.Children.Add(botBtns.At(0, 1));
         left.Children.Add(botRow);
 
         var g = UI.Cols(-1, 1, 232);
