@@ -43,8 +43,7 @@ public sealed class PdfStudioView : Grid, IToolStudio
     readonly WrapPanel _wrap = new() { Margin = new Thickness(0, 0, 6, 0) };
     readonly ScrollViewer _sv;
     readonly TextBlock _sub, _msg, _emptyText;
-    readonly StackPanel _empty;
-    readonly Border _undoBtn, _saveBtn, _optPanel;
+    readonly Border _undoBtn, _saveBtn, _optPanel, _empty;
     readonly CheckBox _numCk, _wmCk, _pwCk, _zipCk;
     readonly TextBox _wmBox, _pwBox, _zipBox, _rangeBox;
     readonly TextBlock _numPos, _sigLabel;
@@ -59,7 +58,7 @@ public sealed class PdfStudioView : Grid, IToolStudio
     readonly Grid _pvHost = new();
     readonly Image _pvImg = new() { Stretch = Stretch.Fill };
     readonly Canvas _pvCanvas = new() { Background = Brushes.Transparent, Cursor = Cursors.Cross };
-    readonly Rectangle _sel = new() { Stroke = UI.Accent, StrokeThickness = 2, Fill = UI.AccentBg, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+    readonly Rectangle _sel = new() { Stroke = ToolboxArt.Tint("PDF"), StrokeThickness = 2, Fill = ToolboxArt.Tint("PDF", 0x2E), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
     readonly TextBlock _pvTitle, _pvHint;
     readonly UIElement _pvNormal, _pvCropBar;
     BitmapSource _pvFull;
@@ -86,7 +85,6 @@ public sealed class PdfStudioView : Grid, IToolStudio
 
         // toolbar
         var bar = UI.Cols(-1, 0, 0, 0, 0);
-        bar.Margin = new Thickness(0, 0, 0, 10);
         _sub = UI.T("", 12.5, UI.Dim);
         _sub.VerticalAlignment = VerticalAlignment.Center;
         bar.Children.Add(_sub);
@@ -96,7 +94,12 @@ public sealed class PdfStudioView : Grid, IToolStudio
         bar.Children.Add(Btn("\uE713", "Opsi", () => _optPanel.Visibility = _optPanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible).At(0, 3));
         _saveBtn = Btn("\uE74E", "Simpan sebagai…", () => _ = SaveDialog(_pl.Items.ToList(), true), true);
         bar.Children.Add(_saveBtn.At(0, 4));
-        Children.Add(bar.At(0));
+        var barCard = new Border
+        {
+            Background = UI.WinCard, BorderBrush = UI.Hairline, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(12, 8, 10, 8), Margin = new Thickness(0, 0, 0, 10), Child = bar
+        };
+        Children.Add(barCard.At(0));
 
         // options
         TextBox Field(double width, string name)
@@ -168,16 +171,29 @@ public sealed class PdfStudioView : Grid, IToolStudio
 
         // pages and empty state
         _sv = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = _wrap };
-        _emptyText = UI.T("", 13, UI.Dim);
+        _emptyText = UI.T("", 13, UI.Fg);
         _emptyText.TextWrapping = TextWrapping.Wrap;
         _emptyText.TextAlignment = TextAlignment.Center;
-        _emptyText.Margin = new Thickness(0, 10, 0, 14);
-        var pickBtn = UI.Btn(UI.T("Pilih PDF atau gambar", 13, Brushes.Black, true), () => _ = AddFromPicker(int.MaxValue), UI.Accent, 8, new Thickness(18, 8, 18, 8));
+        _emptyText.Margin = new Thickness(0, 10, 0, 4);
+        var accepts = UI.T("PDF, JPG, PNG, BMP, GIF, TIFF, WebP · bisa beberapa sekaligus", 11.5, UI.Dim);
+        accepts.TextWrapping = TextWrapping.Wrap;
+        accepts.TextAlignment = TextAlignment.Center;
+        accepts.Margin = new Thickness(0, 0, 0, 14);
+        var pickBtn = UI.Btn(UI.T("Pilih PDF atau gambar", 13, ToolboxArt.Ink, true), () => _ = AddFromPicker(int.MaxValue), ToolboxArt.Tint("PDF"), 8, new Thickness(18, 8, 18, 8));
         pickBtn.HorizontalAlignment = HorizontalAlignment.Center;
-        _empty = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 420 };
-        _empty.Children.Add(UI.Icon("\uE8A5", 44, UI.Faint));
-        _empty.Children.Add(_emptyText);
-        _empty.Children.Add(pickBtn);
+        var emptyCol = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 440 };
+        var emptyBadge = ToolboxArt.Badge("PDF", "\uEA90", 44);
+        emptyBadge.HorizontalAlignment = HorizontalAlignment.Center;
+        emptyCol.Children.Add(emptyBadge);
+        emptyCol.Children.Add(_emptyText);
+        emptyCol.Children.Add(accepts);
+        emptyCol.Children.Add(pickBtn);
+        _empty = new Border
+        {
+            VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
+            Background = ToolboxArt.Tint("PDF", 0x14), BorderBrush = ToolboxArt.Tint("PDF", 0x66), BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(14), Padding = new Thickness(28, 24, 28, 24), Child = emptyCol
+        };
         var body = new Grid { Background = Brushes.Transparent };
         body.Children.Add(_sv);
         body.Children.Add(_empty);
@@ -278,11 +294,13 @@ public sealed class PdfStudioView : Grid, IToolStudio
     Border Btn(string glyph, string text, Action click, bool primary = false)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        var ic = UI.Icon(glyph, 13, primary ? Brushes.Black : UI.Fg);
+        var ic = UI.Icon(glyph, 13, primary ? ToolboxArt.Ink : UI.Fg);
         ic.Margin = new Thickness(0, 0, 6, 0);
         row.Children.Add(ic);
-        row.Children.Add(UI.T(text, 12, primary ? Brushes.Black : UI.Fg, primary));
-        var b = UI.Btn(row, click, primary ? UI.Accent : UI.Card, 8, new Thickness(10, 5, 10, 5));
+        row.Children.Add(UI.T(text, 12, primary ? ToolboxArt.Ink : UI.Fg, primary));
+        var b = UI.Btn(row, click, primary ? ToolboxArt.Tint("PDF") : UI.WinBg, 8, new Thickness(10, 5, 10, 5));
+        b.BorderBrush = primary ? ToolboxArt.Tint("PDF") : UI.WinSep;
+        b.BorderThickness = new Thickness(1);
         b.Margin = new Thickness(6, 0, 0, 0);
         b.VerticalAlignment = VerticalAlignment.Center;
         return b;
@@ -458,7 +476,7 @@ public sealed class PdfStudioView : Grid, IToolStudio
         c.Root.Children.Add(c.Card.At(0, 1));
 
         // keyboard: Del removes, Ctrl+arrows move, Enter previews; focus shows as an accent border
-        c.Thumb.GotKeyboardFocus += (_, _) => c.Card.BorderBrush = UI.Accent;
+        c.Thumb.GotKeyboardFocus += (_, _) => c.Card.BorderBrush = ToolboxArt.Tint("PDF");
         c.Thumb.LostKeyboardFocus += (_, _) => c.Card.BorderBrush = UI.Hairline;
         c.Thumb.KeyDown += (_, e) =>
         {
@@ -675,8 +693,8 @@ public sealed class PdfStudioView : Grid, IToolStudio
         _gap = gap;
         for (int i = 0; i < _cells.Count; i++)
         {
-            _cells[i].Left.Background = i == gap ? UI.Accent : Brushes.Transparent;
-            _cells[i].Right.Background = i == _cells.Count - 1 && gap == _cells.Count ? UI.Accent : Brushes.Transparent;
+            _cells[i].Left.Background = i == gap ? ToolboxArt.Tint("PDF") : Brushes.Transparent;
+            _cells[i].Right.Background = i == _cells.Count - 1 && gap == _cells.Count ? ToolboxArt.Tint("PDF") : Brushes.Transparent;
         }
     }
 
