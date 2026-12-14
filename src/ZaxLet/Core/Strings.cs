@@ -66,7 +66,7 @@ public static class Strings
         ["Tab Meet harus menjadi tab aktif di jendela Chrome/Edge; ZaxLet memindahkan fokus sebentar lalu mengembalikannya."] = "The Meet tab must be the active tab in the Chrome/Edge window; ZaxLet moves focus briefly and then returns it.",
         ["Hubungkan Discord (sekali)"] = "Connect Discord (once)", ["1. Buka portal, "] = "1. Open the portal, ", [" → menu OAuth2 → tambah Redirect "] = " → OAuth2 menu → add Redirect ",
         [" → Save.  2. Salin Client ID, lalu Reset Secret → salin. ZaxLet membacanya otomatis."] = " → Save.  2. Copy the Client ID, then Reset Secret → copy. ZaxLet reads them automatically.",
-        ["Buka portal Discord"] = "Open Discord portal", ["Salin redirect"] = "Copy redirect", ["· Tersambung"] = "· Connected",
+        ["Buka portal Discord"] = "Open Discord portal", ["Buka URL"] = "Open URL", ["Ketik di sini…"] = "Type here…", ["Salin redirect"] = "Copy redirect", ["· Tersambung"] = "· Connected",
         ["Belum diatur"] = "Not set up", ["Isi Client ID dan Secret di Pengaturan > Aplikasi"] = "Enter the Client ID and Secret in Settings > Apps",
         ["Discord belum terbuka"] = "Discord is not open", ["Tersambung ke Discord"] = "Connected to Discord", ["Setujui dialog \"Authorize\" di Discord"] = "Approve the \"Authorize\" dialog in Discord",
 

@@ -31,7 +31,7 @@ public sealed class PortLockWindow : Window
     };
 
     string _targetFile;
-    bool _busy;
+    bool _busy, _closed;
     System.Collections.Generic.List<PortLockTools.PortEntry> _ports = new();
 
     public static new void Show() => Show(null, null);
@@ -92,8 +92,11 @@ public sealed class PortLockWindow : Window
         };
 
         Content = root;
-        Closed += (_, _) => _cur = null;
+        Closed += (_, _) => { _closed = true; _cur = null; };
     }
+
+    MessageBoxResult ShowMsg(string text, string caption, MessageBoxButton btn, MessageBoxImage img, MessageBoxResult def = MessageBoxResult.None) =>
+        _closed || !IsLoaded ? MessageBox.Show(text, caption, btn, img, def) : MessageBox.Show(this, text, caption, btn, img, def);
 
     void Switch(bool port)
     {
@@ -234,7 +237,7 @@ public sealed class PortLockWindow : Window
             {
                 _lockStatus.Foreground = UI.Bad;
                 _lockStatus.Text = res.Msg;
-                MessageBox.Show(this, res.Msg, L.T("Gagal"), MessageBoxButton.OK, MessageBoxImage.Error);
+                ShowMsg(res.Msg, L.T("Gagal"), MessageBoxButton.OK, MessageBoxImage.Error);
             }
             else InspectFile(_targetFile);
         }
@@ -243,7 +246,7 @@ public sealed class PortLockWindow : Window
             App.Log(ex);
             _lockStatus.Foreground = UI.Bad;
             _lockStatus.Text = ex.Message;
-            MessageBox.Show(this, ex.Message, L.T("Gagal"), MessageBoxButton.OK, MessageBoxImage.Error);
+            ShowMsg(ex.Message, L.T("Gagal"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally { _busy = false; }
     }
@@ -267,15 +270,16 @@ public sealed class PortLockWindow : Window
                 var msg = L.F("Proses sistem {0} (PID {1}) tidak boleh dimatikan", sys.Name, sys.Pid);
                 _lockStatus.Foreground = UI.Bad;
                 _lockStatus.Text = msg;
-                MessageBox.Show(this, msg, L.T("Ditolak"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                ShowMsg(msg, L.T("Ditolak"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
+            if (_closed) return;
 
             string prompt = lockers.Count > 0
                 ? L.F("Matikan proses pengunci ({0}) dan pindahkan \"{1}\" ke Recycle Bin?",
                     string.Join(", ", lockers.Select(l => $"{l.Name} (PID {l.Pid})")), Path.GetFileName(path))
                 : L.F("Pindahkan \"{0}\" ke Recycle Bin?", Path.GetFileName(path));
-            var confirm = MessageBox.Show(this, prompt, L.T("Konfirmasi"),
+            var confirm = ShowMsg(prompt, L.T("Konfirmasi"),
                 MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
             if (confirm != MessageBoxResult.Yes) return;
 
@@ -286,7 +290,7 @@ public sealed class PortLockWindow : Window
             {
                 _lockStatus.Foreground = UI.Bad;
                 _lockStatus.Text = res.Msg;
-                MessageBox.Show(this, res.Msg, L.T("Gagal"), MessageBoxButton.OK, MessageBoxImage.Error);
+                ShowMsg(res.Msg, L.T("Gagal"), MessageBoxButton.OK, MessageBoxImage.Error);
             }
             else
             {
@@ -300,7 +304,7 @@ public sealed class PortLockWindow : Window
             App.Log(ex);
             _lockStatus.Foreground = UI.Bad;
             _lockStatus.Text = ex.Message;
-            MessageBox.Show(this, ex.Message, L.T("Gagal"), MessageBoxButton.OK, MessageBoxImage.Error);
+            ShowMsg(ex.Message, L.T("Gagal"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally { _busy = false; }
     }
@@ -360,13 +364,13 @@ public sealed class PortLockWindow : Window
             if (confirm != MessageBoxResult.Yes) return;
 
             var res = await Task.Run(() => PortLockTools.KillProcess(entry.Pid, entry.ProcessName, entry.StartTimeUtc));
-            if (!res.Ok) MessageBox.Show(this, res.Msg, L.T("Gagal"), MessageBoxButton.OK, MessageBoxImage.Error);
+            if (!res.Ok) ShowMsg(res.Msg, L.T("Gagal"), MessageBoxButton.OK, MessageBoxImage.Error);
             else RefreshPorts();
         }
         catch (Exception ex)
         {
             App.Log(ex);
-            MessageBox.Show(this, ex.Message, L.T("Gagal"), MessageBoxButton.OK, MessageBoxImage.Error);
+            ShowMsg(ex.Message, L.T("Gagal"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally { _busy = false; }
     }

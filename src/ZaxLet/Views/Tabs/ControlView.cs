@@ -181,7 +181,19 @@ public sealed class ControlView : TabView
             if (copy)
             {
                 var vt = UI.T(v, 11.5, UI.Fg, true);
-                var b = UI.Btn(vt, () => { try { Clipboard.SetText(v); vt.Text = L.T("Disalin ✓"); } catch { } }, UI.Card, 7, new Thickness(7, 2, 7, 2));
+                int copySeq = 0;
+                var b = UI.Btn(vt, async () =>
+                {
+                    int seq = ++copySeq;
+                    try
+                    {
+                        Clipboard.SetText(v);
+                        vt.Text = L.T("Disalin ✓");
+                        await Task.Delay(1500);
+                        if (seq == copySeq) vt.Text = v;
+                    }
+                    catch { }
+                }, UI.Card, 7, new Thickness(7, 2, 7, 2));
                 b.HorizontalAlignment = HorizontalAlignment.Left;
                 b.ToolTip = L.T("Klik untuk salin");
                 row.Children.Add(b.At(0, 1));
@@ -212,7 +224,9 @@ public sealed class ControlView : TabView
         {
             if (string.IsNullOrEmpty(p1)) continue;
             var (label, a, b) = (lbl, p1, p2);
-            bool active = !st.IsDhcp && string.Equals(st.PrimaryDns, a, StringComparison.OrdinalIgnoreCase);
+            bool active = !st.IsDhcp
+                && string.Equals(st.PrimaryDns, a, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(st.SecondaryDns, b, StringComparison.OrdinalIgnoreCase);
 
             var card = new StackPanel();
             var top = UI.Cols(-1, 0);
@@ -322,36 +336,60 @@ public sealed class ControlView : TabView
         }
 
         _netApplying = true;
-        _netStatus.Foreground = UI.Dim;
-        _netStatus.Text = string.IsNullOrEmpty(p1)
-            ? L.T("Mengembalikan DNS otomatis (DHCP)…")
-            : L.F("Menerapkan DNS {0}…", label);
-        _netStatus.ToolTip = _netStatus.Text;
+        try
+        {
+            _netStatus.Foreground = UI.Dim;
+            _netStatus.Text = string.IsNullOrEmpty(p1)
+                ? L.T("Mengembalikan DNS otomatis (DHCP)…")
+                : L.F("Menerapkan DNS {0}…", label);
+            _netStatus.ToolTip = _netStatus.Text;
 
-        var res = await NetDns.ApplyDnsAsync(st.Adapter, p1, p2);
-        _netApplying = false;
-
-        _netStatus.Foreground = res.Ok ? UI.Good : UI.Bad;
-        _netStatus.Text = res.Message;
-        _netStatus.ToolTip = res.Message;
-        RenderNet(force: true);
-        if (_visible && _mode == "net") StartProbeIfNeeded(true);
+            var res = await NetDns.ApplyDnsAsync(st.Adapter, p1, p2);
+            _netStatus.Foreground = res.Ok ? UI.Good : UI.Bad;
+            _netStatus.Text = res.Message;
+            _netStatus.ToolTip = res.Message;
+        }
+        catch (Exception ex)
+        {
+            App.Log(ex);
+            _netStatus.Foreground = UI.Bad;
+            _netStatus.Text = ex.Message;
+            _netStatus.ToolTip = ex.Message;
+        }
+        finally
+        {
+            _netApplying = false;
+            RenderNet(force: true);
+            if (_visible && _mode == "net") StartProbeIfNeeded(true);
+        }
     }
 
     async Task FlushDnsAction()
     {
         if (_netApplying) return;
         _netApplying = true;
-        _netStatus.Foreground = UI.Dim;
-        _netStatus.Text = L.T("Membersihkan cache DNS…");
-        _netStatus.ToolTip = _netStatus.Text;
+        try
+        {
+            _netStatus.Foreground = UI.Dim;
+            _netStatus.Text = L.T("Membersihkan cache DNS…");
+            _netStatus.ToolTip = _netStatus.Text;
 
-        var res = await NetDns.FlushDnsAsync();
-        _netApplying = false;
-
-        _netStatus.Foreground = res.Ok ? UI.Good : UI.Bad;
-        _netStatus.Text = res.Message;
-        _netStatus.ToolTip = res.Message;
+            var res = await NetDns.FlushDnsAsync();
+            _netStatus.Foreground = res.Ok ? UI.Good : UI.Bad;
+            _netStatus.Text = res.Message;
+            _netStatus.ToolTip = res.Message;
+        }
+        catch (Exception ex)
+        {
+            App.Log(ex);
+            _netStatus.Foreground = UI.Bad;
+            _netStatus.Text = ex.Message;
+            _netStatus.ToolTip = ex.Message;
+        }
+        finally
+        {
+            _netApplying = false;
+        }
     }
 
     public override void OnShow()

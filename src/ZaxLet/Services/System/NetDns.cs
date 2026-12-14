@@ -15,7 +15,7 @@ namespace ZaxLet;
 /// <summary>Reads active network/Tailscale/DNS state, probes DNS servers, and applies DNS settings via netsh.</summary>
 public static class NetDns
 {
-    public sealed record NetState(string Adapter, string LocalIp, string TailscaleIp, string DnsText, bool IsDhcp = false, string PrimaryDns = "");
+    public sealed record NetState(string Adapter, string LocalIp, string TailscaleIp, string DnsText, bool IsDhcp = false, string PrimaryDns = "", string SecondaryDns = "");
     public sealed record DnsResult(bool Ok, string Message, NetState State = null);
 
     public static readonly (string Label, string Primary, string Secondary)[] Presets =
@@ -52,7 +52,7 @@ public static class NetDns
 
     public static NetState Read()
     {
-        string adapter = "", localIp = "", tailIp = "", dnsText = "DHCP / —", primaryDns = "";
+        string adapter = "", localIp = "", tailIp = "", dnsText = "DHCP / —", primaryDns = "", secondaryDns = "";
         bool isDhcp = false;
         try
         {
@@ -78,6 +78,7 @@ public static class NetDns
                     if (dns.Count > 0)
                     {
                         primaryDns = dns[0];
+                        if (dns.Count > 1) secondaryDns = dns[1];
                         dnsText = string.Join(", ", dns);
                     }
                     isDhcp = IsDhcpDns(nic.Id, dns.Count);
@@ -85,7 +86,7 @@ public static class NetDns
             }
         }
         catch { }
-        return new NetState(adapter, localIp, tailIp, dnsText, isDhcp, primaryDns);
+        return new NetState(adapter, localIp, tailIp, dnsText, isDhcp, primaryDns, secondaryDns);
     }
 
     /// <summary>Sends a minimal DNS query over UDP port 53 to measure reachability and latency.</summary>
@@ -189,7 +190,9 @@ public static class NetDns
         {
             bool verified = wantDhcp
                 ? st.IsDhcp
-                : !st.IsDhcp && string.Equals(st.PrimaryDns, p1, StringComparison.OrdinalIgnoreCase);
+                : !st.IsDhcp
+                    && string.Equals(st.PrimaryDns, p1, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(st.SecondaryDns, p2, StringComparison.OrdinalIgnoreCase);
             if (verified)
             {
                 string okMsg = wantDhcp

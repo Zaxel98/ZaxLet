@@ -76,9 +76,9 @@ static class TabScenes
                 break;
             case "ctrl":
                 for (int i = 0, x = 0; x < W; i++, x += 28 + i * 13 % 17)
-                    dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(28, c.R, c.G, c.B)), null, new Rect(x, 182 - i * 23 % 34, 20, H));
+                    dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(14, c.R, c.G, c.B)), null, new Rect(x, 182 - i * 23 % 34, 20, H));
                 for (int i = 0, x = 12; x < W; i++, x += 40 + i * 7 % 19)
-                    dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(18, c.R, c.G, c.B)), null, new Rect(x, 192 - i * 13 % 18, 28, H));
+                    dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(9, c.R, c.G, c.B)), null, new Rect(x, 192 - i * 13 % 18, 28, H));
                 break;
             case "shelf":
                 Disc(dc, c, 70, 110, 142, 24);

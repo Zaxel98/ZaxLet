@@ -21,7 +21,8 @@ public static class UpdateService
     public static bool Busy;
     public static event Action Changed;
 
-    static string ErrorLogPath => Path.Combine(Settings.Dir, "update-error.log");
+    // Store error log in the install folder so non-admin processes cannot plant a symlink.
+    static string ErrorLogPath => Path.Combine(AppContext.BaseDirectory, "update-error.log");
     static string _pendingError;
 
     static UpdateService()
@@ -30,8 +31,11 @@ public static class UpdateService
         {
             if (!File.Exists(ErrorLogPath)) return;
             var msg = File.ReadAllText(ErrorLogPath).Trim();
-            File.Delete(ErrorLogPath);
-            if (msg.Length == 0) return;
+            // The app usually cannot delete from the install folder, so remember what was already shown.
+            var seenPath = Path.Combine(Settings.Dir, "update-error.seen");
+            var stamp = File.GetLastWriteTimeUtc(ErrorLogPath).Ticks.ToString();
+            if (msg.Length == 0 || (File.Exists(seenPath) && File.ReadAllText(seenPath) == stamp)) return;
+            File.WriteAllText(seenPath, stamp);
             App.Log(new InvalidOperationException("Elevated update failed: " + msg));
             var firstLine = msg.Split('\n')[0].Trim();
             Status = L.F("Pembaruan terakhir gagal: {0}", firstLine);
@@ -185,6 +189,7 @@ $logFile = {Q(logFile)}
 $stage = Join-Path $dst ('.zaxlet-stage-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
 try {{
+  if (Test-Path -LiteralPath $logFile) {{ Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue }}
   $stageZip = Join-Path $stage 'update.zip'
   [System.IO.File]::Copy($zipSrc, $stageZip, $true)
   $fs = [System.IO.File]::OpenRead($stageZip)
@@ -237,11 +242,11 @@ try {{
     /// <summary>Auto-check at most once every ±20 hours; if a new version exists, the pill offers an update (click to install).</summary>
     public static async Task AutoCheckAsync()
     {
-        if (_pendingError != null)
+        if (_pendingError != null && IslandWindow.Instance is { } win)
         {
             var err = _pendingError;
             _pendingError = null;
-            IslandWindow.Instance?.Alert(err, 10);
+            win.Alert(err, 10);
         }
         if (UsageHook.UpdateBlock != null || !Settings.Cur.AutoUpdate || (DateTime.Now - Settings.Cur.UpdateCheckedAt).TotalHours < 20) return;
         await CheckAsync();
