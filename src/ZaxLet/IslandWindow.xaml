@@ -26,6 +26,7 @@
                     <StackPanel x:Name="ZoneR" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                 </Grid>
                 <StackPanel Grid.Row="1" Margin="18,0,18,0" VerticalAlignment="Top">
+                    <StackPanel x:Name="StickyIdleRows" Visibility="Collapsed"/>
                     <!-- phone notifications: one row per notification (newest on top), scrolled when exceeding the limit -->
                     <Grid x:Name="NotifHost" Visibility="Collapsed">
                         <ScrollViewer x:Name="NotifScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False" Background="Transparent">
@@ -54,9 +55,11 @@
                 <Grid x:Name="HostWrap" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" ClipToBounds="True" Margin="14,0,0,0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-                    <Grid x:Name="Host" Grid.Row="1" ClipToBounds="True"/>
+                    <StackPanel x:Name="StickyOpenRows" Grid.Row="1" Visibility="Collapsed" Margin="24,4,14,0"/>
+                    <Grid x:Name="Host" Grid.Row="2" ClipToBounds="True"/>
                 </Grid>
                 <Border x:Name="TabBarBorder" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" BorderBrush="#1FFFFFFF" BorderThickness="0,1,0,0" Margin="14,0">
                     <!-- Tools pinned left/top, Settings pinned right/bottom; the tabs between them shrink instead of overlapping -->

@@ -72,7 +72,7 @@ public partial class IslandWindow
     bool MiniActive => _fs && !_fsApp && !_snooze && Settings.Cur.MiniClock != "off" && !FsMusicOn;   // true fullscreen: no clock (tried and reverted: not useful)
 
     /// <summary>Something is active on the island (music, notification, timer, meeting, focus, recording): used by "only when active" mode.</summary>
-    bool HasActivity() => _open || MediaService.I.Playing || _rows.Count > 0 || _alert != null && DateTime.Now < _alertUntil
+    bool HasActivity() => _open || MediaService.I.Playing || _rows.Count > 0 || _stickyAlerts.Count > 0 || _alert != null && DateTime.Now < _alertUntil
         || TimerService.I.Running || CaptureService.Recording || PcScreenStream.Active || PcAudioOut.Active;
 
     bool FsMusicOn => _fsApp && Settings.Cur.FsMusic && MediaService.I.Playing;

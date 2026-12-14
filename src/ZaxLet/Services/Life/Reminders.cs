@@ -119,7 +119,7 @@ public sealed class ReminderService
             var msg = isLate
                 ? L.F("Pengingat (terlambat): {0}", item.Label)
                 : L.F("Pengingat: {0}", item.Label);
-            IslandWindow.Instance?.Alert(msg, 10);
+            IslandWindow.Instance?.Alert(msg, sticky: true);
         }
     }
 

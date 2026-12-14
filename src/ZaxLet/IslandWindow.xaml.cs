@@ -47,7 +47,8 @@ public partial class IslandWindow : Window
 
     const double OpenW = 640, TabH = 200, TabBarH = 46, Flare = 12, IdleH = 36;   // TabH is the same for all tabs
     double LiveExtra => _liveBar.Visibility == Visibility.Visible ? 28 : 0;
-    double OpenHeight => (SideDock ? TabH + 24 : TabH + TabBarH) + LiveExtra;
+    double StickyOpenExtra => _stickyAlerts.Count > 0 ? _stickyAlerts.Count * StickyRowH + 4 : 0;
+    double OpenHeight => (SideDock ? TabH + 24 : TabH + TabBarH) + LiveExtra + StickyOpenExtra;
     static readonly Brush BattGreen = UI.B("#FF22D35A"), ArrowBlue = UI.B("#FF3B82F6"), UpTeal = UI.B("#FF2DD4BF"), ClaudeCol = UI.B("#FFE8967A"), CodexCol = UI.B("#FF86EFAC"), AgyCol = UI.B("#FF8AB4F8");
 
     readonly Dictionary<string, Func<TabView>> _make = new();
@@ -74,8 +75,9 @@ public partial class IslandWindow : Window
     EventHandler _onDisplay;
     readonly Border _pinBtn;
     readonly TextBlock _pinIcon = UI.Icon("\uE718", 11, UI.Dim);
-    readonly Queue<(string Text, double Seconds, Action OnClick, bool Sound)> _pendingAlerts = new();
-    string _alert, _idleKey = "";
+    readonly Queue<(string Text, double Seconds, Action OnClick, bool Sound, bool Sticky)> _pendingAlerts = new();
+    readonly List<(string Id, string Text)> _stickyAlerts = new();
+    string _alert, _idleKey = "", _stickySig = "";
     DateTime _alertUntil, _quotaAt = DateTime.MinValue;
     (double W, double H) _idle = (200, IdleH);
     int _batTick = 999;
@@ -98,7 +100,7 @@ public partial class IslandWindow : Window
     string _rowsSig = "";
     bool _snooze, _shown = true;      // _snooze: temporarily hidden by user; _shown: window is currently shown
     DateTime _snoozeUntil = DateTime.MaxValue;
-    const double RowH = 22;
+    const double RowH = 22, StickyRowH = 30;
     const int HideHotkeyId = 0x151A, CapHotkeyId = 0x151B, OpenHotkeyId = 0x151C, QuickHotkeyId = 0x151D, DictateHotkeyId = 0x151E;
     readonly TextBlock TimeText = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Brushes.White, Margin = new Thickness(7, 0, 7, 0) };
     readonly StackPanel _batBox = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(7, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -154,7 +156,7 @@ public partial class IslandWindow : Window
 
         Pill.SizeChanged += (_, _) => BuildShape();
         // cursor entering over the notification list does not open the pill, so the list can be scrolled with the mouse wheel
-        Pill.MouseEnter += (_, _) => { if (_capturing) return; _closeT.Stop(); if (Settings.Cur.HoverOpen && !OverNotifRows() && !(Settings.Cur.AltGhost && Native.AltDown())) Open(); };
+        Pill.MouseEnter += (_, _) => { if (_capturing) return; _closeT.Stop(); if (Settings.Cur.HoverOpen && !OverNotifRows() && !OverStickyRows() && !(Settings.Cur.AltGhost && Native.AltDown())) Open(); };
         Pill.MouseLeave += (_, _) => { if (_open && !_pinned) _closeT.Start(); };
         Point? dragPt = null; bool draggedDock = false;
         Pill.PreviewMouseLeftButtonDown += (_, e) =>
@@ -384,8 +386,8 @@ public partial class IslandWindow : Window
         if (_capturing) return;
         bool fsMusic = FsMusicOn;
         bool want = PillVisibility.Want(_fs, _snooze, _snoozePeek, _peek, MiniActive, _ghost,
-            Settings.Cur.NotifFullscreen && _rows.Count > 0, fsMusic, Settings.Cur.ShowMode == "activity" && !HasActivity());
-        SetClickThrough(fsMusic && want);
+            Settings.Cur.NotifFullscreen && _rows.Count > 0 || _stickyAlerts.Count > 0, fsMusic, Settings.Cur.ShowMode == "activity" && !HasActivity());
+        SetClickThrough(fsMusic && want && _stickyAlerts.Count == 0);
         if (want == _shown) return;
         _shown = want;
         if (want) Show();
@@ -444,6 +446,7 @@ public partial class IslandWindow : Window
     }
 
     bool OverNotifRows() => NotifHost.IsVisible && new Rect(0, 0, NotifHost.ActualWidth, NotifHost.ActualHeight).Contains(Mouse.GetPosition(NotifHost));
+    bool OverStickyRows() => StickyIdleRows.IsVisible && new Rect(0, 0, StickyIdleRows.ActualWidth, StickyIdleRows.ActualHeight).Contains(Mouse.GetPosition(StickyIdleRows));
 
     /// <summary>Monitor where the island is placed: user choice, or primary monitor if that index no longer exists.</summary>
     WF.Screen Scr
@@ -967,7 +970,8 @@ public partial class IslandWindow : Window
     // ---------- idle ----------
     /// <param name="onClick">Runs if the pill is clicked while the message is shown (e.g. open downloaded file, update).</param>
     /// <param name="sound">False for OSD popups that do not need a sound.</param>
-    public void Alert(string text, double seconds = 7, Action onClick = null, bool sound = true)
+    /// <param name="sticky">True to keep a dismissible banner visible until the user closes it.</param>
+    public void Alert(string text, double seconds = 7, Action onClick = null, bool sound = true, bool sticky = false)
     {
         if (_isPrimary)
         {
@@ -977,14 +981,22 @@ public partial class IslandWindow : Window
             {
                 var mp = WF.Control.MousePosition;
                 var target = secs.FirstOrDefault(w => { try { return w.Scr.Bounds.Contains(mp); } catch { return false; } });
-                if (target != null) { target.Alert(text, seconds, onClick, sound); return; }
+                if (target != null) { target.Alert(text, seconds, onClick, sound, sticky); return; }
             }
         }
         Dispatcher.BeginInvoke(() =>
         {
             if (_capturing)
             {
-                _pendingAlerts.Enqueue((text, seconds, onClick, sound));
+                _pendingAlerts.Enqueue((text, seconds, onClick, sound, sticky));
+                return;
+            }
+            if (sticky)
+            {
+                _stickyAlerts.Add((Guid.NewGuid().ToString("N"), text));
+                _idleKey = "";
+                RefreshIdle();
+                if (sound) SystemSounds.Asterisk.Play();
                 return;
             }
             _alert = text;
@@ -1067,7 +1079,8 @@ public partial class IslandWindow : Window
             _liveBar.Visibility = Visibility.Visible;
         }
         else { _liveChip.Visibility = Visibility.Collapsed; _liveBar.Visibility = Visibility.Collapsed; }
-        if (_open && liveVisChanged) SetSize(SideDock ? OpenW + TabBarH : OpenW, OpenHeight);
+        bool stickyVisChanged = UpdateStickyRows();
+        if (_open && (liveVisChanged || stickyVisChanged)) SetSize(SideDock ? OpenW + TabBarH : OpenW, OpenHeight);
         bool sp = full && s.IdleSpeed;
         if (sp) { NetMeter.Sample(); SetSpeed(NetMeter.Fmt(NetMeter.DownKb), s.IdleSpeedStyle == "both" ? NetMeter.Fmt(NetMeter.UpKb) : null); }
         _speed.Visibility = sp ? Visibility.Visible : Visibility.Collapsed;
@@ -1112,17 +1125,74 @@ public partial class IslandWindow : Window
         if (Row2.Text != (text ?? "")) Row2.Text = text ?? "";
         Row2.Foreground = br;
 
-        var key = $"{clock.Length}|{c}|{x}|{a}|{sp}|{_chipC.Key}|{_chipX.Key}|{_chipA.Key}|{_speed.Tag}|{_batText.Text}|{_batText.Visibility}|{_waveOn}|{text != null}|{shownRows}|{_phoneDot.Visibility}|{_voiceDot.Visibility}|{liveBadge}|{mini}|{clock}";
+        var key = $"{clock.Length}|{c}|{x}|{a}|{sp}|{_chipC.Key}|{_chipX.Key}|{_chipA.Key}|{_speed.Tag}|{_batText.Text}|{_batText.Visibility}|{_waveOn}|{text != null}|{shownRows}|{_stickyAlerts.Count}|{_phoneDot.Visibility}|{_voiceDot.Visibility}|{liveBadge}|{mini}|{clock}";
         if (key != _idleKey)
         {
             _idleKey = key;
             double w = IdleWidth();
             int lines = shownRows + (text != null ? 1 : 0);
-            _idle = lines > 0 ? (Math.Max(w, 340), IdleH + 2 + RowH * lines) : (w, IdleH);
+            double stickyH = _stickyAlerts.Count * StickyRowH;
+            _idle = lines > 0 || _stickyAlerts.Count > 0
+                ? (Math.Max(w, _stickyAlerts.Count > 0 ? 380 : 340), IdleH + 2 + RowH * lines + stickyH)
+                : (w, IdleH);
             if (!_open) SetSize(_idle.W, _idle.H);
         }
         if (full) _idleFull = _idle;   // stable full pill size for YieldService (size shrinks while yielding and must not shift the decision)
         SyncVisible();
+    }
+
+    bool UpdateStickyRows()
+    {
+        var sig = string.Join("¦", _stickyAlerts.Select(a => a.Id + "|" + a.Text));
+        if (sig == _stickySig) return false;
+        _stickySig = sig;
+        StickyIdleRows.Children.Clear();
+        StickyOpenRows.Children.Clear();
+        bool has = _stickyAlerts.Count > 0;
+        StickyIdleRows.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
+        StickyOpenRows.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var a in _stickyAlerts)
+        {
+            StickyIdleRows.Children.Add(BuildStickyRow(a.Id, a.Text));
+            StickyOpenRows.Children.Add(BuildStickyRow(a.Id, a.Text));
+        }
+        return true;
+    }
+
+    Border BuildStickyRow(string id, string text)
+    {
+        var row = UI.Cols(0, -1, 0);
+        var icon = UI.Icon("\uEA8F", 12, UI.Accent);
+        icon.Margin = new Thickness(0, 0, 6, 0);
+        icon.VerticalAlignment = VerticalAlignment.Center;
+        var label = new TextBlock
+        {
+            Text = text, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White,
+            VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = text,
+        };
+        var close = UI.Btn(UI.T("Tutup", 11, UI.Fg, true), () => DismissStickyAlert(id), UI.CardOn, 6, new Thickness(7, 1, 7, 2));
+        close.Margin = new Thickness(8, 0, 0, 0);
+        close.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(icon.At(0, 0));
+        row.Children.Add(label.At(0, 1));
+        row.Children.Add(close.At(0, 2));
+        var box = new Border
+        {
+            Height = 26, Margin = new Thickness(0, 2, 0, 2), Padding = new Thickness(8, 2, 4, 2),
+            CornerRadius = new CornerRadius(8), Background = UI.AccentBg, BorderBrush = UI.Accent, BorderThickness = new Thickness(1),
+            Child = row,
+        };
+        box.MouseRightButtonUp += (_, e) => { e.Handled = true; DismissStickyAlert(id); };
+        return box;
+    }
+
+    void DismissStickyAlert(string id)
+    {
+        if (_stickyAlerts.RemoveAll(a => a.Id == id) > 0)
+        {
+            _idleKey = "";
+            RefreshIdle();
+        }
     }
 
     // rebuild rows only when contents change (Marquee runs its own animation)
@@ -1390,7 +1460,7 @@ public partial class IslandWindow : Window
                     while (_pendingAlerts.Count > 0)
                     {
                         var a = _pendingAlerts.Dequeue();
-                        Alert(a.Text, a.Seconds, a.OnClick, a.Sound);
+                        Alert(a.Text, a.Seconds, a.OnClick, a.Sound, a.Sticky);
                     }
                 }
             };
