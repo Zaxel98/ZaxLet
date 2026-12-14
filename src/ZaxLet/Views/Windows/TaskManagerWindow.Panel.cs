@@ -371,14 +371,38 @@ public sealed partial class TaskManagerWindow
         }
 
         foreach (var n in m.Nics)
-        {
-            string spd = n.BitsPerSec > 0 ? $"{n.BitsPerSec / 1_000_000.0:0} Mbps" : "";
-            string addr = _privacyMode && !string.IsNullOrEmpty(n.Address) ? MaskIp(n.Address) : n.Address;
-            string sub = string.Join(" · ", new[] { n.Adapter, spd, addr }.Where(s => !string.IsNullOrEmpty(s)));
-            AddMachineItem("Jaringan", n.Name, sub);
-        }
+            AddMachineNicItem("Jaringan", n);
 
         AddMachineItem("Sistem operasi", m.Os, null);
+
+        int vGpuCount = m.VirtualGpus?.Count ?? 0;
+        int vNicCount = m.VirtualNics?.Count ?? 0;
+        if (vGpuCount > 0 || vNicCount > 0)
+        {
+            var secLbl = UI.T("Perangkat virtual", 10.5, UI.Dim, true);
+            secLbl.Margin = new Thickness(2, 4, 0, 6);
+            _panelMachineList.Children.Add(secLbl);
+
+            if (vGpuCount > 0)
+            {
+                foreach (var g in m.VirtualGpus)
+                    AddMachineItem("Tampilan virtual", g, null);
+            }
+
+            if (vNicCount > 0)
+            {
+                foreach (var n in m.VirtualNics)
+                    AddMachineNicItem("Jaringan virtual", n);
+            }
+        }
+    }
+
+    void AddMachineNicItem(string label, NicSpec n)
+    {
+        string spd = n.BitsPerSec > 0 ? $"{n.BitsPerSec / 1_000_000.0:0} Mbps" : "";
+        string addr = _privacyMode && !string.IsNullOrEmpty(n.Address) ? MaskIp(n.Address) : n.Address;
+        string sub = string.Join(" · ", new[] { n.Adapter, spd, addr }.Where(s => !string.IsNullOrEmpty(s)));
+        AddMachineItem(label, n.Name, sub);
     }
 
     void AddMachineItem(string label, string value, string sub)
@@ -424,6 +448,18 @@ public sealed partial class TaskManagerWindow
             sb.AppendLine($"Net: {n.Name} - {n.Adapter} ({addr})");
         }
         sb.AppendLine($"OS: {m.Os}");
+        if ((m.VirtualGpus?.Count ?? 0) > 0 || (m.VirtualNics?.Count ?? 0) > 0)
+        {
+            sb.AppendLine($"{L.T("Perangkat virtual")}:");
+            if (m.VirtualGpus != null)
+                foreach (var g in m.VirtualGpus) sb.AppendLine($"  GPU: {g}");
+            if (m.VirtualNics != null)
+                foreach (var n in m.VirtualNics)
+                {
+                    string addr = _privacyMode && !string.IsNullOrEmpty(n.Address) ? MaskIp(n.Address) : n.Address;
+                    sb.AppendLine($"  Net: {n.Name} - {n.Adapter} ({addr})");
+                }
+        }
         try
         {
             Clipboard.SetText(sb.ToString().TrimEnd());

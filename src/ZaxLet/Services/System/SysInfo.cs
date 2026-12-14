@@ -21,7 +21,9 @@ public sealed record MachineSpec(
     List<string> Gpus,
     List<DiskSpec> Disks,
     List<NicSpec> Nics,
-    string Os);
+    string Os,
+    List<string> VirtualGpus = null,
+    List<NicSpec> VirtualNics = null);
 
 public sealed record LiveSys(
     int Processes,
@@ -55,6 +57,9 @@ public sealed class SysInfo : IDisposable
     const int PropertyStandardQuery = 0;
     const int BusTypeUsb = 7;
     const int BusTypeNvme = 17;
+    const int NcfVirtual = 0x01;
+    const int NcfPhysical = 0x04;
+    const string NetworkClassKeyPath = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}";
 
     [StructLayout(LayoutKind.Sequential)]
     struct MEMORYSTATUSEX
@@ -200,12 +205,12 @@ public sealed class SysInfo : IDisposable
         int cores = ReadPhysicalCores();
         int logical = Environment.ProcessorCount;
         long ramBytes = ReadRamBytes();
-        List<string> gpus = ReadGpus();
+        var (gpus, virtualGpus) = ReadGpus();
         List<DiskSpec> disks = ReadDisks();
-        List<NicSpec> nics = ReadNics();
+        var (nics, virtualNics) = ReadNics();
         string os = ReadOs();
 
-        return new MachineSpec(cpu, cores, logical, baseGHz, ramBytes, gpus, disks, nics, os);
+        return new MachineSpec(cpu, cores, logical, baseGHz, ramBytes, gpus, disks, nics, os, virtualGpus, virtualNics);
     }
 
     public LiveSys Live()
@@ -364,9 +369,18 @@ public sealed class SysInfo : IDisposable
         return 0;
     }
 
-    static List<string> ReadGpus()
+    static bool IsVirtualBusId(string deviceId)
     {
-        var list = new List<string>();
+        if (string.IsNullOrEmpty(deviceId)) return false;
+        return deviceId.StartsWith(@"ROOT\", StringComparison.OrdinalIgnoreCase)
+            || deviceId.StartsWith(@"SWD\", StringComparison.OrdinalIgnoreCase)
+            || deviceId.StartsWith(@"UMB\", StringComparison.OrdinalIgnoreCase);
+    }
+
+    static (List<string> Physical, List<string> Virtual) ReadGpus()
+    {
+        var physical = new List<string>();
+        var virtualGpus = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
@@ -377,7 +391,12 @@ public sealed class SysInfo : IDisposable
                 {
                     string name = dd.DeviceString?.Trim() ?? string.Empty;
                     if (name.Length > 0 && seen.Add(name))
-                        list.Add(name);
+                    {
+                        if (IsVirtualBusId(dd.DeviceID))
+                            virtualGpus.Add(name);
+                        else
+                            physical.Add(name);
+                    }
                 }
                 dd.cb = Marshal.SizeOf<DISPLAY_DEVICEW>();
             }
@@ -385,7 +404,7 @@ public sealed class SysInfo : IDisposable
         catch
         {
         }
-        return list;
+        return (physical, virtualGpus);
     }
 
     static List<DiskSpec> ReadDisks()
@@ -541,11 +560,57 @@ public sealed class SysInfo : IDisposable
         return (Marshal.PtrToStringAnsi(IntPtr.Add(buf, offset)) ?? string.Empty).Trim();
     }
 
-    static List<NicSpec> ReadNics()
+    static Dictionary<string, bool> ReadVirtualNicMap()
     {
-        var nics = new List<NicSpec>();
+        var map = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         try
         {
+            using var cls = Registry.LocalMachine.OpenSubKey(NetworkClassKeyPath);
+            if (cls == null) return map;
+            foreach (var subName in cls.GetSubKeyNames())
+            {
+                try
+                {
+                    using var sub = cls.OpenSubKey(subName);
+                    if (sub == null) continue;
+                    string id = sub.GetValue("NetCfgInstanceId") as string;
+                    if (string.IsNullOrEmpty(id)) continue;
+
+                    bool isVirtual;
+                    if (sub.GetValue("Characteristics") is int chars)
+                    {
+                        if ((chars & NcfVirtual) != 0)
+                            isVirtual = true;
+                        else if ((chars & NcfPhysical) != 0)
+                            isVirtual = false;
+                        else
+                            isVirtual = IsVirtualBusId(sub.GetValue("DeviceInstanceID") as string);
+                    }
+                    else
+                    {
+                        isVirtual = IsVirtualBusId(sub.GetValue("DeviceInstanceID") as string);
+                    }
+
+                    map[id] = isVirtual;
+                }
+                catch
+                {
+                }
+            }
+        }
+        catch
+        {
+        }
+        return map;
+    }
+
+    static (List<NicSpec> Physical, List<NicSpec> Virtual) ReadNics()
+    {
+        var physical = new List<NicSpec>();
+        var virtualNics = new List<NicSpec>();
+        try
+        {
+            var virtualMap = ReadVirtualNicMap();
             foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
             {
                 if (nic.OperationalStatus != OperationalStatus.Up) continue;
@@ -572,18 +637,23 @@ public sealed class SysInfo : IDisposable
 
                 if (ipv4.Length == 0) continue;
 
-                nics.Add(new NicSpec(
+                var spec = new NicSpec(
                     nic.Name ?? string.Empty,
                     nic.Description ?? string.Empty,
                     nic.NetworkInterfaceType == NetworkInterfaceType.Wireless80211,
                     Math.Max(0L, nic.Speed),
-                    ipv4));
+                    ipv4);
+
+                if (virtualMap.TryGetValue(nic.Id ?? string.Empty, out bool isVirtual) && isVirtual)
+                    virtualNics.Add(spec);
+                else
+                    physical.Add(spec);
             }
         }
         catch
         {
         }
-        return nics;
+        return (physical, virtualNics);
     }
 
     static string ReadOs()

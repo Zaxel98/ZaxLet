@@ -134,27 +134,56 @@ public sealed partial class TaskManagerWindow
             _compList.Children.Add(secLbl);
 
             foreach (var n in m.Nics)
-            {
-                string spd = n.BitsPerSec > 0 ? $"{n.BitsPerSec / 1_000_000.0:0} Mbps" : "—";
-                string addr = string.IsNullOrEmpty(n.Address) ? "—" : (_privacyMode ? MaskIp(n.Address) : n.Address);
-                string kind = n.Wireless ? "Wi-Fi" : "Ethernet";
-                var card = MakeComponentCard(
-                    string.IsNullOrEmpty(n.Name) ? L.T("Jaringan") : n.Name,
-                    string.IsNullOrEmpty(n.Adapter) ? kind : n.Adapter,
-                    new[]
-                    {
-                        (L.T("Tipe"), kind),
-                        (L.T("Kecepatan tautan"), spd),
-                        (L.T("Alamat"), addr),
-                    });
-                card.Margin = new Thickness(0, 0, 0, 8);
-                _compList.Children.Add(card);
-            }
+                AddNicComponentCard(n, "Jaringan");
         }
 
         // Windows version
         var osCard = MakeComponentCard(L.T("Versi Windows"), string.IsNullOrEmpty(m.Os) ? "—" : m.Os, null);
         _compList.Children.Add(osCard);
+
+        // Virtual devices (only shown when at least one virtual display or network adapter is present)
+        int vGpuCount = m.VirtualGpus?.Count ?? 0;
+        int vNicCount = m.VirtualNics?.Count ?? 0;
+        if (vGpuCount > 0 || vNicCount > 0)
+        {
+            var secLbl = UI.T("Perangkat virtual", 11.5, UI.Dim, true);
+            secLbl.Margin = new Thickness(2, 10, 0, 6);
+            _compList.Children.Add(secLbl);
+
+            if (vGpuCount > 0)
+            {
+                foreach (var g in m.VirtualGpus)
+                {
+                    var card = MakeComponentCard("Tampilan virtual", g, null);
+                    card.Margin = new Thickness(0, 0, 0, 8);
+                    _compList.Children.Add(card);
+                }
+            }
+
+            if (vNicCount > 0)
+            {
+                foreach (var n in m.VirtualNics)
+                    AddNicComponentCard(n, "Jaringan virtual");
+            }
+        }
+    }
+
+    void AddNicComponentCard(NicSpec n, string fallbackCategory)
+    {
+        string spd = n.BitsPerSec > 0 ? $"{n.BitsPerSec / 1_000_000.0:0} Mbps" : "—";
+        string addr = string.IsNullOrEmpty(n.Address) ? "—" : (_privacyMode ? MaskIp(n.Address) : n.Address);
+        string kind = n.Wireless ? "Wi-Fi" : "Ethernet";
+        var card = MakeComponentCard(
+            string.IsNullOrEmpty(n.Name) ? L.T(fallbackCategory) : n.Name,
+            string.IsNullOrEmpty(n.Adapter) ? kind : n.Adapter,
+            new[]
+            {
+                (L.T("Tipe"), kind),
+                (L.T("Kecepatan tautan"), spd),
+                (L.T("Alamat"), addr),
+            });
+        card.Margin = new Thickness(0, 0, 0, 8);
+        _compList.Children.Add(card);
     }
 
     static Border MakeComponentCard(string category, string title, IEnumerable<(string Key, string Val)> specs)

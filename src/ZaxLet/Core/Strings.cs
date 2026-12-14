@@ -1329,6 +1329,9 @@ public static class Strings
         ["Kecepatan tautan"] = "Link speed",
         ["Alamat"] = "Address",
         ["Versi Windows"] = "Windows version",
+        ["Perangkat virtual"] = "Virtual devices",
+        ["Tampilan virtual"] = "Virtual display",
+        ["Jaringan virtual"] = "Virtual network",
 
         // tools, studios, capture, voice dictation, network & dns, addons, disk & port windows
         ["Tangkap gulir"] = "Scroll capture",
