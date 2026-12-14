@@ -186,13 +186,9 @@ public sealed class PortLockWindow : Window
             foreach (var l in list)
             {
                 var row = new DockPanel();
-                var pid = l.Pid;
-                var kill = UI.Btn(UI.T("Tutup proses", 11.5, UI.Bad, true), () =>
-                {
-                    var res = PortLockTools.KillProcess(pid);
-                    if (!res.Ok) MessageBox.Show(this, res.Msg, L.T("Gagal"), MessageBoxButton.OK, MessageBoxImage.Error);
-                    else InspectFile(_targetFile);
-                }, UI.Track, 6, new Thickness(9, 5, 9, 5));
+                var proc = l;
+                var kill = UI.Btn(UI.T("Tutup proses", 11.5, UI.Bad, true), () => ConfirmAndKillLocker(proc),
+                    UI.Track, 6, new Thickness(9, 5, 9, 5));
                 DockPanel.SetDock(kill, Dock.Right);
                 row.Children.Add(kill);
 
@@ -213,19 +209,70 @@ public sealed class PortLockWindow : Window
         }));
     }
 
-    void UnlockAndDelete()
+    async void ConfirmAndKillLocker(PortLockTools.LockProc proc)
     {
-        if (string.IsNullOrWhiteSpace(_targetFile)) return;
+        if (PortLockTools.IsSystemProcess(proc.Pid, proc.Name))
+        {
+            MessageBox.Show(this, L.T("Proses sistem atau ZaxLet tidak boleh dimatikan"), L.T("Ditolak"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         var confirm = MessageBox.Show(this,
-            L.F("Matikan proses pengunci dan pindahkan \"{0}\" ke Recycle Bin?", Path.GetFileName(_targetFile)),
+            L.F("Matikan proses \"{0}\" (PID {1})?", proc.Name, proc.Pid),
             L.T("Konfirmasi"),
-            MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (confirm != MessageBoxResult.Yes) return;
 
-        var res = PortLockTools.UnlockAndDelete(_targetFile);
-        if (!res.Ok) MessageBox.Show(this, res.Msg, L.T("Gagal"), MessageBoxButton.OK, MessageBoxImage.Error);
+        _lockStatus.Foreground = UI.Dim;
+        _lockStatus.Text = L.F("Mematikan {0} (PID {1})…", proc.Name, proc.Pid);
+        var res = await Task.Run(() => PortLockTools.KillProcess(proc.Pid, proc.Name, proc.StartTimeUtc));
+        if (!res.Ok)
+        {
+            _lockStatus.Foreground = UI.Bad;
+            _lockStatus.Text = res.Msg;
+            MessageBox.Show(this, res.Msg, L.T("Gagal"), MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        else InspectFile(_targetFile);
+    }
+
+    async void UnlockAndDelete()
+    {
+        var path = _targetFile;
+        if (string.IsNullOrWhiteSpace(path)) return;
+
+        _lockStatus.Foreground = UI.Dim;
+        _lockStatus.Text = L.T("Memeriksa proses pengunci…");
+        var lockers = await Task.Run(() => PortLockTools.FindLockers(path));
+
+        var sys = lockers.FirstOrDefault(l => PortLockTools.IsSystemProcess(l.Pid, l.Name));
+        if (sys != null)
+        {
+            var msg = L.F("Proses sistem {0} (PID {1}) tidak boleh dimatikan", sys.Name, sys.Pid);
+            _lockStatus.Foreground = UI.Bad;
+            _lockStatus.Text = msg;
+            MessageBox.Show(this, msg, L.T("Ditolak"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        string prompt = lockers.Count > 0
+            ? L.F("Matikan proses pengunci ({0}) dan pindahkan \"{1}\" ke Recycle Bin?",
+                string.Join(", ", lockers.Select(l => $"{l.Name} (PID {l.Pid})")), Path.GetFileName(path))
+            : L.F("Pindahkan \"{0}\" ke Recycle Bin?", Path.GetFileName(path));
+        var confirm = MessageBox.Show(this, prompt, L.T("Konfirmasi"),
+            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (confirm != MessageBoxResult.Yes) return;
+
+        _lockStatus.Foreground = UI.Dim;
+        _lockStatus.Text = L.T("Melepas kunci dan menghapus…");
+        var res = await Task.Run(() => PortLockTools.UnlockAndDelete(path, lockers));
+        if (!res.Ok)
+        {
+            _lockStatus.Foreground = UI.Bad;
+            _lockStatus.Text = res.Msg;
+            MessageBox.Show(this, res.Msg, L.T("Gagal"), MessageBoxButton.OK, MessageBoxImage.Error);
+        }
         else
         {
+            _lockStatus.Foreground = UI.Dim;
             _lockStatus.Text = L.T(res.Msg);
             _lockList.Children.Clear();
         }
@@ -246,13 +293,9 @@ public sealed class PortLockWindow : Window
         foreach (var p in PortLockTools.FilterPorts(_ports, _portSearch.Text))
         {
             var row = new DockPanel();
-            var pid = p.Pid;
-            var kill = UI.Btn(UI.T("Matikan", 11.5, UI.Bad, true), () =>
-            {
-                var res = PortLockTools.KillProcess(pid);
-                if (!res.Ok) MessageBox.Show(this, res.Msg, L.T("Gagal"), MessageBoxButton.OK, MessageBoxImage.Error);
-                else RefreshPorts();
-            }, UI.Track, 6, new Thickness(9, 5, 9, 5));
+            var entry = p;
+            var kill = UI.Btn(UI.T("Matikan", 11.5, UI.Bad, true), () => ConfirmAndKillPort(entry),
+                UI.Track, 6, new Thickness(9, 5, 9, 5));
             DockPanel.SetDock(kill, Dock.Right);
             row.Children.Add(kill);
 
@@ -270,5 +313,23 @@ public sealed class PortLockWindow : Window
                 Child = row,
             });
         }
+    }
+
+    async void ConfirmAndKillPort(PortLockTools.PortEntry entry)
+    {
+        if (PortLockTools.IsSystemProcess(entry.Pid, entry.ProcessName))
+        {
+            MessageBox.Show(this, L.T("Proses sistem atau ZaxLet tidak boleh dimatikan"), L.T("Ditolak"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        var confirm = MessageBox.Show(this,
+            L.F("Matikan proses \"{0}\" (PID {1}) pada port {2}?", entry.ProcessName, entry.Pid, entry.Port),
+            L.T("Konfirmasi"),
+            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (confirm != MessageBoxResult.Yes) return;
+
+        var res = await Task.Run(() => PortLockTools.KillProcess(entry.Pid, entry.ProcessName, entry.StartTimeUtc));
+        if (!res.Ok) MessageBox.Show(this, res.Msg, L.T("Gagal"), MessageBoxButton.OK, MessageBoxImage.Error);
+        else RefreshPorts();
     }
 }

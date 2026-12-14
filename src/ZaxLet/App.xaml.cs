@@ -348,6 +348,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        CaptureService.StopRecordingOnExit();
         _tray?.Dispose();
         PlayLog.Flush();
         AppUsage.I.Flush();

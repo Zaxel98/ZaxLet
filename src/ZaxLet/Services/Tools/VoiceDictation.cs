@@ -166,20 +166,34 @@ public static class VoiceDictation
 
     static void StopAndTranscribe()
     {
-        byte[] pcmBytes;
+        IntPtr hwi;
+        IntPtr[] hdrPtrs;
+        GCHandle[] bufHandles;
+        MemoryStream pcm;
         lock (_lk)
         {
             if (!_recording) return;
             _recording = false;
             _busy = true;
-            var hwi = _hwi;
+            hwi = _hwi;
             _hwi = IntPtr.Zero;
+            hdrPtrs = _hdrPtrs;
+            _hdrPtrs = null;
+            bufHandles = _bufHandles;
+            _bufHandles = null;
+            pcm = _pcm;
+            _pcm = null;
+        }
+
+        // Stop/reset winmm outside _lk so an in-flight OnWaveIn callback cannot deadlock on _lk.
+        if (hwi != IntPtr.Zero)
+        {
             waveInStop(hwi);
             waveInReset(hwi);
             int hdrSize = Marshal.SizeOf<WaveHdr>();
-            if (_hdrPtrs != null)
+            if (hdrPtrs != null)
             {
-                foreach (var ptr in _hdrPtrs)
+                foreach (var ptr in hdrPtrs)
                 {
                     if (ptr == IntPtr.Zero) continue;
                     waveInUnprepareHeader(hwi, ptr, hdrSize);
@@ -187,15 +201,12 @@ public static class VoiceDictation
                 }
             }
             waveInClose(hwi);
-            if (_bufHandles != null)
-                foreach (var h in _bufHandles) if (h.IsAllocated) h.Free();
-            _hdrPtrs = null;
-            _bufHandles = null;
-            _cb = null;
-            pcmBytes = _pcm?.ToArray() ?? Array.Empty<byte>();
-            _pcm?.Dispose();
-            _pcm = null;
         }
+        if (bufHandles != null)
+            foreach (var h in bufHandles) if (h.IsAllocated) h.Free();
+        _cb = null;
+        var pcmBytes = pcm?.ToArray() ?? Array.Empty<byte>();
+        pcm?.Dispose();
 
         LiveActivity.Update("""{"id":"dictate","title":"Dikte suara","text":"Mentranskripsi…","ttl":120}""");
 
@@ -224,8 +235,22 @@ public static class VoiceDictation
                 psi.ArgumentList.Add("-nt");
                 psi.ArgumentList.Add("--no-prints");
                 using var p = Process.Start(psi);
-                var raw = p.StandardOutput.ReadToEnd();
-                p.WaitForExit(30000);
+                if (p == null)
+                {
+                    IslandWindow.Instance?.Alert(L.T("Gagal transkripsi suara"), 4, null, false);
+                    return;
+                }
+                var outTask = p.StandardOutput.ReadToEndAsync();
+                var errTask = p.StandardError.ReadToEndAsync();
+                if (!p.WaitForExit(30000))
+                {
+                    try { p.Kill(true); } catch { }
+                    p.WaitForExit(2000);
+                    IslandWindow.Instance?.Alert(L.T("Transkripsi suara habis waktu"), 4, null, false);
+                    return;
+                }
+                Task.WhenAll(outTask, errTask).Wait(2000);
+                var raw = outTask.IsCompletedSuccessfully ? outTask.Result : "";
                 var text = CleanTranscript(raw);
                 if (string.IsNullOrEmpty(text))
                 {

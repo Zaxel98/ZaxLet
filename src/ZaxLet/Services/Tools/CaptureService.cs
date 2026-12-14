@@ -21,6 +21,7 @@ public static class CaptureService
     const string AudioBitrate = "128k";
 
     static Process _rec;
+    static int _scrolling;
     public static bool Recording => _rec is { HasExited: false } || ScreenRecorder.Active;
     public static bool RecMic;
 
@@ -152,49 +153,70 @@ public static class CaptureService
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void mouse_event(uint dwFlags, int dx, int dy, int dwData, UIntPtr dwExtraInfo);
 
-    public static void ScrollArea() => HideAndCapture(() =>
+    public static void ScrollArea()
     {
-        UsageHook.Hit("capture:scroll");
-        var scr = Screen;
-        var shot = Grab(scr);
-        System.Drawing.Rectangle? picked = null;
-        try
+        if (System.Threading.Volatile.Read(ref _scrolling) != 0) return;
+        HideAndCapture(() =>
         {
-            var picker = new AreaPicker(shot);
-            picker.ShowDialog();
-            picked = picker.Result;
-        }
-        finally { shot.Dispose(); }
-        if (picked is not { } r || r.Height < 40) return;
-
-        var abs = new System.Drawing.Rectangle(scr.X + r.X, scr.Y + r.Y, r.Width, r.Height);
-        var frames = new System.Collections.Generic.List<SD.Bitmap>();
-        try
-        {
-            SetCursorPos(abs.Left + abs.Width / 2, abs.Top + abs.Height / 2);
-            System.Threading.Thread.Sleep(150);
-            frames.Add(Grab(abs));
-            ulong[] prevSig = ScrollStitch.RowSignatures(frames[0]);
-
-            for (int step = 0; step < 15; step++)
+            if (System.Threading.Interlocked.CompareExchange(ref _scrolling, 1, 0) != 0) return;
+            UsageHook.Hit("capture:scroll");
+            var scr = Screen;
+            var shot = Grab(scr);
+            System.Drawing.Rectangle? picked = null;
+            try
             {
-                if ((Native.GetAsyncKeyState(0x1B) & 0x8000) != 0) break;   // Esc stops scrolling early
-                mouse_event(0x0800, 0, 0, -360, UIntPtr.Zero);             // MOUSEEVENTF_WHEEL
-                System.Threading.Thread.Sleep(280);
-                var next = Grab(abs);
-                var nextSig = ScrollStitch.RowSignatures(next);
-                int ov = ScrollStitch.FindOverlap(prevSig, nextSig);
-                if (ov >= next.Height || ov == 0) { next.Dispose(); break; }
-                frames.Add(next);
-                prevSig = nextSig;
+                var picker = new AreaPicker(shot);
+                picker.ShowDialog();
+                picked = picker.Result;
             }
-            if (ScrollStitch.Stitch(frames) is { } stitched) Finish(stitched);
-        }
-        finally
-        {
-            foreach (var f in frames) f.Dispose();
-        }
-    });
+            finally { shot.Dispose(); }
+            if (picked is not { } r || r.Height < 40)
+            {
+                System.Threading.Interlocked.Exchange(ref _scrolling, 0);
+                return;
+            }
+
+            var abs = new System.Drawing.Rectangle(scr.X + r.X, scr.Y + r.Y, r.Width, r.Height);
+            _ = System.Threading.Tasks.Task.Run(() =>
+            {
+                var frames = new System.Collections.Generic.List<SD.Bitmap>();
+                try
+                {
+                    SetCursorPos(abs.Left + abs.Width / 2, abs.Top + abs.Height / 2);
+                    System.Threading.Thread.Sleep(150);
+                    frames.Add(Grab(abs));
+                    ulong[] prevSig = ScrollStitch.RowSignatures(frames[0]);
+
+                    for (int step = 0; step < 15; step++)
+                    {
+                        if ((Native.GetAsyncKeyState(0x1B) & 0x8000) != 0) break;   // Esc stops scrolling early
+                        mouse_event(0x0800, 0, 0, -360, UIntPtr.Zero);             // MOUSEEVENTF_WHEEL
+                        System.Threading.Thread.Sleep(280);
+                        var next = Grab(abs);
+                        var nextSig = ScrollStitch.RowSignatures(next);
+                        int ov = ScrollStitch.FindOverlap(prevSig, nextSig);
+                        if (ov >= next.Height || ov == 0) { next.Dispose(); break; }
+                        frames.Add(next);
+                        prevSig = nextSig;
+                    }
+                    if (ScrollStitch.Stitch(frames) is { } stitched)
+                    {
+                        var disp = Application.Current?.Dispatcher;
+                        if (disp != null && !disp.HasShutdownStarted)
+                            disp.BeginInvoke(() => { try { Finish(stitched); } catch (Exception ex) { App.Log(ex); stitched.Dispose(); } });
+                        else
+                            stitched.Dispose();
+                    }
+                }
+                catch (Exception ex) { App.Log(ex); }
+                finally
+                {
+                    foreach (var f in frames) f.Dispose();
+                    System.Threading.Interlocked.Exchange(ref _scrolling, 0);
+                }
+            });
+        });
+    }
 
     public static void ToggleRecord()
     {
@@ -234,6 +256,25 @@ public static class CaptureService
         return w >= 2 && h >= 2 ? new System.Drawing.Rectangle(x, y, w, h) : null;
     }
 
+    static void StopFfmpeg(Process p)
+    {
+        try
+        {
+            try
+            {
+                if (!p.HasExited)
+                {
+                    p.StandardInput.Write("q");
+                    p.StandardInput.Flush();
+                }
+            }
+            catch { }
+            if (!p.WaitForExit(FfmpegStopTimeoutMs)) p.Kill(true);
+        }
+        catch (Exception ex) { App.Log(ex); }
+        finally { p.Dispose(); }
+    }
+
     static async void StopRecord()
     {
         try
@@ -243,20 +284,28 @@ public static class CaptureService
             {
                 var p = _rec;
                 _rec = null;
-                await System.Threading.Tasks.Task.Run(() =>
-                {
-                    try
-                    {
-                        p.StandardInput.Write("q");
-                        p.StandardInput.Flush();
-                        if (!p.WaitForExit(FfmpegStopTimeoutMs)) p.Kill(true);
-                    }
-                    finally { p.Dispose(); }
-                });
+                await System.Threading.Tasks.Task.Run(() => StopFfmpeg(p));
             }
         }
         catch (Exception ex) { App.Log(ex); }
         IslandWindow.Instance?.Alert(L.T("Rekaman tersimpan di Videos\\ZaxLet"), 6);
+    }
+
+    public static void StopRecordingOnExit()
+    {
+        if (!Recording) return;
+        try
+        {
+            if (ScreenRecorder.Active)
+                System.Threading.Tasks.Task.Run(ScreenRecorder.StopAsync).Wait(FfmpegStopTimeoutMs + 2000);
+            else if (_rec != null)
+            {
+                var p = _rec;
+                _rec = null;
+                System.Threading.Tasks.Task.Run(() => StopFfmpeg(p)).Wait(FfmpegStopTimeoutMs + 1000);
+            }
+        }
+        catch (Exception ex) { App.Log(ex); }
     }
 
     /// <summary>The built-in recorder (video + microphone, no ffmpeg) goes first; ffmpeg is only the fallback when it is not supported or fails.</summary>

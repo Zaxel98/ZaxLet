@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 
@@ -71,8 +72,7 @@ public static class UpdateService
         try
         {
             if (!UpdateCheck.HostAllowed(rel.Url)) { Set(L.T("Alamat unduhan tidak diizinkan")); return; }
-            var work = Path.Combine(Path.GetTempPath(), "zaxlet-update-" + rel.Version);
-            if (Directory.Exists(work)) Directory.Delete(work, true);
+            var work = Path.Combine(Path.GetTempPath(), "zaxlet-update-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(work);
             var zip = Path.Combine(work, UpdateCheck.AssetName);
             Set(L.T("Mengunduh pembaruan…"));
@@ -86,39 +86,118 @@ public static class UpdateService
                 await resp.Content.CopyToAsync(fs);
             }
             if (!UpdateCheck.Verify(zip, rel.Sha256)) { File.Delete(zip); Set(L.T("File unduhan rusak (SHA-256 tidak cocok)")); return; }
+            byte[] sig;
             using (var h2 = Http())
             {
-                var sig = Convert.FromBase64String((await h2.GetStringAsync(rel.SigUrl)).Trim());
+                sig = Convert.FromBase64String((await h2.GetStringAsync(rel.SigUrl)).Trim());
                 if (!UpdateCheck.VerifySignature(zip, sig)) { File.Delete(zip); Set(L.T("Tanda tangan pembaruan tidak sah: dibatalkan")); return; }
             }
-            var src = Path.Combine(work, "files");
-            UpdateCheck.ExtractSafe(zip, src);
 
             var dst = AppContext.BaseDirectory.TrimEnd('\\');
             var exe = Path.Combine(dst, "ZaxLet.exe");
-            var script = Path.Combine(work, "apply.cmd");
             bool writable;   // install folders in Program Files etc. require admin to copy: request UAC, don't fail silently after ZaxLet exits
             try { var probe = Path.Combine(dst, ".zaxlet-write-test"); File.WriteAllText(probe, ""); File.Delete(probe); writable = true; }
             catch { writable = false; }
-            static string Bat(string p) => p.Replace("%", "%%");
-            // wait for ZaxLet to exit (max ~20 s), copy (robocopy retries while files are still locked), then reopen (via explorer.exe if elevated so ZaxLet doesn't run as Admin)
-            var launch = writable ? $"start \"\" \"{Bat(exe)}\" --updated\r\n" : $"explorer.exe \"{Bat(exe)}\"\r\n";
-            File.WriteAllText(script, "@echo off\r\n" +
-                "for /l %%i in (1,1,20) do (\r\n" +
-                "  tasklist /FI \"IMAGENAME eq ZaxLet.exe\" /NH | find /I \"ZaxLet.exe\" >nul || goto :go\r\n" +
-                "  timeout /t 1 /nobreak >nul\r\n" +
-                ")\r\n" +
-                ":go\r\n" +
-                $"robocopy \"{Bat(src)}\" \"{Bat(dst)}\" /E /R:10 /W:1 /NFL /NDL /NJH /NJS /NP >nul\r\n" +
-                launch);
             Set(L.T(writable ? "Memasang pembaruan…" : "Folder ZaxLet butuh izin admin untuk pembaruan: pilih Ya di jendela Windows."));
-            Process.Start(writable
-                ? new ProcessStartInfo("cmd.exe", $"/c \"{script}\"") { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = work }
-                : new ProcessStartInfo("cmd.exe", $"/c \"{script}\"") { Verb = "runas", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = work });
+            if (writable)
+            {
+                var src = Path.Combine(work, "files");
+                UpdateCheck.ExtractSafe(zip, src);
+                var script = Path.Combine(work, "apply.cmd");
+                static string Bat(string p) => p.Replace("%", "%%");
+                // wait for ZaxLet to exit (max ~20 s), copy (robocopy retries while files are still locked), then reopen
+                File.WriteAllText(script, "@echo off\r\n" +
+                    "for /l %%i in (1,1,20) do (\r\n" +
+                    "  tasklist /FI \"IMAGENAME eq ZaxLet.exe\" /NH | find /I \"ZaxLet.exe\" >nul || goto :go\r\n" +
+                    "  timeout /t 1 /nobreak >nul\r\n" +
+                    ")\r\n" +
+                    ":go\r\n" +
+                    $"robocopy \"{Bat(src)}\" \"{Bat(dst)}\" /E /R:10 /W:1 /NFL /NDL /NJH /NJS /NP >nul\r\n" +
+                    $"start \"\" \"{Bat(exe)}\" --updated\r\n");
+                Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"{script}\"") { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = work });
+            }
+            else
+            {
+                // Non-writable install: pass an inline script so nothing in %TEMP% is executed or trusted elevated; copy zip into dst and re-verify SHA-256 + signature before extracting.
+                var psExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
+                var cmd = BuildElevatedCommand(zip, work, dst, exe, Environment.ProcessId, rel.Sha256, Convert.ToBase64String(sig));
+                Process.Start(new ProcessStartInfo(psExe, $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {cmd}")
+                {
+                    Verb = "runas",
+                    UseShellExecute = true,
+                    WindowStyle = ProcessWindowStyle.Hidden,
+                    WorkingDirectory = dst,
+                });
+            }
             Application.Current.Dispatcher.Invoke(() => Application.Current.Shutdown());
         }
         catch (Exception ex) { App.Log(ex); Set(L.T("Pembaruan gagal: ") + ex.Message); }
         finally { Busy = false; Changed?.Invoke(); }
+    }
+
+    static string BuildElevatedCommand(string zipSrc, string workDir, string dst, string exe, int appPid, string expectedSha, string sigB64)
+    {
+        static string Q(string s) => "'" + s.Replace("'", "''") + "'";
+        var robocopy = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "robocopy.exe");
+        var explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+        var ps = $@"$ErrorActionPreference = 'Stop'
+$zipSrc = {Q(zipSrc)}
+$workDir = {Q(workDir)}
+$dst = {Q(dst)}
+$exe = {Q(exe)}
+$explorer = {Q(explorer)}
+$robocopy = {Q(robocopy)}
+$appPid = {appPid}
+$expectedSha = {Q(expectedSha)}
+$sigB64 = {Q(sigB64)}
+$pubB64 = {Q(UpdateCheck.PublicKeyB64)}
+$stage = Join-Path $dst ('.zaxlet-stage-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $stage -Force | Out-Null
+try {{
+  $stageZip = Join-Path $stage 'update.zip'
+  [System.IO.File]::Copy($zipSrc, $stageZip, $true)
+  $fs = [System.IO.File]::OpenRead($stageZip)
+  $shaAlg = [System.Security.Cryptography.SHA256]::Create()
+  $ec = $null; $key = $null
+  try {{
+    $sha = [System.BitConverter]::ToString($shaAlg.ComputeHash($fs)).Replace('-', '').ToLowerInvariant()
+    if ($sha -ne $expectedSha) {{ throw 'SHA-256 mismatch' }}
+    $fs.Position = 0
+    $key = [System.Security.Cryptography.CngKey]::Import([Convert]::FromBase64String($pubB64), [System.Security.Cryptography.CngKeyBlobFormat]::EccPublicBlob)
+    $ec = New-Object System.Security.Cryptography.ECDsaCng($key)
+    $ec.HashAlgorithm = [System.Security.Cryptography.CngAlgorithm]::Sha256
+    if (-not $ec.VerifyData($fs, [Convert]::FromBase64String($sigB64))) {{ throw 'Signature invalid' }}
+  }} finally {{
+    $fs.Dispose()
+    $shaAlg.Dispose()
+    if ($ec) {{ $ec.Dispose() }}
+    if ($key) {{ $key.Dispose() }}
+  }}
+  $stageFiles = Join-Path $stage 'files'
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $za = [System.IO.Compression.ZipFile]::OpenRead($stageZip)
+  try {{
+    $hasExe = $false
+    foreach ($e in $za.Entries) {{ if ($e.FullName -ieq 'ZaxLet.exe') {{ $hasExe = $true; break }} }}
+    if (-not $hasExe) {{ throw 'Missing ZaxLet.exe' }}
+    $root = [System.IO.Path]::GetFullPath($stageFiles).TrimEnd('\', '/') + '\'
+    foreach ($e in $za.Entries) {{
+      $t = [System.IO.Path]::GetFullPath((Join-Path $stageFiles $e.FullName))
+      if (-not $t.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)) {{ throw 'Unsafe zip entry' }}
+      if ($e.FullName.EndsWith('/') -or $e.FullName.EndsWith('\')) {{ [System.IO.Directory]::CreateDirectory($t) | Out-Null; continue }}
+      [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($t)) | Out-Null
+      [System.IO.Compression.ZipFileExtensions]::ExtractToFile($e, $t, $true)
+    }}
+  }} finally {{ $za.Dispose() }}
+  Wait-Process -Id $appPid -Timeout 20 -ErrorAction SilentlyContinue
+  & $robocopy $stageFiles $dst /E /R:10 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+  if ($LASTEXITCODE -ge 8) {{ throw ('robocopy failed: ' + $LASTEXITCODE) }}
+  if (Test-Path -LiteralPath $exe) {{ & $explorer $exe }}
+}} finally {{
+  Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath $workDir -Recurse -Force -ErrorAction SilentlyContinue
+}}";
+        return Convert.ToBase64String(Encoding.Unicode.GetBytes(ps));
     }
 
     /// <summary>Auto-check at most once every ±20 hours; if a new version exists, the pill offers an update (click to install).</summary>

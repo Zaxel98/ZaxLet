@@ -13,8 +13,13 @@ namespace ZaxLet;
 /// <summary>File lock finder (Windows Restart Manager) and listening TCP port inspector/killer.</summary>
 public static class PortLockTools
 {
-    public sealed record LockProc(int Pid, string Name, string AppName);
-    public sealed record PortEntry(int Port, string LocalAddr, int Pid, string ProcessName);
+    public sealed record LockProc(int Pid, string Name, string AppName, DateTime? StartTimeUtc = null);
+    public sealed record PortEntry(int Port, string LocalAddr, int Pid, string ProcessName, DateTime? StartTimeUtc = null);
+
+    static readonly HashSet<string> SystemProcessNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "idle", "system", "registry", "memcompression", "smss", "csrss", "wininit", "winlogon", "services", "lsass", "fontdrvhost", "dwm"
+    };
 
     const int RmSessionKeyLen = 32;
     const int ErrorMoreData = 234;
@@ -94,7 +99,8 @@ public static class PortLockTools
                     {
                         int pid = arr[i].Process.dwProcessId;
                         if (!seen.Add(pid)) continue;
-                        result.Add(new LockProc(pid, SafeProcName(pid), arr[i].strAppName ?? ""));
+                        var (name, startUtc) = SafeProcInfo(pid);
+                        result.Add(new LockProc(pid, name, arr[i].strAppName ?? "", startUtc));
                     }
                 }
             }
@@ -126,7 +132,8 @@ public static class PortLockTools
                 int pid = (int)row.dwOwningPid;
                 if (!seen.Add((port, pid))) continue;
                 var addr = new IPAddress(row.dwLocalAddr).ToString();
-                list.Add(new PortEntry(port, addr, pid, SafeProcName(pid)));
+                var (name, startUtc) = SafeProcInfo(pid);
+                list.Add(new PortEntry(port, addr, pid, name, startUtc));
             }
         }
         finally { Marshal.FreeHGlobal(buf); }
@@ -144,20 +151,42 @@ public static class PortLockTools
             || x.Pid.ToString().Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
-    public static (bool Ok, string Msg) KillProcess(int pid)
+    public static bool IsSystemProcess(int pid, string name = null)
     {
-        if (pid <= 4 || pid == Environment.ProcessId)
+        if (pid <= 4 || pid == Environment.ProcessId) return true;
+        if (string.IsNullOrWhiteSpace(name)) return false;
+        var clean = Path.GetFileNameWithoutExtension(name.Trim());
+        return SystemProcessNames.Contains(clean);
+    }
+
+    public static (bool Ok, string Msg) KillProcess(int pid, string expectedName = null, DateTime? expectedStartTimeUtc = null)
+    {
+        if (IsSystemProcess(pid, expectedName))
             return (false, "Proses sistem atau ZaxLet tidak boleh dimatikan");
         try
         {
             using var p = Process.GetProcessById(pid);
-            p.Kill(true);
-            p.WaitForExit(2000);
-            return (true, $"Proses {pid} dimatikan");
-        }
-        catch (Exception ex) when (ex is Win32Exception or UnauthorizedAccessException)
-        {
+            if (IsSystemProcess(pid, p.ProcessName))
+                return (false, "Proses sistem atau ZaxLet tidak boleh dimatikan");
+            if (!string.IsNullOrWhiteSpace(expectedName)
+                && !string.Equals(p.ProcessName, expectedName, StringComparison.OrdinalIgnoreCase))
+                return (false, $"PID {pid} sekarang dipakai proses lain ({p.ProcessName}), daftar sudah usang");
+            if (expectedStartTimeUtc.HasValue)
+            {
+                try
+                {
+                    if (Math.Abs((p.StartTime.ToUniversalTime() - expectedStartTimeUtc.Value).TotalSeconds) > 1)
+                        return (false, $"PID {pid} sekarang dipakai proses lain ({p.ProcessName}), daftar sudah usang");
+                }
+                catch { /* StartTime may be denied for elevated processes; name check still applies */ }
+            }
             try
+            {
+                p.Kill(true);
+                p.WaitForExit(2000);
+                return (true, $"Proses {p.ProcessName} (PID {pid}) dimatikan");
+            }
+            catch (Exception ex) when (ex is Win32Exception or UnauthorizedAccessException)
             {
                 using var elev = Process.Start(new ProcessStartInfo("taskkill", $"/F /T /PID {pid}")
                 {
@@ -166,29 +195,35 @@ public static class PortLockTools
                     WindowStyle = ProcessWindowStyle.Hidden,
                 });
                 elev?.WaitForExit(5000);
-                return elev?.ExitCode == 0 ? (true, $"Proses {pid} dimatikan (Admin)") : (false, "Gagal mematikan proses");
+                return elev?.ExitCode == 0 ? (true, $"Proses {p.ProcessName} (PID {pid}) dimatikan (Admin)") : (false, "Gagal mematikan proses");
             }
-            catch (Exception uacEx) { return (false, uacEx.Message); }
         }
+        catch (ArgumentException) { return (false, $"Proses {pid} sudah tidak berjalan"); }
         catch (Exception ex) { return (false, ex.Message); }
     }
 
-    public static (bool Ok, string Msg) UnlockAndDelete(string path)
+    public static (bool Ok, string Msg) UnlockAndDelete(string path, IReadOnlyList<LockProc> confirmedLockers = null)
     {
-        var lockers = FindLockers(path);
+        var lockers = confirmedLockers ?? Array.Empty<LockProc>();
         foreach (var l in lockers)
         {
-            var res = KillProcess(l.Pid);
+            var res = KillProcess(l.Pid, l.Name, l.StartTimeUtc);
             if (!res.Ok) return res;
         }
         if (lockers.Count > 0) Thread.Sleep(250);
         return DiskAnalyzer.DeleteToRecycleBin(path);
     }
 
-    static string SafeProcName(int pid)
+    static (string Name, DateTime? StartTimeUtc) SafeProcInfo(int pid)
     {
-        if (pid <= 0) return "System";
-        try { using var p = Process.GetProcessById(pid); return p.ProcessName; }
-        catch { return "PID " + pid; }
+        if (pid <= 0) return ("System", null);
+        try
+        {
+            using var p = Process.GetProcessById(pid);
+            DateTime? start = null;
+            try { start = p.StartTime.ToUniversalTime(); } catch { }
+            return (p.ProcessName, start);
+        }
+        catch { return ("PID " + pid, null); }
     }
 }

@@ -1,19 +1,23 @@
 using System;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
+using System.Net;
 using System.Net.Http;
-using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace ZaxLet;
 
 /// <summary>
 /// Optional uBlock Origin Lite (MV3) browser extension for WebView2 (YouTube and Spotify windows).
-/// Downloaded on user request from uBlockOrigin/uBOL-home releases into %LOCALAPPDATA%\ZaxLet\addons\ublock.
+/// Downloaded on user request from a pinned uBlockOrigin/uBOL-home release into %LOCALAPPDATA%\ZaxLet\addons\ublock.
 /// </summary>
 public static class UBlockPack
 {
-    const string LatestApi = "https://api.github.com/repos/uBlockOrigin/uBOL-home/releases/latest";
+    const string Url = "https://github.com/uBlockOrigin/uBOL-home/releases/download/2026.1210.1510/uBOLite_2026.1210.1510.edge.zip";
+    // Pinned from the GitHub release asset digest (2026.1210.1510).
+    const string Sha256 = "0ee8c11adb8879475ef8838cc26b7ed1094a99436b778cf5d30761c8096051a4";
+    static readonly string[] AllowedHosts = { "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com" };
 
     public static string Dir => Path.Combine(Settings.Dir, "addons", "ublock");
     static string Marker => Dir + ".remove";
@@ -25,10 +29,13 @@ public static class UBlockPack
 
     public static bool Installed => !File.Exists(Marker) && FindManifestDir(Dir) != null;
 
+    static bool IsAllowedHost(Uri uri) => uri != null && uri.Scheme == Uri.UriSchemeHttps
+        && AllowedHosts.Any(h => uri.Host.Equals(h, StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith("." + h, StringComparison.OrdinalIgnoreCase));
+
     public static async Task DownloadAsync(Action progress)
     {
         if (System.Threading.Interlocked.Exchange(ref _busy, 1) != 0) return;
-        var tmp = Path.Combine(Path.GetTempPath(), "zaxlet-ublock.zip");
+        var tmp = PackHash.TempFile(".zip");
         var stage = Dir + ".new";
         try
         {
@@ -39,31 +46,31 @@ public static class UBlockPack
                 Directory.Delete(Dir, true);
             }
 
-            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+            using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMinutes(3) };
             http.DefaultRequestHeaders.UserAgent.ParseAdd("ZaxLet/1.5");
-            Status = L.T("Mencari rilis uBlock..."); progress();
-            using var relDoc = JsonDocument.Parse(await http.GetStringAsync(LatestApi));
-            string assetUrl = null, fallbackUrl = null;
-            if (relDoc.RootElement.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var a in assets.EnumerateArray())
-                {
-                    var name = a.TryGetProperty("name", out var nm) ? nm.GetString() ?? "" : "";
-                    if (!a.TryGetProperty("browser_download_url", out var dl) || dl.ValueKind != JsonValueKind.String) continue;
-                    if (name.EndsWith(".edge.zip", StringComparison.OrdinalIgnoreCase)) { assetUrl = dl.GetString(); break; }
-                    if (fallbackUrl == null && (name.EndsWith(".chromium.zip", StringComparison.OrdinalIgnoreCase)
-                        || name.EndsWith(".chromium.mv3.zip", StringComparison.OrdinalIgnoreCase)))
-                        fallbackUrl = dl.GetString();
-                }
-            }
-            assetUrl ??= fallbackUrl;
-            if (string.IsNullOrEmpty(assetUrl) || !Uri.TryCreate(assetUrl, UriKind.Absolute, out var au) || au.Scheme != Uri.UriSchemeHttps
-                || (!au.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) && !au.Host.EndsWith(".githubusercontent.com", StringComparison.OrdinalIgnoreCase)))
-                throw new InvalidDataException(L.T("Paket uBlock Origin Lite tidak ditemukan di rilis terbaru."));
+            Status = L.T("Mengunduh uBlock…"); progress();
 
-            using (var resp = await http.GetAsync(assetUrl, HttpCompletionOption.ResponseHeadersRead))
+            var cur = new Uri(Url);
+            HttpResponseMessage resp = null;
+            try
             {
+                for (int hop = 0; hop < 5; hop++)
+                {
+                    if (!IsAllowedHost(cur)) throw new InvalidDataException(L.T("Host unduhan tidak diizinkan."));
+                    resp = await http.GetAsync(cur, HttpCompletionOption.ResponseHeadersRead);
+                    if ((int)resp.StatusCode is 301 or 302 or 303 or 307 or 308 && resp.Headers.Location is { } next)
+                    {
+                        cur = next.IsAbsoluteUri ? next : new Uri(cur, next);
+                        resp.Dispose();
+                        resp = null;
+                        continue;
+                    }
+                    break;
+                }
+                if (resp == null) throw new InvalidDataException(L.T("Terlalu banyak pengalihan saat mengunduh uBlock."));
                 resp.EnsureSuccessStatusCode();
+                if (!IsAllowedHost(resp.RequestMessage?.RequestUri))
+                    throw new InvalidDataException(L.T("Host unduhan tidak diizinkan."));
                 long total = resp.Content.Headers.ContentLength ?? 0, got = 0;
                 int last = -1;
                 using var s = await resp.Content.ReadAsStreamAsync();
@@ -76,6 +83,9 @@ public static class UBlockPack
                     if (pct != last) { last = pct; Status = L.F("Mengunduh uBlock… {0}%", pct); progress(); }
                 }
             }
+            finally { resp?.Dispose(); }
+
+            PackHash.Verify(tmp, Sha256);
 
             Status = L.T("Memasang uBlock…"); progress();
             if (Directory.Exists(stage)) Directory.Delete(stage, true);
