@@ -1246,6 +1246,7 @@ public static class Strings
         ["Tampilkan/sembunyikan panel detail"] = "Show/hide details panel",
         ["Cari jendela (tahan dan seret ke jendela target)"] = "Find window (press and drag to target window)",
         ["Menu lainnya"] = "More menu",
+        ["Layar peringatan suhu 90 °C"] = "90 °C overheat screen", ["Efek merah 3 detik di seluruh layar saat CPU atau GPU mencapai 90 °C; bawaannya mati"] = "A red full-screen effect for 3 seconds when the CPU or GPU reaches 90 °C; off by default",
         ["Jalankan tugas baru"] = "Run new task",
         ["Segarkan sekarang"] = "Refresh now",
         ["Selalu di atas"] = "Always on top",

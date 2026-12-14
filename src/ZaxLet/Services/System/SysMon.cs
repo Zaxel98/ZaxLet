@@ -19,6 +19,7 @@ namespace ZaxLet;
 public sealed class SysMon
 {
     public double Cpu;
+    public double[] Cores = Array.Empty<double>();   // load of each logical processor, 0..1
     public double MemUsedGb, MemTotalGb, MemPct;
     public double NetDownKb, NetUpKb;
     public double BatPct = -1; public bool Charging; public string BatLeft = "";
@@ -66,13 +67,16 @@ public sealed class SysMon
             if (_prev != null)
             {
                 double busy = 0, all = 0;
+                var cores = new double[n];
                 for (int i = 0; i < n; i++)
                 {
                     double idle = cur[i].Idle - _prev[i].Idle;
                     double total = (cur[i].Kernel + cur[i].User) - (_prev[i].Kernel + _prev[i].User); // Kernel already includes Idle
                     busy += total - idle; all += total;
+                    cores[i] = total > 0 ? Math.Clamp((total - idle) / total, 0, 1) : 0;
                 }
                 Cpu = all > 0 ? Math.Clamp(busy / all, 0, 1) : 0;
+                Cores = cores;
             }
             _prev = cur;
         }

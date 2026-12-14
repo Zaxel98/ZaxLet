@@ -32,6 +32,15 @@ public static class UiTest
             using var fs = File.Create(Path.Combine(dir, name + ".png")); enc.Save(fs);
         }
 
+        foreach (var at in new[] { 0.5, 1.1, 10 })   // 0.5 and 1.1: parts still popping in
+        {
+            var hud = new OverheatHud { Time = at };
+            for (int i = 0; i < 24; i++)   // made-up readings, only for this picture
+                hud.Push(new HudData(0.3 + 0.02 * i, 92, 0.6 - 0.02 * i, 74, 41, 0.63, 900 + 40 * i, 120, 0.8,
+                    Enumerable.Range(0, 16).Select(c => c % 3 == 0 ? 0.8 : 0.25).ToArray(), new[] { ("chrome", 900L), ("code", 600L), ("zaxlet", 200L) }));
+            Shot(hud, at == 10 ? "overheat" : $"overheat-{at * 1000:0}ms", 1600, 1000);
+        }
+
         foreach (var adv in new[] { false, true })
         {
             Settings.Cur.Advanced = adv;

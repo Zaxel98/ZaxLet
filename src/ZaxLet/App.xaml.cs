@@ -67,6 +67,7 @@ public partial class App : Application
         // `ZaxLet.exe --tab=prayer` opens and holds the pill on a single tab (used for visual testing)
         foreach (var a in e.Args)
         {
+            if (a == "--overheat") After(2, OverheatWindow.Flash);   // preview of the 90 °C screen without heating anything (real readings)
             if (a.StartsWith("--tab=")) { Settings.Cur.LastTab = a[6..]; w.OpenNow(); w.KeepOpen(true); }
             else if (a == "--shot") CaptureService.Full();
             else if (a.StartsWith("--taskmgr")) TaskManagerWindow.OpenTab(a.Length > 10 ? a[10..] : "Proses");   // --taskmgr=Performa (visual testing)

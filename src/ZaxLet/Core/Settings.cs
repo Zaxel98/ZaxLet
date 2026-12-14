@@ -42,6 +42,7 @@ public sealed class Settings
     public string Accent { get; set; } = "teal";
     public string ClockStyle { get; set; } = "colon";         // dot (17.52) | colon (17:52) | 12h
     public bool ClockSeconds { get; set; }
+    public bool OverheatHud { get; set; }                       // full-screen 90 °C warning, off until the user turns it on
     public List<string> HiddenTabs { get; set; } = new();
     public string LastTab { get; set; } = "music";
     public string OpenTab { get; set; } = "last";                // tab opened first: last (last used) or tab key

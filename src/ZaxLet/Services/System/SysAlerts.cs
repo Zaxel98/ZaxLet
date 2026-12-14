@@ -6,7 +6,7 @@ using WF = System.Windows.Forms;
 namespace ZaxLet;
 
 /// <summary>
-/// Gentle pill alerts for high CPU/GPU temperature (> 90 °C), low laptop battery (<= 15%), and full battery (100%).
+/// Gentle pill alerts for high CPU/GPU temperature (>= 90 °C, with the full-screen HUD), low laptop battery (<= 15%), and full battery (100%).
 /// Uses hysteresis so each episode only alerts once until conditions return to safe levels.
 /// </summary>
 public sealed class SysAlerts
@@ -17,6 +17,7 @@ public sealed class SysAlerts
     const int BatLowResetPct = 25;
     const int BatFullPct = 100;
     const double IntervalSec = 30;
+    const double HudIntervalSec = 10;   // a hot spike shorter than this can be missed
     const double SaverIntervalSec = 90;
     const double AlertSec = 8;
 
@@ -34,7 +35,7 @@ public sealed class SysAlerts
 
     async Task TickAsync()
     {
-        var iv = TimeSpan.FromSeconds(PowerSaver.On ? SaverIntervalSec : IntervalSec);
+        var iv = TimeSpan.FromSeconds(PowerSaver.On ? SaverIntervalSec : Settings.Cur.OverheatHud ? HudIntervalSec : IntervalSec);
         if (_t.Interval != iv) _t.Interval = iv;
         if (_busy) return;
         _busy = true;
@@ -42,26 +43,27 @@ public sealed class SysAlerts
         {
             CheckBattery();
             await _mon.SampleTempsAsync();
-            CheckTemp(_mon.CpuTemp, ref _cpuHot, "Suhu CPU tinggi: {0:0}°C");
-            CheckTemp(_mon.GpuTemp, ref _gpuHot, "Suhu GPU tinggi: {0:0}°C");
+            bool cpu = CheckTemp(_mon.CpuTemp, ref _cpuHot, "Suhu CPU tinggi: {0:0}°C");
+            bool gpu = CheckTemp(_mon.GpuTemp, ref _gpuHot, "Suhu GPU tinggi: {0:0}°C");
+            if ((cpu || gpu) && Settings.Cur.OverheatHud) Ui(OverheatWindow.Flash);
         }
         catch (Exception ex) { App.Log(ex); }
         finally { _busy = false; }
     }
 
-    static void CheckTemp(double? temp, ref bool active, string fmt)
+    /// <summary>True once per hot episode: it has to cool below the reset temperature before it counts again.</summary>
+    static bool CheckTemp(double? temp, ref bool active, string fmt)
     {
-        if (temp is not { } c) return;
-        if (c > TempHighC)
+        if (temp is not { } c) return false;
+        if (c >= TempHighC)
         {
-            if (active) return;
+            if (active) return false;
             active = true;
             Ui(() => IslandWindow.Instance?.Alert(L.F(fmt, c), AlertSec));
+            return true;
         }
-        else if (c < TempResetC)
-        {
-            active = false;
-        }
+        if (c < TempResetC) active = false;
+        return false;
     }
 
     void CheckBattery()
