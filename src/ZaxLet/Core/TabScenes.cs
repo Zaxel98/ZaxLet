@@ -75,8 +75,10 @@ static class TabScenes
                 for (int i = 0; i < 20; i++) Pine(dc, near, 4 + i * 28, H, 30 + i * 11 % 22);
                 break;
             case "ctrl":
-                for (int i = 0, x = 0; x < W; i++, x += 28 + i * 13 % 17) dc.DrawRectangle(Solid(far), null, new Rect(x, 176 - i * 29 % 46, 24, H));
-                for (int i = 0, x = 12; x < W; i++, x += 40 + i * 7 % 19) dc.DrawRectangle(Solid(near), null, new Rect(x, 192 - i * 17 % 28, 34, H));
+                for (int i = 0, x = 0; x < W; i++, x += 28 + i * 13 % 17)
+                    dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(28, c.R, c.G, c.B)), null, new Rect(x, 182 - i * 23 % 34, 20, H));
+                for (int i = 0, x = 12; x < W; i++, x += 40 + i * 7 % 19)
+                    dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(18, c.R, c.G, c.B)), null, new Rect(x, 192 - i * 13 % 18, 28, H));
                 break;
             case "shelf":
                 Disc(dc, c, 70, 110, 142, 24);

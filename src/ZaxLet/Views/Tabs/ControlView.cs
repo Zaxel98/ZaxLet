@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -66,14 +68,21 @@ public sealed class ControlView : TabView
     readonly StackPanel _netInfo = new();
     readonly StackPanel _netDnsBtns = new();
     readonly TextBlock _netStatus = UI.T("", 11, UI.Dim);
+    readonly Dictionary<string, (bool Ok, int LatencyMs)> _probeCache = new();
+    readonly Dictionary<string, TextBlock> _probeLabels = new();
     Border _tabAudio, _tabNet;
     string _mode = "audio";
     readonly DispatcherTimer _t = new() { Interval = TimeSpan.FromMilliseconds(1500) };
     readonly List<RowUI> _rowUIs = new();
     List<AudioOutput.Device> _lastDevs;
     List<AppMixer.Row> _lastRows;
+    NetDns.NetState _lastNetState;
     AppMixer.DragHandle _dragHandle;
+    CancellationTokenSource _probeCts;
+    DateTime _lastProbeUtc = DateTime.MinValue;
     bool _drag;
+    bool _visible;
+    bool _netApplying;
 
     public ControlView()
     {
@@ -105,15 +114,16 @@ public sealed class ControlView : TabView
 
         var netLeft = UI.Rows(0, -1);
         netLeft.Margin = new Thickness(0, 0, 14, 0);
-        netLeft.Children.Add(UI.T("Jaringan aktif", 13, null, true));
-        netLeft.Children.Add(_netInfo.At(1));
+        netLeft.Children.Add(UI.T("Jaringan aktif", 12.5, null, true));
+        netLeft.Children.Add(UI.Fade(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Content = _netInfo, Margin = new Thickness(0, 4, 0, 0) }).At(1));
         var netRight = UI.Rows(0, 0, -1);
-        netRight.Children.Add(UI.T("Ganti DNS cepat", 13, null, true));
+        netRight.Children.Add(UI.T("Ganti DNS cepat", 12.5, null, true));
         _netStatus.Margin = new Thickness(0, 2, 0, 6);
+        _netStatus.TextTrimming = TextTrimming.CharacterEllipsis;
         netRight.Children.Add(_netStatus.At(1));
         netRight.Children.Add(_netDnsBtns.At(2));
-        _netPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.2, GridUnitType.Star) });
-        _netPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.8, GridUnitType.Star) });
+        _netPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.15, GridUnitType.Star) });
+        _netPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.85, GridUnitType.Star) });
         _netPanel.Children.Add(netLeft.At(0, 0));
         _netPanel.Children.Add(netRight.At(0, 1));
 
@@ -133,7 +143,7 @@ public sealed class ControlView : TabView
         {
             if (_drag) return;
             if (_mode == "audio") { RenderDevices(); Render(); }
-            else RenderNet();
+            else { RenderNet(); StartProbeIfNeeded(false); }
         };   // periodic refresh: devices or apps appear/disappear, volume/default changed from elsewhere
     }
 
@@ -147,31 +157,44 @@ public sealed class ControlView : TabView
         _tabNet.Background = net ? UI.CardOn : UI.Card;
         ((TextBlock)_tabAudio.Child).Foreground = net ? UI.Dim : UI.Fg;
         ((TextBlock)_tabNet.Child).Foreground = net ? UI.Fg : UI.Dim;
-        if (net) RenderNet(); else { RenderDevices(); Render(); }
+        if (net) { RenderNet(force: true); StartProbeIfNeeded(true); }
+        else { CancelProbe(); RenderDevices(); Render(); }
     }
 
-    void RenderNet()
+    void RenderNet(bool force = false)
     {
         var st = NetDns.Read();
+        if (!force && st == _lastNetState && _netInfo.Children.Count > 0 && _netDnsBtns.Children.Count > 0)
+            return;
+        _lastNetState = st;
+
         _netInfo.Children.Clear();
         _netDnsBtns.Children.Clear();
+        _probeLabels.Clear();
+
         void InfoRow(string k, string v, bool copy = false)
         {
             if (string.IsNullOrEmpty(v)) return;
-            var sp = new StackPanel { Margin = new Thickness(0, 5, 0, 0) };
-            sp.Children.Add(UI.T(k, 10.5, UI.Dim));
+            var row = UI.Cols(72, -1);
+            row.Margin = new Thickness(0, 0, 0, 5);
+            row.Children.Add(UI.T(k, 10.5, UI.Dim));
             if (copy)
             {
-                var vt = UI.T(v, 12.5, UI.Fg, true);
-                var b = UI.Btn(vt, () => { try { Clipboard.SetText(v); vt.Text = L.T("Disalin ✓"); } catch { } }, UI.Card, 8, new Thickness(8, 3, 8, 3));
+                var vt = UI.T(v, 11.5, UI.Fg, true);
+                var b = UI.Btn(vt, () => { try { Clipboard.SetText(v); vt.Text = L.T("Disalin ✓"); } catch { } }, UI.Card, 7, new Thickness(7, 2, 7, 2));
                 b.HorizontalAlignment = HorizontalAlignment.Left;
-                b.Margin = new Thickness(0, 2, 0, 0);
                 b.ToolTip = L.T("Klik untuk salin");
-                sp.Children.Add(b);
+                row.Children.Add(b.At(0, 1));
             }
-            else sp.Children.Add(UI.T(v, 12.5, UI.Fg, true));
-            _netInfo.Children.Add(sp);
+            else
+            {
+                var vt = UI.T(v, 11.5, UI.Fg, true);
+                vt.ToolTip = v;
+                row.Children.Add(vt.At(0, 1));
+            }
+            _netInfo.Children.Add(row);
         }
+
         if (string.IsNullOrEmpty(st.Adapter))
             _netInfo.Children.Add(UI.T("Tidak ada jaringan aktif.", 12, UI.Dim));
         else
@@ -181,35 +204,175 @@ public sealed class ControlView : TabView
             InfoRow("IP Tailscale", st.TailscaleIp, true);
             InfoRow("DNS Saat Ini", st.DnsText);
         }
-        var wrap = new WrapPanel();
+
+        var presetGrid = UI.Cols(-1, -1, -1);
+        presetGrid.Margin = new Thickness(0, 0, 0, 6);
+        int col = 0;
         foreach (var (lbl, p1, p2) in NetDns.Presets)
         {
+            if (string.IsNullOrEmpty(p1)) continue;
             var (label, a, b) = (lbl, p1, p2);
-            bool active = string.IsNullOrEmpty(a) ? st.DnsText.StartsWith("DHCP") : st.DnsText.StartsWith(a);
-            var btn = UI.Btn(UI.T(label, 12, active ? UI.Fg : UI.Dim, active), () =>
+            bool active = !st.IsDhcp && string.Equals(st.PrimaryDns, a, StringComparison.OrdinalIgnoreCase);
+
+            var card = new StackPanel();
+            var top = UI.Cols(-1, 0);
+            top.Children.Add(UI.T(label, 11.5, active ? UI.Fg : UI.Dim, active));
+            if (active)
             {
-                if (string.IsNullOrEmpty(st.Adapter)) return;
-                _netStatus.Text = NetDns.ApplyDns(st.Adapter, a, b) ? L.F("Menerapkan DNS {0}…", label) : L.T("Gagal menerapkan DNS");
-            }, active ? UI.AccentBg : UI.Card, 10, new Thickness(11, 6, 11, 6));
-            btn.Margin = new Thickness(0, 0, 6, 6);
-            wrap.Children.Add(btn);
+                var mark = UI.Icon("\uE73E", 10, UI.Accent);
+                mark.Margin = new Thickness(4, 0, 0, 0);
+                top.Children.Add(mark.At(0, 1));
+            }
+            card.Children.Add(top);
+            card.Children.Add(UI.T(a, 10, UI.Dim));
+            var probe = UI.T("", 10, UI.Dim);
+            probe.Margin = new Thickness(0, 2, 0, 0);
+            UpdateProbeLabel(probe, a);
+            _probeLabels[a] = probe;
+            card.Children.Add(probe);
+
+            var btn = UI.Btn(card, () => _ = ApplyDnsAction(label, a, b), active ? UI.AccentBg : UI.Card, 8, new Thickness(8, 5, 8, 5));
+            btn.Margin = new Thickness(col > 0 ? 5 : 0, 0, 0, 0);
+            presetGrid.Children.Add(btn.At(0, col));
+            col++;
         }
-        var flush = UI.Btn(UI.T("Flush DNS", 12, UI.Dim), () => { NetDns.FlushDns(); _netStatus.Text = L.T("Cache DNS dibersihkan ✓"); }, UI.Card, 10, new Thickness(11, 6, 11, 6));
-        flush.Margin = new Thickness(0, 0, 6, 6);
-        wrap.Children.Add(flush);
-        _netDnsBtns.Children.Add(wrap);
+        _netDnsBtns.Children.Add(presetGrid);
+
+        var actions = new StackPanel { Orientation = Orientation.Horizontal };
+        bool dhcpActive = st.IsDhcp && !string.IsNullOrEmpty(st.Adapter);
+        var dhcpInner = new StackPanel { Orientation = Orientation.Horizontal };
+        if (dhcpActive)
+        {
+            var mark = UI.Icon("\uE73E", 10, UI.Accent);
+            mark.Margin = new Thickness(0, 0, 5, 0);
+            dhcpInner.Children.Add(mark);
+        }
+        dhcpInner.Children.Add(UI.T("Otomatis (DHCP)", 11.5, dhcpActive ? UI.Fg : UI.Dim, dhcpActive));
+        var dhcpBtn = UI.Btn(dhcpInner, () => _ = ApplyDnsAction(L.T("Otomatis (DHCP)"), "", ""), dhcpActive ? UI.AccentBg : UI.Card, 8, new Thickness(10, 5, 10, 5));
+        dhcpBtn.ToolTip = L.T("Kembalikan pengaturan DNS otomatis dari router (DHCP)");
+        actions.Children.Add(dhcpBtn);
+
+        var flushBtn = UI.Btn(UI.T("Flush DNS", 11.5, UI.Dim), () => _ = FlushDnsAction(), UI.Card, 8, new Thickness(10, 5, 10, 5));
+        flushBtn.Margin = new Thickness(6, 0, 0, 0);
+        actions.Children.Add(flushBtn);
+
+        _netDnsBtns.Children.Add(actions);
+    }
+
+    void UpdateProbeLabel(TextBlock tb, string ip)
+    {
+        if (_probeCache.TryGetValue(ip, out var res))
+        {
+            tb.Foreground = res.Ok ? UI.Good : UI.Bad;
+            tb.Text = res.Ok ? $"● {res.LatencyMs} ms" : L.T("● Tidak merespons");
+        }
+        else
+        {
+            tb.Foreground = UI.Dim;
+            tb.Text = L.T("Memeriksa…");
+        }
+    }
+
+    void CancelProbe()
+    {
+        _probeCts?.Cancel();
+        _probeCts?.Dispose();
+        _probeCts = null;
+    }
+
+    void StartProbeIfNeeded(bool force)
+    {
+        if (!_visible || _mode != "net") return;
+        if (!force && (DateTime.UtcNow - _lastProbeUtc).TotalSeconds < 10) return;
+
+        CancelProbe();
+        _lastProbeUtc = DateTime.UtcNow;
+        var cts = _probeCts = new CancellationTokenSource();
+        var ct = cts.Token;
+
+        foreach (var (_, p1, _) in NetDns.Presets)
+        {
+            if (string.IsNullOrEmpty(p1)) continue;
+            string ip = p1;
+            _ = Task.Run(async () =>
+            {
+                var res = await NetDns.ProbeDnsAsync(ip, 1500, ct).ConfigureAwait(false);
+                if (ct.IsCancellationRequested) return;
+                _ = Dispatcher.BeginInvoke(() =>
+                {
+                    if (ct.IsCancellationRequested || !_visible || _mode != "net") return;
+                    _probeCache[ip] = res;
+                    if (_probeLabels.TryGetValue(ip, out var tb))
+                        UpdateProbeLabel(tb, ip);
+                });
+            }, ct);
+        }
+    }
+
+    async Task ApplyDnsAction(string label, string p1, string p2)
+    {
+        if (_netApplying) return;
+        var st = NetDns.Read();
+        if (string.IsNullOrEmpty(st.Adapter))
+        {
+            _netStatus.Foreground = UI.Bad;
+            _netStatus.Text = L.T("Tidak ada jaringan aktif.");
+            _netStatus.ToolTip = _netStatus.Text;
+            return;
+        }
+
+        _netApplying = true;
+        _netStatus.Foreground = UI.Dim;
+        _netStatus.Text = string.IsNullOrEmpty(p1)
+            ? L.T("Mengembalikan DNS otomatis (DHCP)…")
+            : L.F("Menerapkan DNS {0}…", label);
+        _netStatus.ToolTip = _netStatus.Text;
+
+        var res = await NetDns.ApplyDnsAsync(st.Adapter, p1, p2);
+        _netApplying = false;
+
+        _netStatus.Foreground = res.Ok ? UI.Good : UI.Bad;
+        _netStatus.Text = res.Message;
+        _netStatus.ToolTip = res.Message;
+        RenderNet(force: true);
+        if (_visible && _mode == "net") StartProbeIfNeeded(true);
+    }
+
+    async Task FlushDnsAction()
+    {
+        if (_netApplying) return;
+        _netApplying = true;
+        _netStatus.Foreground = UI.Dim;
+        _netStatus.Text = L.T("Membersihkan cache DNS…");
+        _netStatus.ToolTip = _netStatus.Text;
+
+        var res = await NetDns.FlushDnsAsync();
+        _netApplying = false;
+
+        _netStatus.Foreground = res.Ok ? UI.Good : UI.Bad;
+        _netStatus.Text = res.Message;
+        _netStatus.ToolTip = res.Message;
     }
 
     public override void OnShow()
     {
+        _visible = true;
         _devErr.Text = "";
         _devErr.Visibility = Visibility.Collapsed;
         _lastDevs = null;
-        RenderDevices();
-        Render();
+        if (_mode == "net")
+        {
+            RenderNet(force: true);
+            StartProbeIfNeeded(true);
+        }
+        else
+        {
+            RenderDevices();
+            Render();
+        }
         _t.Start();
     }
-    public override void OnHide() { _t.Stop(); EndDrag(); }
+    public override void OnHide() { _visible = false; CancelProbe(); _t.Stop(); EndDrag(); }
 
     static bool SameDevices(List<AudioOutput.Device> a, List<AudioOutput.Device> b)
     {
