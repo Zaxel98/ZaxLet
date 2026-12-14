@@ -22,10 +22,7 @@ public sealed partial class TaskManagerWindow
 
     static readonly string WinDirPrefix = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
 
-    static readonly Brush[] CpuHeat = MakeHeatBrushes(Color.FromRgb(255, 97, 97), 78);
-    static readonly Brush[] MemHeat = MakeHeatBrushes(Color.FromRgb(167, 139, 250), 66);
-    static readonly Brush[] DiskHeat = MakeHeatBrushes(Color.FromRgb(255, 197, 51), 66);
-    static readonly Brush[] GpuHeat = MakeHeatBrushes(Color.FromRgb(251, 127, 165), 72);
+    static readonly Brush[] AmberHeat = MakeHeatBrushes(Color.FromRgb(255, 197, 51), 72);
 
     static Brush[] MakeHeatBrushes(Color c, byte maxAlpha)
     {
@@ -79,7 +76,7 @@ public sealed partial class TaskManagerWindow
         g.Children.Add(new Border
         {
             Background = UI.WinCard,
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = new CornerRadius(8),
             BorderBrush = UI.WinSep,
             BorderThickness = new Thickness(1),
             Padding = new Thickness(6, 6, 6, 4),
@@ -90,7 +87,7 @@ public sealed partial class TaskManagerWindow
 
     UIElement BuildProsesHeader()
     {
-        var g = new Grid { Margin = new Thickness(6, 2, 12, 6) };
+        var g = new Grid { Margin = new Thickness(8, 2, 12, 6) };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(60) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(64) });
@@ -194,7 +191,7 @@ public sealed partial class TaskManagerWindow
     {
         const string xaml = """
         <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
-            <Grid Height="32" Margin="4,0" Background="{Binding RowBg}">
+            <Grid Height="32" Margin="8,0" Background="{Binding RowBg}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="60"/>
@@ -211,6 +208,7 @@ public sealed partial class TaskManagerWindow
                         <TextBlock Text="{Binding ExpandGlyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="9" Foreground="#A6FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Button>
                     <Image Source="{Binding Icon}" Visibility="{Binding IconVis}" Width="16" Height="16" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                    <Border Visibility="{Binding SectionMarkerVis}" Width="8" Height="8" CornerRadius="2" Background="{Binding SectionMarkerBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
                     <TextBlock Text="{Binding DisplayName}" FontSize="12" FontWeight="{Binding NameWeight}" Foreground="{Binding NameBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                     <TextBlock Text="{Binding ExeName}" Visibility="{Binding ExeVis}" FontSize="11" Foreground="#8CFFFFFF" VerticalAlignment="Center" Margin="6,0,0,0" TextTrimming="CharacterEllipsis"/>
                     <Border Visibility="{Binding GroupCountVis}" Background="#1FFFFFFF" CornerRadius="4" Padding="5,1" Margin="6,0,0,0" VerticalAlignment="Center">
@@ -778,6 +776,12 @@ public sealed partial class TaskManagerWindow
         Visibility _iconVis = Visibility.Visible;
         public Visibility IconVis { get => _iconVis; private set { if (_iconVis != value) { _iconVis = value; Notify(nameof(IconVis)); } } }
 
+        Visibility _sectionMarkerVis = Visibility.Collapsed;
+        public Visibility SectionMarkerVis { get => _sectionMarkerVis; private set { if (_sectionMarkerVis != value) { _sectionMarkerVis = value; Notify(nameof(SectionMarkerVis)); } } }
+
+        Brush _sectionMarkerBrush = Brushes.Transparent;
+        public Brush SectionMarkerBrush { get => _sectionMarkerBrush; private set { if (!ReferenceEquals(_sectionMarkerBrush, value)) { _sectionMarkerBrush = value; Notify(nameof(SectionMarkerBrush)); } } }
+
         Thickness _indentMargin;
         public Thickness IndentMargin { get => _indentMargin; private set { if (_indentMargin != value) { _indentMargin = value; Notify(nameof(IndentMargin)); } } }
 
@@ -858,6 +862,13 @@ public sealed partial class TaskManagerWindow
                 Kind = ProcRowKind.Section,
                 RowBg = UI.Card,
                 IconVis = Visibility.Collapsed,
+                SectionMarkerVis = Visibility.Visible,
+                SectionMarkerBrush = secKey switch
+                {
+                    "sec:app" => UI.Info,
+                    "sec:bg" => UI.Warn,
+                    _ => UI.Dim,
+                },
                 HasChildren = Visibility.Visible,
                 ExpandGlyph = expanded ? "\uE70D" : "\uE76C",
                 DisplayName = title,
@@ -936,15 +947,15 @@ public sealed partial class TaskManagerWindow
 
             PidText = r.Pid.ToString();
             CpuText = $"{r.Cpu:0.0}%";
-            CpuBg = HeatBrush(CpuHeat, r.Cpu / 100.0);
+            CpuBg = HeatBrush(AmberHeat, r.Cpu / 100.0);
             MemText = FmtMem(r.MemBytes);
-            MemBg = HeatBrush(MemHeat, r.MemBytes / (totalMemBytes * 0.25));
+            MemBg = HeatBrush(AmberHeat, r.MemBytes / (totalMemBytes * 0.25));
             DiskReadText = r.DiskReadBps > 0 ? FmtRate(r.DiskReadBps) : "—";
-            DiskReadBg = HeatBrush(DiskHeat, r.DiskReadBps / (50.0 * 1048576.0));
+            DiskReadBg = HeatBrush(AmberHeat, r.DiskReadBps / (50.0 * 1048576.0));
             DiskWriteText = r.DiskWriteBps > 0 ? FmtRate(r.DiskWriteBps) : "—";
-            DiskWriteBg = HeatBrush(DiskHeat, r.DiskWriteBps / (50.0 * 1048576.0));
+            DiskWriteBg = HeatBrush(AmberHeat, r.DiskWriteBps / (50.0 * 1048576.0));
             GpuText = r.Gpu > 0 ? $"{r.Gpu:0}%" : "—";
-            GpuBg = HeatBrush(GpuHeat, r.Gpu / 100.0);
+            GpuBg = HeatBrush(AmberHeat, r.Gpu / 100.0);
             ThreadText = r.Threads.ToString();
         }
 
@@ -996,15 +1007,15 @@ public sealed partial class TaskManagerWindow
             }
 
             CpuText = $"{cpu:0.0}%";
-            CpuBg = isSection ? Brushes.Transparent : HeatBrush(CpuHeat, cpu / 100.0);
+            CpuBg = isSection ? Brushes.Transparent : HeatBrush(AmberHeat, cpu / 100.0);
             MemText = FmtMem(mem);
-            MemBg = isSection ? Brushes.Transparent : HeatBrush(MemHeat, mem / (totalMemBytes * 0.25));
+            MemBg = isSection ? Brushes.Transparent : HeatBrush(AmberHeat, mem / (totalMemBytes * 0.25));
             DiskReadText = dr > 0 ? FmtRate(dr) : "—";
-            DiskReadBg = isSection ? Brushes.Transparent : HeatBrush(DiskHeat, dr / (50.0 * 1048576.0));
+            DiskReadBg = isSection ? Brushes.Transparent : HeatBrush(AmberHeat, dr / (50.0 * 1048576.0));
             DiskWriteText = dw > 0 ? FmtRate(dw) : "—";
-            DiskWriteBg = isSection ? Brushes.Transparent : HeatBrush(DiskHeat, dw / (50.0 * 1048576.0));
+            DiskWriteBg = isSection ? Brushes.Transparent : HeatBrush(AmberHeat, dw / (50.0 * 1048576.0));
             GpuText = gpu > 0 ? $"{gpu:0}%" : "—";
-            GpuBg = isSection ? Brushes.Transparent : HeatBrush(GpuHeat, gpu / 100.0);
+            GpuBg = isSection ? Brushes.Transparent : HeatBrush(AmberHeat, gpu / 100.0);
             ThreadText = threads.ToString();
         }
 
@@ -1015,6 +1026,8 @@ public sealed partial class TaskManagerWindow
             RowBg = other.RowBg;
             Icon = other.Icon;
             IconVis = other.IconVis;
+            SectionMarkerVis = other.SectionMarkerVis;
+            SectionMarkerBrush = other.SectionMarkerBrush;
             IndentMargin = other.IndentMargin;
             HasChildren = other.HasChildren;
             ExpandGlyph = other.ExpandGlyph;

@@ -72,6 +72,12 @@ public sealed partial class TaskManagerWindow : Window
     static readonly Color ColDisk = Color.FromRgb(255, 197, 51);   // #FFC533
     static readonly Color ColNet = Color.FromRgb(89, 212, 153);    // #59D499
     static readonly Color ColGpu = Color.FromRgb(251, 127, 165);   // #FB7FA5
+    static readonly Brush SoftCpuBg = SoftBg(ColCpu);
+    static readonly Brush SoftMemBg = SoftBg(ColMem);
+    static readonly Brush SoftDiskBg = SoftBg(ColDisk);
+    static readonly Brush SoftNetBg = SoftBg(ColNet);
+    static readonly Brush SoftGpuBg = SoftBg(ColGpu);
+    static readonly Brush SoftOsBg = SoftBg(Color.FromRgb(87, 193, 255));
 
     // --- Shared sampling & timers ---
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(1500) };
@@ -103,19 +109,8 @@ public sealed partial class TaskManagerWindow : Window
     readonly Dictionary<string, Queue<double>> _diskWriteByKey = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, Queue<double>> _diskTotalByKey = new(StringComparer.OrdinalIgnoreCase);
 
-    static readonly Dictionary<TabKind, (string Glyph, Brush Icon, Brush Tint)> TabLook = new()
-    {
-        [TabKind.Proses] = ("\uE9D9", UI.TabIcon("monitor"), UI.TabTint("monitor")),
-        [TabKind.Performa] = ("\uE9D2", UI.TabIcon("usage"), UI.TabTint("usage")),
-        [TabKind.Layanan] = ("\uE90F", UI.TabIcon("calendar"), UI.TabTint("calendar")),
-        [TabKind.Startup] = ("\uE7E8", UI.TabIcon("apps"), UI.TabTint("apps")),
-        [TabKind.Koneksi] = ("\uE968", UI.TabIcon("water"), UI.TabTint("water")),
-        [TabKind.Riwayat] = ("\uE81C", UI.TabIcon("shelf"), UI.TabTint("shelf")),
-        [TabKind.Komponen] = ("\uE950", UI.TabIcon("music"), UI.TabTint("music")),
-    };
-
     // --- Top bar ---
-    readonly Dictionary<TabKind, (Border Wrap, TextBlock Icon, TextBlock Txt)> _tabBtns = new();
+    readonly Dictionary<TabKind, (Border Wrap, TextBlock Txt, Border Bar)> _tabBtns = new();
     readonly Dictionary<TabKind, Grid> _panes = new();
     TabKind _activeTab = TabKind.Proses;
 
@@ -123,7 +118,8 @@ public sealed partial class TaskManagerWindow : Window
     readonly TextBlock _searchHint = UI.T("Cari… (Ctrl+F)", 11.5, UI.Faint);
     readonly Dictionary<ProcViewMode, Border> _viewBtns = new();
     ProcViewMode _viewMode = ProcViewMode.Group;
-    Border _privacyBtn, _panelToggleBtn, _findWinBtn;
+    Border _viewSegWrap, _privacyBtn, _panelToggleBtn, _findWinBtn;
+    Border _summaryStrip;
     bool _privacyMode;
     bool _panelVisible = true;
     bool _findingWindow;
@@ -205,9 +201,9 @@ public sealed partial class TaskManagerWindow : Window
         Grid.SetRow(topBar, 0);
         root.Children.Add(topBar);
 
-        var summaryStrip = BuildSummaryStrip();
-        Grid.SetRow(summaryStrip, 1);
-        root.Children.Add(summaryStrip);
+        _summaryStrip = BuildSummaryStrip();
+        Grid.SetRow(_summaryStrip, 1);
+        root.Children.Add(_summaryStrip);
 
         var bodySplit = new Grid { Margin = new Thickness(0, 8, 0, 8) };
         bodySplit.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -280,11 +276,10 @@ public sealed partial class TaskManagerWindow : Window
 
     static TextBox MakeInputBox() => new()
     {
-        Background = UI.WinCard,
+        Background = Brushes.Transparent,
         Foreground = UI.Fg,
         CaretBrush = UI.Fg,
-        BorderBrush = UI.WinSep,
-        BorderThickness = new Thickness(1),
+        BorderThickness = new Thickness(0),
         Padding = new Thickness(28, 5, 8, 5),
         FontSize = 12,
         VerticalContentAlignment = VerticalAlignment.Center,
@@ -297,7 +292,7 @@ public sealed partial class TaskManagerWindow : Window
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        // Left: icon + label tabs with 2px colored underline
+        // Left: text-only tabs with a short centered accent bar on the active tab
         var tabPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         foreach (var (kind, label) in new[]
         {
@@ -311,32 +306,48 @@ public sealed partial class TaskManagerWindow : Window
         })
         {
             var k = kind;
-            var look = TabLook[k];
-            var icon = UI.Icon(look.Glyph, 13, look.Icon);
-            icon.Margin = new Thickness(0, 0, 6, 0);
             var txt = UI.T(label, 12.5, UI.Dim, true);
-            var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            row.Children.Add(icon);
-            row.Children.Add(txt);
+            var underline = new Border
+            {
+                Width = 20,
+                Height = 2.5,
+                CornerRadius = new CornerRadius(1.25),
+                Background = UI.Accent,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 4, 0, 0),
+                Visibility = Visibility.Hidden,
+            };
+            var stack = new StackPanel { Orientation = Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Center };
+            stack.Children.Add(txt);
+            stack.Children.Add(underline);
             var wrap = new Border
             {
-                Child = row,
-                BorderThickness = new Thickness(0, 0, 0, 2),
-                BorderBrush = Brushes.Transparent,
-                Padding = new Thickness(10, 6, 10, 6),
-                Margin = new Thickness(0, 0, 6, 0),
+                Child = stack,
+                Padding = new Thickness(10, 6, 10, 3),
+                Margin = new Thickness(0, 0, 4, 0),
                 Background = Brushes.Transparent,
                 Cursor = Cursors.Hand,
             };
             wrap.MouseLeftButtonUp += (_, e) => { e.Handled = true; SwitchTab(k); };
-            _tabBtns[k] = (wrap, icon, txt);
+            _tabBtns[k] = (wrap, txt, underline);
             tabPanel.Children.Add(wrap);
         }
         Grid.SetColumn(tabPanel, 0);
         bar.Children.Add(tabPanel);
 
-        // Center: search box with icon and hint
-        var searchWrap = new Grid { MaxWidth = 340, MinWidth = 200, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(16, 0, 16, 0) };
+        // Center: search box with icon and hint inside a rounded WinCard border
+        var searchBorder = new Border
+        {
+            MaxWidth = 340,
+            MinWidth = 200,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Margin = new Thickness(16, 0, 16, 0),
+            Background = UI.WinCard,
+            BorderBrush = UI.WinSep,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+        };
+        var searchWrap = new Grid();
         var searchIcon = UI.Icon("\uE721", 12, UI.Dim);
         searchIcon.HorizontalAlignment = HorizontalAlignment.Left;
         searchIcon.Margin = new Thickness(9, 0, 0, 0);
@@ -352,18 +363,19 @@ public sealed partial class TaskManagerWindow : Window
         searchWrap.Children.Add(_searchBox);
         searchWrap.Children.Add(searchIcon);
         searchWrap.Children.Add(_searchHint);
-        Grid.SetColumn(searchWrap, 1);
-        bar.Children.Add(searchWrap);
+        searchBorder.Child = searchWrap;
+        Grid.SetColumn(searchBorder, 1);
+        bar.Children.Add(searchBorder);
 
         // Right: view switch + privacy + side panel + find window + more
         var rightTools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
 
-        var segWrap = new Border
+        _viewSegWrap = new Border
         {
             Background = UI.WinCard,
             BorderBrush = UI.WinSep,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(7),
+            CornerRadius = new CornerRadius(6),
             Padding = new Thickness(2),
             Margin = new Thickness(0, 0, 6, 0),
         };
@@ -376,20 +388,22 @@ public sealed partial class TaskManagerWindow : Window
         })
         {
             var m = mode;
-            var btn = UI.Btn(UI.Icon(glyph, 13, UI.Fg), () => SetViewMode(m), Brushes.Transparent, 5, new Thickness(7, 4, 7, 4));
+            var btn = UI.Btn(UI.Icon(glyph, 13, UI.Fg), () => SetViewMode(m), Brushes.Transparent, 4, new Thickness(7, 4, 7, 4));
             btn.ToolTip = L.T(tip);
             _viewBtns[m] = btn;
             segPanel.Children.Add(btn);
         }
-        segWrap.Child = segPanel;
-        rightTools.Children.Add(segWrap);
+        _viewSegWrap.Child = segPanel;
+        rightTools.Children.Add(_viewSegWrap);
 
-        _privacyBtn = UI.Btn(UI.Icon("\uED1A", 13, UI.Fg), TogglePrivacy, UI.WinCard, 7, new Thickness(8, 5, 8, 5));
+        _privacyBtn = UI.Btn(UI.Icon("\uED1A", 13, UI.Fg), TogglePrivacy, UI.WinCard, 6, new Thickness(8, 5, 8, 5));
+        _privacyBtn.BorderBrush = UI.WinSep;
         _privacyBtn.ToolTip = L.T("Mode privasi (samarkan pengguna, path, perintah, IP)");
         _privacyBtn.Margin = new Thickness(0, 0, 5, 0);
         rightTools.Children.Add(_privacyBtn);
 
-        _panelToggleBtn = UI.Btn(UI.Icon("\uE90D", 13, UI.Fg), ToggleSidePanel, UI.AccentBg, 7, new Thickness(8, 5, 8, 5));
+        _panelToggleBtn = UI.Btn(UI.Icon("\uE90D", 13, UI.Fg), ToggleSidePanel, UI.AccentBg, 6, new Thickness(8, 5, 8, 5));
+        _panelToggleBtn.BorderBrush = UI.WinSep;
         _panelToggleBtn.ToolTip = L.T("Tampilkan/sembunyikan panel detail");
         _panelToggleBtn.Margin = new Thickness(0, 0, 5, 0);
         rightTools.Children.Add(_panelToggleBtn);
@@ -399,7 +413,7 @@ public sealed partial class TaskManagerWindow : Window
             Background = UI.WinCard,
             BorderBrush = UI.WinSep,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(7),
+            CornerRadius = new CornerRadius(6),
             Padding = new Thickness(8, 5, 8, 5),
             Margin = new Thickness(0, 0, 5, 0),
             Cursor = Cursors.Hand,
@@ -423,7 +437,8 @@ public sealed partial class TaskManagerWindow : Window
             moreMenu.PlacementTarget = moreBtn;
             moreMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
             moreMenu.IsOpen = true;
-        }, UI.WinCard, 7, new Thickness(8, 5, 8, 5));
+        }, UI.WinCard, 6, new Thickness(8, 5, 8, 5));
+        moreBtn.BorderBrush = UI.WinSep;
         moreBtn.ToolTip = L.T("Menu lainnya");
         rightTools.Children.Add(moreBtn);
 
@@ -460,12 +475,12 @@ public sealed partial class TaskManagerWindow : Window
         return cm;
     }
 
-    UIElement BuildSummaryStrip()
+    Border BuildSummaryStrip()
     {
         var g = new Grid();
         for (int i = 0; i < 5; i++)
         {
-            if (i > 0) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+            if (i > 0) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         }
 
@@ -480,17 +495,22 @@ public sealed partial class TaskManagerWindow : Window
 
         for (int i = 0; i < defs.Length; i++)
         {
+            if (i > 0)
+            {
+                var sep = new Border { Background = UI.WinSep, Width = 1, VerticalAlignment = VerticalAlignment.Stretch };
+                Grid.SetColumn(sep, i * 2 - 1);
+                g.Children.Add(sep);
+            }
+
             var (dev, label, col) = defs[i];
             var dotBrush = new SolidColorBrush(col); dotBrush.Freeze();
 
-            var cardGrid = new Grid();
-            cardGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            cardGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            cardGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            cardGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(30) });
+            var colGrid = new Grid();
+            colGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            colGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(66) });
 
             // Top row: dot + label on left, chart max on right
-            var topRow = new DockPanel();
+            var topRow = new DockPanel { Margin = new Thickness(12, 8, 12, 4) };
             var maxTxt = UI.T("100%", 10, UI.Dim);
             Typography.SetNumeralAlignment(maxTxt, FontNumeralAlignment.Tabular);
             DockPanel.SetDock(maxTxt, Dock.Right);
@@ -501,31 +521,33 @@ public sealed partial class TaskManagerWindow : Window
             lblStack.Children.Add(UI.T(label, 11, UI.Dim, true));
             topRow.Children.Add(lblStack);
             Grid.SetRow(topRow, 0);
-            cardGrid.Children.Add(topRow);
+            colGrid.Children.Add(topRow);
 
-            // Big value + small unit
-            var valStack = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 1) };
-            var valTxt = UI.T("—", 19, UI.Fg, true);
+            // Background full-width area sparkline with top 100% line and full-width baseline
+            var spark = new SparklineControl(showBounds: true);
+            Grid.SetRow(spark, 1);
+            colGrid.Children.Add(spark);
+
+            // Foreground text overlay: large light value + unit and subline
+            var textOverlay = new StackPanel { Margin = new Thickness(12, 4, 12, 8), VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false };
+            var valStack = new StackPanel { Orientation = Orientation.Horizontal };
+            var valTxt = UI.T("—", 26, UI.Fg);
+            valTxt.FontWeight = FontWeights.Light;
             Typography.SetNumeralAlignment(valTxt, FontNumeralAlignment.Tabular);
             var unitTxt = UI.T("", 11, UI.Dim);
-            unitTxt.Margin = new Thickness(4, 0, 0, 2);
+            unitTxt.Margin = new Thickness(4, 0, 0, 4);
             unitTxt.VerticalAlignment = VerticalAlignment.Bottom;
             valStack.Children.Add(valTxt);
             valStack.Children.Add(unitTxt);
-            Grid.SetRow(valStack, 1);
-            cardGrid.Children.Add(valStack);
+            textOverlay.Children.Add(valStack);
 
-            // Dim sub line
             var subTxt = UI.T("", 10.5, UI.Dim);
             Typography.SetNumeralAlignment(subTxt, FontNumeralAlignment.Tabular);
-            subTxt.Margin = new Thickness(0, 0, 0, 4);
-            Grid.SetRow(subTxt, 2);
-            cardGrid.Children.Add(subTxt);
+            subTxt.Margin = new Thickness(0, 2, 0, 0);
+            textOverlay.Children.Add(subTxt);
 
-            // Sparkline
-            var spark = new SparklineControl();
-            Grid.SetRow(spark, 3);
-            cardGrid.Children.Add(spark);
+            Grid.SetRow(textOverlay, 1);
+            colGrid.Children.Add(textOverlay);
 
             _sumCards[dev] = new SummaryCardRefs
             {
@@ -537,18 +559,25 @@ public sealed partial class TaskManagerWindow : Window
             };
 
             var d = dev;
-            var card = UI.Btn(cardGrid, () =>
+            var colBtn = UI.Btn(colGrid, () =>
             {
                 _activeDev = d;
                 SwitchTab(TabKind.Performa);
-            }, UI.WinCard, 9, new Thickness(10, 7, 10, 7));
-            card.BorderBrush = UI.WinSep;
-            card.BorderThickness = new Thickness(1);
-            Grid.SetColumn(card, i * 2);
-            g.Children.Add(card);
+            }, Brushes.Transparent, 0, new Thickness(0));
+            colBtn.BorderThickness = new Thickness(0);
+            Grid.SetColumn(colBtn, i * 2);
+            g.Children.Add(colBtn);
         }
 
-        return g;
+        return new Border
+        {
+            Background = UI.WinCard,
+            BorderBrush = UI.WinSep,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            ClipToBounds = true,
+            Child = g,
+        };
     }
 
     UIElement BuildStatusBar()
@@ -590,6 +619,7 @@ public sealed partial class TaskManagerWindow : Window
 
         _pauseIcon = UI.Icon("\uE769", 11, UI.Fg);
         _pauseBtn = UI.Btn(_pauseIcon, TogglePause, UI.WinCard, 6, new Thickness(7, 4, 7, 4));
+        _pauseBtn.BorderBrush = UI.WinSep;
         _pauseBtn.ToolTip = L.T("Jeda pembaruan");
         _pauseBtn.Margin = new Thickness(0, 0, 8, 0);
         right.Children.Add(_pauseBtn);
@@ -604,22 +634,28 @@ public sealed partial class TaskManagerWindow : Window
     void SwitchTab(TabKind tab)
     {
         _activeTab = tab;
-        Background = TabLook[tab].Tint;
-        foreach (var (k, (wrap, icon, txt)) in _tabBtns)
+        foreach (var (k, (_, txt, bar)) in _tabBtns)
         {
             bool active = k == tab;
-            wrap.BorderBrush = active ? TabLook[k].Icon : Brushes.Transparent;
-            icon.Opacity = active ? 1.0 : 0.78;
             txt.Foreground = active ? UI.Fg : UI.Dim;
+            bar.Visibility = active ? Visibility.Visible : Visibility.Hidden;
         }
         foreach (var (k, p) in _panes) p.Visibility = k == tab ? Visibility.Visible : Visibility.Collapsed;
+
+        bool isProc = tab == TabKind.Proses;
+        if (_summaryStrip != null)
+            _summaryStrip.Visibility = isProc ? Visibility.Visible : Visibility.Collapsed;
+        if (_viewSegWrap != null)
+            _viewSegWrap.Visibility = isProc ? Visibility.Visible : Visibility.Collapsed;
+        if (_panelToggleBtn != null)
+            _panelToggleBtn.Visibility = isProc ? Visibility.Visible : Visibility.Collapsed;
 
         bool hasSearch = tab != TabKind.Performa && tab != TabKind.Komponen;
         _searchBox.IsEnabled = hasSearch;
         _searchBox.Opacity = hasSearch ? 1.0 : 0.45;
 
         if (_sidePanel != null)
-            _sidePanel.Visibility = _panelVisible && tab == TabKind.Proses ? Visibility.Visible : Visibility.Collapsed;
+            _sidePanel.Visibility = _panelVisible && isProc ? Visibility.Visible : Visibility.Collapsed;
 
         if (tab == TabKind.Koneksi && !_paused && WindowState != WindowState.Minimized) _connTimer.Start();
         else _connTimer.Stop();
@@ -1183,8 +1219,28 @@ public sealed partial class TaskManagerWindow : Window
     void UpdateStatusLine()
     {
         var up = TimeSpan.FromMilliseconds(Environment.TickCount64);
-        _sysStatusTxt.Text = L.F("Thread {0:N0} · Handle {1:N0} · Cache {2} · Paged pool {3} · Aktif {4}",
-            _liveSys.Threads, _liveSys.Handles, FmtMem(_liveSys.CachedBytes), FmtMem(_liveSys.PagedPoolBytes), UI.Span(up));
+        string fmt = L.T("Thread {0:N0} · Handle {1:N0} · Cache {2} · Paged pool {3} · Aktif {4}");
+        string[] vals =
+        {
+            $"{_liveSys.Threads:N0}",
+            $"{_liveSys.Handles:N0}",
+            FmtMem(_liveSys.CachedBytes),
+            FmtMem(_liveSys.PagedPoolBytes),
+            UI.Span(up),
+        };
+
+        _sysStatusTxt.Inlines.Clear();
+        int pos = 0;
+        foreach (Match m in Regex.Matches(fmt, @"\{(\d+)(?::[^}]*)?\}"))
+        {
+            if (m.Index > pos)
+                _sysStatusTxt.Inlines.Add(new Run(fmt[pos..m.Index]) { Foreground = UI.Dim });
+            if (int.TryParse(m.Groups[1].Value, out int idx) && idx >= 0 && idx < vals.Length)
+                _sysStatusTxt.Inlines.Add(new Run(vals[idx]) { Foreground = UI.Fg });
+            pos = m.Index + m.Length;
+        }
+        if (pos < fmt.Length)
+            _sysStatusTxt.Inlines.Add(new Run(fmt[pos..]) { Foreground = UI.Dim });
 
         if (!string.IsNullOrEmpty(_actionStatusTxt.Text) && DateTime.UtcNow > _actionStatusUntil)
             _actionStatusTxt.Text = "";

@@ -275,7 +275,9 @@ sealed class SparklineControl : FrameworkElement
     Brush _fill1;
     Pen _pen2;
     bool _showMidLine;
+    readonly bool _showBounds;
     static readonly Pen MidPen = CreateMidPen();
+    static readonly Pen BoundPen = CreateBoundPen();
 
     static Pen CreateMidPen()
     {
@@ -284,9 +286,17 @@ sealed class SparklineControl : FrameworkElement
         return p;
     }
 
-    public SparklineControl(bool showMidLine = false)
+    static Pen CreateBoundPen()
+    {
+        var p = new Pen(UI.WinSep, 1);
+        p.Freeze();
+        return p;
+    }
+
+    public SparklineControl(bool showMidLine = false, bool showBounds = false)
     {
         _showMidLine = showMidLine;
+        _showBounds = showBounds;
         ClipToBounds = true;
         IsHitTestVisible = false;
     }
@@ -330,6 +340,12 @@ sealed class SparklineControl : FrameworkElement
         double h = ActualHeight;
         if (w <= 4 || h <= 4) return;
 
+        if (_showBounds)
+        {
+            dc.DrawLine(BoundPen, new Point(0, 0.5), new Point(w, 0.5));
+            dc.DrawLine(BoundPen, new Point(0, h - 0.5), new Point(w, h - 0.5));
+        }
+
         if (_showMidLine)
             dc.DrawLine(MidPen, new Point(0, h * 0.5), new Point(w, h * 0.5));
 
@@ -350,13 +366,21 @@ sealed class SparklineControl : FrameworkElement
         var lineGeo = new StreamGeometry();
         using (var ctx = lineGeo.Open())
         {
+            bool started = false;
+            if (_showBounds && offset > 0)
+            {
+                ctx.BeginFigure(new Point(0, h - 1), false, false);
+                double preX = Math.Max(0, offset * step - step);
+                if (preX > 0) ctx.LineTo(new Point(preX, h - 1), true, false);
+                started = true;
+            }
             for (int i = 0; i < n; i++)
             {
                 double x = (offset + i) * step;
                 double frac = Math.Clamp(data[i] / _max, 0, 1);
                 double y = h - 1 - frac * (h - 2);
                 var pt = new Point(x, y);
-                if (i == 0) ctx.BeginFigure(pt, false, false);
+                if (!started) { ctx.BeginFigure(pt, false, false); started = true; }
                 else ctx.LineTo(pt, true, true);
             }
         }

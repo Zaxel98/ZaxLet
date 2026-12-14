@@ -40,26 +40,13 @@ public sealed partial class TaskManagerWindow
         cardGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         cardGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-        var topRow = new DockPanel { Margin = new Thickness(8, 2, 8, 6) };
-        var chipBar = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        foreach (var (f, lbl) in new[]
+        var seg = MakeSegmentedFilter(_startupChips, new[]
         {
             (StartupFilter.All, "Semua"),
             (StartupFilter.Enabled, "Aktif"),
             (StartupFilter.Disabled, "Nonaktif"),
-        })
-        {
-            var flt = f;
-            var btn = MakeChipBtn(lbl, () => { _startupFilter = flt; UpdateChipStyles(_startupChips, _startupFilter); RenderStartup(); });
-            _startupChips[flt] = btn;
-            chipBar.Children.Add(btn);
-        }
-        UpdateChipStyles(_startupChips, _startupFilter);
-        DockPanel.SetDock(chipBar, Dock.Right);
-        topRow.Children.Add(chipBar);
-
-        Typography.SetNumeralAlignment(_startupCountTxt, FontNumeralAlignment.Tabular);
-        topRow.Children.Add(_startupCountTxt);
+        }, _startupFilter, flt => { _startupFilter = flt; UpdateChipStyles(_startupChips, _startupFilter); RenderStartup(); });
+        var topRow = BuildPageHeader(_startupCountTxt, seg);
         Grid.SetRow(topRow, 0);
         cardGrid.Children.Add(topRow);
 
@@ -83,7 +70,7 @@ public sealed partial class TaskManagerWindow
         g.Children.Add(new Border
         {
             Background = UI.WinCard,
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = new CornerRadius(8),
             BorderBrush = UI.WinSep,
             BorderThickness = new Thickness(1),
             Padding = new Thickness(6, 6, 6, 4),
@@ -99,7 +86,7 @@ public sealed partial class TaskManagerWindow
         hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(145) });
         hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(82) });
-        hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(116) });
+        hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(76) });
 
         AddStartupSortHdr(hdr, "Nama", StartupSort.Name, 0, HorizontalAlignment.Left);
         AddStartupSortHdr(hdr, "Sumber", StartupSort.Source, 1, HorizontalAlignment.Left);
@@ -113,59 +100,47 @@ public sealed partial class TaskManagerWindow
 
     void AddStartupSortHdr(Grid g, string title, StartupSort col, int idx, HorizontalAlignment align)
     {
-        var tb = UI.T(title, 10.5, UI.Dim, true);
-        tb.Tag = L.T(title);
-        var btn = new Button
-        {
-            Content = tb,
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            Padding = new Thickness(4, 2, 4, 2),
-            HorizontalAlignment = align,
-            Cursor = Cursors.Hand,
-        };
-        btn.Click += (_, _) =>
+        AddSortHdr(g, _startupHdrs, title, col, idx, align, () =>
         {
             if (_startupSort == col) _startupSortAsc = !_startupSortAsc;
             else { _startupSort = col; _startupSortAsc = true; }
             UpdateStartupHeaderLabels();
             RenderStartup();
-        };
-        _startupHdrs[col] = tb;
-        Grid.SetColumn(btn, idx);
-        g.Children.Add(btn);
+        });
     }
 
-    void UpdateStartupHeaderLabels()
-    {
-        foreach (var (col, tb) in _startupHdrs)
-        {
-            string baseText = (string)tb.Tag;
-            tb.Text = col == _startupSort ? baseText + (_startupSortAsc ? " ▲" : " ▼") : baseText;
-            tb.Foreground = col == _startupSort ? UI.Fg : UI.Dim;
-        }
-    }
+    void UpdateStartupHeaderLabels() => UpdateSortHdrLabels(_startupHdrs, _startupSort, _startupSortAsc);
 
     static DataTemplate BuildStartupRowTemplate()
     {
         const string xaml = """
         <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
-            <Grid Height="32" Margin="8,1">
+            <Grid Height="32" Margin="8,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="190"/>
                     <ColumnDefinition Width="145"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="82"/>
-                    <ColumnDefinition Width="116"/>
+                    <ColumnDefinition Width="76"/>
                 </Grid.ColumnDefinitions>
                 <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="#FFF4F4F6" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
                 <TextBlock Grid.Column="1" Text="{Binding Source}" FontSize="11.5" Foreground="#A6FFFFFF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
                 <TextBlock Grid.Column="2" Text="{Binding Command}" FontSize="11.5" Foreground="#8CFFFFFF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" ToolTip="{Binding Command}"/>
-                <TextBlock Grid.Column="3" Text="{Binding StatusText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{Binding StatusBrush}" VerticalAlignment="Center"/>
-                <Button Grid.Column="4" Tag="toggle" HorizontalAlignment="Right" VerticalAlignment="Center" Background="#26FFFFFF" BorderThickness="0" Padding="8,4" Cursor="Hand">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xEA18;" Visibility="{Binding AdminVis}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="#FFFFC533" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                        <TextBlock Text="{Binding BtnText}" FontSize="11.5" Foreground="#FFF4F4F6" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse Width="6" Height="6" Fill="{Binding StatusBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBlock Text="{Binding StatusText}" FontSize="11.5" Foreground="{Binding StatusTextBrush}" VerticalAlignment="Center"/>
+                </StackPanel>
+                <Button Grid.Column="4" Tag="toggle" HorizontalAlignment="Right" VerticalAlignment="Center" Background="Transparent" BorderThickness="0" Padding="4,2" Cursor="Hand" ToolTip="{Binding BtnText}" AutomationProperties.Name="{Binding ToggleA11yName}">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </ControlTemplate>
+                    </Button.Template>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="&#xEA18;" Visibility="{Binding AdminVis}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="#FFFFC533" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <Border Width="32" Height="18" CornerRadius="9" Background="{Binding SwitchTrackBg}" BorderBrush="{Binding SwitchTrackBorder}" BorderThickness="1" VerticalAlignment="Center">
+                            <Ellipse Width="12" Height="12" Fill="{Binding SwitchThumbBg}" HorizontalAlignment="{Binding SwitchThumbAlign}" VerticalAlignment="Center" Margin="2,0"/>
+                        </Border>
                     </StackPanel>
                 </Button>
             </Grid>
@@ -334,6 +309,7 @@ public sealed partial class TaskManagerWindow
         StartupRowVm restore = null;
         foreach (var e in items)
         {
+            string btnText = L.T(e.Enabled ? "Nonaktifkan" : "Aktifkan");
             var vm = new StartupRowVm
             {
                 Entry = e,
@@ -342,8 +318,14 @@ public sealed partial class TaskManagerWindow
                 Command = _privacyMode ? MaskCommandLine(e.Command) : e.Command,
                 StatusText = L.T(e.Enabled ? "Aktif" : "Nonaktif"),
                 StatusBrush = e.Enabled ? UI.Good : UI.Dim,
-                BtnText = L.T(e.Enabled ? "Nonaktifkan" : "Aktifkan"),
+                StatusTextBrush = e.Enabled ? UI.Fg : UI.Dim,
+                BtnText = btnText,
+                ToggleA11yName = $"{btnText}: {e.Name}",
                 AdminVis = e.NeedsAdmin ? Visibility.Visible : Visibility.Collapsed,
+                SwitchTrackBg = e.Enabled ? UI.Accent : UI.WinBg,
+                SwitchTrackBorder = e.Enabled ? UI.Accent : UI.WinSep,
+                SwitchThumbBg = e.Enabled ? Brushes.White : UI.Dim,
+                SwitchThumbAlign = e.Enabled ? HorizontalAlignment.Right : HorizontalAlignment.Left,
             };
             _startupVms.Add(vm);
             if (selName != null &&
@@ -371,7 +353,13 @@ public sealed partial class TaskManagerWindow
         public string Command { get; init; }
         public string StatusText { get; init; }
         public Brush StatusBrush { get; init; }
+        public Brush StatusTextBrush { get; init; }
         public string BtnText { get; init; }
+        public string ToggleA11yName { get; init; }
         public Visibility AdminVis { get; init; }
+        public Brush SwitchTrackBg { get; init; }
+        public Brush SwitchTrackBorder { get; init; }
+        public Brush SwitchThumbBg { get; init; }
+        public HorizontalAlignment SwitchThumbAlign { get; init; }
     }
 }

@@ -44,16 +44,9 @@ public sealed partial class TaskManagerWindow
         cardGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         cardGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-        var topRow = new DockPanel { Margin = new Thickness(8, 2, 8, 6) };
-        var resetBtn = UI.Btn(UI.T("Reset", 11, UI.Fg, true), ResetAppHistory, UI.WinBg, 6, new Thickness(10, 4, 10, 4));
-        resetBtn.BorderBrush = UI.WinSep;
-        resetBtn.BorderThickness = new Thickness(1);
-        DockPanel.SetDock(resetBtn, Dock.Right);
-        topRow.Children.Add(resetBtn);
-
+        var resetBtn = MakePageActionBtn("Reset", ResetAppHistory);
         _histSinceTxt.Text = L.F("Sejak {0:HH:mm}", _histSince);
-        Typography.SetNumeralAlignment(_histSinceTxt, FontNumeralAlignment.Tabular);
-        topRow.Children.Add(_histSinceTxt);
+        var topRow = BuildPageHeader(_histSinceTxt, resetBtn);
         Grid.SetRow(topRow, 0);
         cardGrid.Children.Add(topRow);
 
@@ -75,7 +68,7 @@ public sealed partial class TaskManagerWindow
         g.Children.Add(new Border
         {
             Background = UI.WinCard,
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = new CornerRadius(8),
             BorderBrush = UI.WinSep,
             BorderThickness = new Thickness(1),
             Padding = new Thickness(6, 6, 6, 4),
@@ -105,44 +98,22 @@ public sealed partial class TaskManagerWindow
 
     void AddHistSortHdr(Grid g, string title, HistSort col, int idx, HorizontalAlignment align)
     {
-        var tb = UI.T(title, 10.5, UI.Dim, true);
-        tb.Tag = L.T(title);
-        var btn = new Button
-        {
-            Content = tb,
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            Padding = new Thickness(4, 2, 4, 2),
-            HorizontalAlignment = align,
-            Cursor = Cursors.Hand,
-        };
-        btn.Click += (_, _) =>
+        AddSortHdr(g, _histHdrs, title, col, idx, align, () =>
         {
             if (_histSort == col) _histSortAsc = !_histSortAsc;
             else { _histSort = col; _histSortAsc = col == HistSort.App; }
             UpdateHistHeaderLabels();
             RenderHistory();
-        };
-        _histHdrs[col] = tb;
-        Grid.SetColumn(btn, idx);
-        g.Children.Add(btn);
+        });
     }
 
-    void UpdateHistHeaderLabels()
-    {
-        foreach (var (col, tb) in _histHdrs)
-        {
-            string baseText = (string)tb.Tag;
-            tb.Text = col == _histSort ? baseText + (_histSortAsc ? " ▲" : " ▼") : baseText;
-            tb.Foreground = col == _histSort ? UI.Fg : UI.Dim;
-        }
-    }
+    void UpdateHistHeaderLabels() => UpdateSortHdrLabels(_histHdrs, _histSort, _histSortAsc);
 
     static DataTemplate BuildRiwayatRowTemplate()
     {
         const string xaml = """
         <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
-            <Grid Height="28" Margin="8,0">
+            <Grid Height="32" Margin="8,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="105"/>

@@ -15,6 +15,7 @@ public sealed partial class TaskManagerWindow
     sealed class PerfDevCardRefs
     {
         public Border Card;
+        public Border AccentBar;
         public TextBlock Val;
         public SparklineControl Spark;
     }
@@ -44,7 +45,7 @@ public sealed partial class TaskManagerWindow
 
     Grid BuildPerformaPane()
     {
-        var g = UI.Cols(196, 10, -1);
+        var g = UI.Cols(220, 10, -1);
 
         // Left device list
         var devStack = new StackPanel();
@@ -70,7 +71,7 @@ public sealed partial class TaskManagerWindow
         var leftBox = new Border
         {
             Background = UI.WinCard,
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = new CornerRadius(8),
             BorderBrush = UI.WinSep,
             BorderThickness = new Thickness(1),
             Padding = new Thickness(8),
@@ -85,12 +86,12 @@ public sealed partial class TaskManagerWindow
         rightGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         var hdr = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-        _perCoreBtn = UI.Btn(UI.T("Per inti", 11.5, UI.Fg, true), () =>
+        _perCoreBtn = MakePageActionBtn("Per inti", () =>
         {
             _perCore = !_perCore;
             _perCoreBtn.Background = _perCore ? UI.AccentBg : UI.WinBg;
             RenderPerforma();
-        }, UI.WinBg, 7, new Thickness(10, 4, 10, 4));
+        });
         DockPanel.SetDock(_perCoreBtn, Dock.Right);
         hdr.Children.Add(_perCoreBtn);
 
@@ -122,7 +123,7 @@ public sealed partial class TaskManagerWindow
         var rightBox = new Border
         {
             Background = UI.WinCard,
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = new CornerRadius(8),
             BorderBrush = UI.WinSep,
             BorderThickness = new Thickness(1),
             Padding = new Thickness(14),
@@ -157,27 +158,51 @@ public sealed partial class TaskManagerWindow
     static PerfDevCardRefs CreateDevCardContent(string label, Action onClick)
     {
         var g = new Grid();
-        g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(22) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var top = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+        var accentBar = new Border
+        {
+            Width = 3,
+            CornerRadius = new CornerRadius(1.5),
+            Background = Brushes.Transparent,
+            Margin = new Thickness(0, 2, 8, 2),
+            VerticalAlignment = VerticalAlignment.Stretch,
+        };
+        Grid.SetColumn(accentBar, 0);
+        g.Children.Add(accentBar);
+
+        var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var titleTxt = UI.T(label, 12.5, UI.Fg, true);
         var valTxt = UI.T("—", 11, UI.Dim);
         Typography.SetNumeralAlignment(valTxt, FontNumeralAlignment.Tabular);
-        DockPanel.SetDock(valTxt, Dock.Right);
-        top.Children.Add(valTxt);
-        var titleTxt = UI.T(label, 12, UI.Fg, true);
-        titleTxt.Margin = new Thickness(0, 0, 6, 0);
-        top.Children.Add(titleTxt);
-        Grid.SetRow(top, 0);
-        g.Children.Add(top);
+        valTxt.Margin = new Thickness(0, 2, 0, 0);
+        info.Children.Add(titleTxt);
+        info.Children.Add(valTxt);
+        Grid.SetColumn(info, 1);
+        g.Children.Add(info);
 
         var spark = new SparklineControl();
-        Grid.SetRow(spark, 1);
-        g.Children.Add(spark);
+        var sparkFrame = new Border
+        {
+            Width = 64,
+            Height = 32,
+            Background = UI.WinBg,
+            BorderBrush = UI.WinSep,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(3),
+            Margin = new Thickness(8, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = spark,
+        };
+        Grid.SetColumn(sparkFrame, 2);
+        g.Children.Add(sparkFrame);
 
-        var btn = UI.Btn(g, onClick, Brushes.Transparent, 7, new Thickness(9, 7, 9, 7));
+        var btn = UI.Btn(g, onClick, Brushes.Transparent, 6, new Thickness(6, 7, 8, 7));
         btn.Margin = new Thickness(0, 0, 0, 4);
-        return new PerfDevCardRefs { Card = btn, Val = valTxt, Spark = spark };
+        return new PerfDevCardRefs { Card = btn, AccentBar = accentBar, Val = valTxt, Spark = spark };
     }
 
     void BuildPerfSpecGrid()
@@ -185,18 +210,19 @@ public sealed partial class TaskManagerWindow
         _perfSpecsGrid.Margin = new Thickness(0, 12, 0, 0);
         _perfSpecsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _perfSpecsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _perfSpecsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        const int rows = 5;
+        const int rows = 4;
         for (int r = 0; r < rows; r++)
         {
             _perfSpecsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            for (int c = 0; c < 2; c++)
+            for (int c = 0; c < 3; c++)
             {
-                var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 12, 3) };
-                var kt = UI.T("", 11.5, UI.Dim);
-                kt.Width = 128;
+                var p = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 4, 14, 6) };
+                var kt = UI.T("", 11, UI.Dim);
                 p.Children.Add(kt);
-                var vt = UI.T("", 12, UI.Fg, true);
+                var vt = UI.T("", 16, UI.Fg, true);
+                vt.Margin = new Thickness(0, 1, 0, 0);
                 Typography.SetNumeralAlignment(vt, FontNumeralAlignment.Tabular);
                 p.Children.Add(vt);
                 Grid.SetRow(p, r);
@@ -273,11 +299,17 @@ public sealed partial class TaskManagerWindow
         _devCards[PerfDev.Gpu].Spark.SetSeries(_sysMon.GpuUtil != null ? _gpuHist : null, 100, ColGpu);
 
         foreach (var (d, refs) in _devCards)
-            refs.Card.Background = d == _activeDev ? UI.AccentBg : Brushes.Transparent;
+        {
+            bool sel = d == _activeDev;
+            refs.Card.Background = sel ? UI.AccentBg : Brushes.Transparent;
+            refs.AccentBar.Background = sel ? UI.Accent : Brushes.Transparent;
+        }
         foreach (var (k, refs) in _diskCards)
-            refs.Card.Background = _activeDev == PerfDev.Disk && string.Equals(k, _activeDiskKey, StringComparison.OrdinalIgnoreCase)
-                ? UI.AccentBg
-                : Brushes.Transparent;
+        {
+            bool sel = _activeDev == PerfDev.Disk && string.Equals(k, _activeDiskKey, StringComparison.OrdinalIgnoreCase);
+            refs.Card.Background = sel ? UI.AccentBg : Brushes.Transparent;
+            refs.AccentBar.Background = sel ? UI.Accent : Brushes.Transparent;
+        }
 
         _perCoreBtn.Visibility = _activeDev == PerfDev.Cpu ? Visibility.Visible : Visibility.Collapsed;
         bool showCores = _activeDev == PerfDev.Cpu && _perCore;

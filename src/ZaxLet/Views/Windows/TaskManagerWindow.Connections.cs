@@ -45,26 +45,13 @@ public sealed partial class TaskManagerWindow
         cardGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         cardGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-        var topRow = new DockPanel { Margin = new Thickness(8, 2, 8, 6) };
-        var chipBar = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        foreach (var (f, lbl) in new[]
+        var seg = MakeSegmentedFilter(_connChips, new[]
         {
             (ConnFilter.All, "Semua"),
             (ConnFilter.Listening, "Listening"),
             (ConnFilter.Established, "Established"),
-        })
-        {
-            var flt = f;
-            var btn = MakeChipBtn(lbl, () => { _connFilter = flt; UpdateChipStyles(_connChips, _connFilter); RenderConnections(); });
-            _connChips[flt] = btn;
-            chipBar.Children.Add(btn);
-        }
-        UpdateChipStyles(_connChips, _connFilter);
-        DockPanel.SetDock(chipBar, Dock.Right);
-        topRow.Children.Add(chipBar);
-
-        Typography.SetNumeralAlignment(_connCountTxt, FontNumeralAlignment.Tabular);
-        topRow.Children.Add(_connCountTxt);
+        }, _connFilter, flt => { _connFilter = flt; UpdateChipStyles(_connChips, _connFilter); RenderConnections(); });
+        var topRow = BuildPageHeader(_connCountTxt, seg);
         Grid.SetRow(topRow, 0);
         cardGrid.Children.Add(topRow);
 
@@ -87,7 +74,7 @@ public sealed partial class TaskManagerWindow
         g.Children.Add(new Border
         {
             Background = UI.WinCard,
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = new CornerRadius(8),
             BorderBrush = UI.WinSep,
             BorderThickness = new Thickness(1),
             Padding = new Thickness(6, 6, 6, 4),
@@ -119,44 +106,22 @@ public sealed partial class TaskManagerWindow
 
     void AddConnSortHdr(Grid g, string title, ConnSort col, int idx, HorizontalAlignment align)
     {
-        var tb = UI.T(title, 10.5, UI.Dim, true);
-        tb.Tag = L.T(title);
-        var btn = new Button
-        {
-            Content = tb,
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            Padding = new Thickness(4, 2, 4, 2),
-            HorizontalAlignment = align,
-            Cursor = Cursors.Hand,
-        };
-        btn.Click += (_, _) =>
+        AddSortHdr(g, _connHdrs, title, col, idx, align, () =>
         {
             if (_connSort == col) _connSortAsc = !_connSortAsc;
             else { _connSort = col; _connSortAsc = true; }
             UpdateConnHeaderLabels();
             RenderConnections();
-        };
-        _connHdrs[col] = tb;
-        Grid.SetColumn(btn, idx);
-        g.Children.Add(btn);
+        });
     }
 
-    void UpdateConnHeaderLabels()
-    {
-        foreach (var (col, tb) in _connHdrs)
-        {
-            string baseText = (string)tb.Tag;
-            tb.Text = col == _connSort ? baseText + (_connSortAsc ? " ▲" : " ▼") : baseText;
-            tb.Foreground = col == _connSort ? UI.Fg : UI.Dim;
-        }
-    }
+    void UpdateConnHeaderLabels() => UpdateSortHdrLabels(_connHdrs, _connSort, _connSortAsc);
 
     static DataTemplate BuildKoneksiRowTemplate()
     {
         const string xaml = """
         <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
-            <Grid Height="28" Margin="8,0">
+            <Grid Height="32" Margin="8,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="68"/>
                     <ColumnDefinition Width="*"/>
@@ -168,7 +133,10 @@ public sealed partial class TaskManagerWindow
                 <TextBlock Grid.Column="0" Text="{Binding Proto}" FontSize="11.5" FontWeight="SemiBold" Foreground="#FFF4F4F6" VerticalAlignment="Center" Margin="0,0,8,0"/>
                 <TextBlock Grid.Column="1" Text="{Binding LocalText}" FontSize="11.5" Typography.NumeralAlignment="Tabular" Foreground="#FFF4F4F6" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
                 <TextBlock Grid.Column="2" Text="{Binding RemoteText}" FontSize="11.5" Typography.NumeralAlignment="Tabular" Foreground="#A6FFFFFF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
-                <TextBlock Grid.Column="3" Text="{Binding StateText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{Binding StateBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <Ellipse Width="6" Height="6" Fill="{Binding StateBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBlock Text="{Binding StateText}" FontSize="11.5" Foreground="{Binding StateTextBrush}" VerticalAlignment="Center"/>
+                </StackPanel>
                 <TextBlock Grid.Column="4" Text="{Binding ProcessName}" FontSize="11.5" Foreground="#A6FFFFFF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
                 <TextBlock Grid.Column="5" Text="{Binding PidText}" FontSize="11.5" Typography.NumeralAlignment="Tabular" Foreground="#A6FFFFFF" HorizontalAlignment="Right" VerticalAlignment="Center"/>
             </Grid>
@@ -347,6 +315,7 @@ public sealed partial class TaskManagerWindow
                     "SYN_SENT" or "SYN_RCVD" or "CLOSE_WAIT" => UI.Warn,
                     _ => UI.Dim,
                 },
+                StateTextBrush = r.State is "ESTABLISHED" or "LISTEN" or "SYN_SENT" or "SYN_RCVD" or "CLOSE_WAIT" ? UI.Fg : UI.Dim,
                 ProcessName = pname,
                 PidText = r.Pid.ToString(),
             };
@@ -389,6 +358,7 @@ public sealed partial class TaskManagerWindow
         public string RemoteText { get; init; }
         public string StateText { get; init; }
         public Brush StateBrush { get; init; }
+        public Brush StateTextBrush { get; init; }
         public string ProcessName { get; init; }
         public string PidText { get; init; }
     }

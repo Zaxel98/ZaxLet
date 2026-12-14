@@ -59,7 +59,7 @@ public sealed partial class TaskManagerWindow
         {
             Width = 300,
             Background = UI.WinCard,
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = new CornerRadius(8),
             BorderBrush = UI.WinSep,
             BorderThickness = new Thickness(1),
             Padding = new Thickness(12),
@@ -72,11 +72,11 @@ public sealed partial class TaskManagerWindow
     void BuildMachinePanelView()
     {
         var root = new StackPanel();
-        var hdr = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-        var copyBtn = UI.Btn(UI.T("Salin semua", 11, UI.Fg, true), CopyMachineSpecs, UI.WinBg, 6, new Thickness(8, 4, 8, 4));
+        var hdr = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
+        var copyBtn = MakePageActionBtn("Salin semua", CopyMachineSpecs);
         DockPanel.SetDock(copyBtn, Dock.Right);
         hdr.Children.Add(copyBtn);
-        hdr.Children.Add(UI.T("Komputer ini", 13.5, UI.Fg, true));
+        hdr.Children.Add(UI.T("Komputer ini", 13, UI.Fg, true));
         root.Children.Add(hdr);
 
         _panelMachineList = new StackPanel();
@@ -354,39 +354,39 @@ public sealed partial class TaskManagerWindow
         _panelMachineList.Children.Clear();
         var m = _machineSpec;
 
-        AddMachineItem("CPU", m.Cpu, $"{m.Cores} core · {m.Logical} thread · {m.BaseGHz:0.00} GHz");
-        AddMachineItem("Memori", $"{m.RamBytes / 1073741824.0:0.0} GB RAM", null);
+        AddMachineItem("\uE950", UI.Info, SoftCpuBg, "CPU", m.Cpu, $"{m.Cores} core · {m.Logical} thread · {m.BaseGHz:0.00} GHz");
+        AddMachineItem("\uE964", UI.TabIcon("usage"), SoftMemBg, "Memori", $"{m.RamBytes / 1073741824.0:0.0} GB RAM", null);
 
         if (m.Gpus.Count > 0)
         {
             for (int i = 0; i < m.Gpus.Count; i++)
-                AddMachineItem(m.Gpus.Count == 1 ? "GPU" : $"GPU {i + 1}", m.Gpus[i], null);
+                AddMachineItem("\uE7F4", UI.TabIcon("music"), SoftGpuBg, m.Gpus.Count == 1 ? "GPU" : $"GPU {i + 1}", m.Gpus[i], null);
         }
 
         foreach (var d in m.Disks)
         {
             string cap = d.Bytes > 0 ? $"{d.Bytes / 1073741824.0:0} GB" : "";
             string sub = string.Join(" · ", new[] { d.Kind, cap, d.Letters }.Where(s => !string.IsNullOrEmpty(s)));
-            AddMachineItem("Disk", string.IsNullOrEmpty(d.Model) ? d.Letters : d.Model, sub);
+            AddMachineItem("\uEDA2", UI.Warn, SoftDiskBg, "Disk", string.IsNullOrEmpty(d.Model) ? d.Letters : d.Model, sub);
         }
 
         foreach (var n in m.Nics)
             AddMachineNicItem("Jaringan", n);
 
-        AddMachineItem("Sistem operasi", m.Os, null);
+        AddMachineItem("\uE770", UI.Info, SoftOsBg, "Sistem operasi", m.Os, null);
 
         int vGpuCount = m.VirtualGpus?.Count ?? 0;
         int vNicCount = m.VirtualNics?.Count ?? 0;
         if (vGpuCount > 0 || vNicCount > 0)
         {
             var secLbl = UI.T("Perangkat virtual", 10.5, UI.Dim, true);
-            secLbl.Margin = new Thickness(2, 4, 0, 6);
+            secLbl.Margin = new Thickness(2, 4, 0, 8);
             _panelMachineList.Children.Add(secLbl);
 
             if (vGpuCount > 0)
             {
                 foreach (var g in m.VirtualGpus)
-                    AddMachineItem("Tampilan virtual", g, null);
+                    AddMachineItem("\uE7F4", UI.TabIcon("music"), SoftGpuBg, "Tampilan virtual", g, null);
             }
 
             if (vNicCount > 0)
@@ -402,35 +402,12 @@ public sealed partial class TaskManagerWindow
         string spd = n.BitsPerSec > 0 ? $"{n.BitsPerSec / 1_000_000.0:0} Mbps" : "";
         string addr = _privacyMode && !string.IsNullOrEmpty(n.Address) ? MaskIp(n.Address) : n.Address;
         string sub = string.Join(" · ", new[] { n.Adapter, spd, addr }.Where(s => !string.IsNullOrEmpty(s)));
-        AddMachineItem(label, n.Name, sub);
+        AddMachineItem("\uE968", UI.Good, SoftNetBg, label, n.Name, sub);
     }
 
-    void AddMachineItem(string label, string value, string sub)
+    void AddMachineItem(string glyph, Brush iconBrush, Brush iconBg, string label, string value, string sub)
     {
-        var bd = new Border
-        {
-            Background = UI.WinBg,
-            BorderBrush = UI.WinSep,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(7),
-            Padding = new Thickness(9, 7, 9, 7),
-            Margin = new Thickness(0, 0, 0, 6),
-        };
-        var sp = new StackPanel();
-        sp.Children.Add(UI.T(label, 10.5, UI.Dim, true));
-        var val = UI.T(string.IsNullOrEmpty(value) ? "—" : value, 11.5, UI.Fg, true);
-        val.TextWrapping = TextWrapping.Wrap;
-        val.Margin = new Thickness(0, 2, 0, 0);
-        sp.Children.Add(val);
-        if (!string.IsNullOrEmpty(sub))
-        {
-            var st = UI.T(sub, 10.5, UI.Dim);
-            st.TextWrapping = TextWrapping.Wrap;
-            st.Margin = new Thickness(0, 2, 0, 0);
-            sp.Children.Add(st);
-        }
-        bd.Child = sp;
-        _panelMachineList.Children.Add(bd);
+        _panelMachineList.Children.Add(MakeHardwareItem(glyph, iconBrush, iconBg, label, value, sub));
     }
 
     void CopyMachineSpecs()
