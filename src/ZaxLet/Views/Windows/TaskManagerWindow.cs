@@ -85,7 +85,7 @@ public sealed partial class TaskManagerWindow : Window
     readonly SysMon _sysMon = new();
     readonly SysInfo _sysInfo = new();
     readonly PdhQuery _diskPdh = new();
-    readonly int _diskReadIdx, _diskWriteIdx;
+    readonly int _diskReadIdx, _diskWriteIdx, _diskIdleIdx;
     bool _sampling, _closed, _paused;
 
     Native.ProcPerf[] _prevCores;
@@ -183,6 +183,7 @@ public sealed partial class TaskManagerWindow : Window
 
         _diskReadIdx = _diskPdh.Add(@"\PhysicalDisk(*)\Disk Read Bytes/sec");
         _diskWriteIdx = _diskPdh.Add(@"\PhysicalDisk(*)\Disk Write Bytes/sec");
+        _diskIdleIdx = _diskPdh.Add(@"\PhysicalDisk(*)\% Idle Time");
         _lastHistStamp = Stopwatch.GetTimestamp();
 
         int cores = Math.Max(1, Environment.ProcessorCount);
@@ -974,8 +975,8 @@ public sealed partial class TaskManagerWindow : Window
                 foreach (var p in procs) AppInfo.Get(p.Name, p.Path);
                 var cores = wantCores ? SampleCores() : null;
                 var winPids = wantWindows ? ProcDetail.WindowedPids() : null;
-                var (dr, dw, diskByKey) = SampleDisk();
-                return (procs, live, cores, winPids, dr, dw, diskByKey);
+                var (dr, dw, diskByKey, diskActiveByKey) = SampleDisk();
+                return (procs, live, cores, winPids, dr, dw, diskByKey, diskActiveByKey);
             });
 
             if (_closed || !IsLoaded) return;
@@ -993,7 +994,9 @@ public sealed partial class TaskManagerWindow : Window
             _diskWriteBps = res.dw;
 
             UpdateDiskHistories(res.diskByKey);
+            UpdatePerfExtraHistories(res.diskActiveByKey);
             UpdateAppHistory(res.procs, dt);
+            RecordTimelineSample();
 
             PushHist(_cpuHist, _sysMon.Cpu * 100.0);
             PushHist(_memHist, _sysMon.MemPct * 100.0);
@@ -1182,10 +1185,11 @@ public sealed partial class TaskManagerWindow : Window
         }
     }
 
-    (double ReadBps, double WriteBps, Dictionary<string, (double R, double W)> ByKey) SampleDisk()
+    (double ReadBps, double WriteBps, Dictionary<string, (double R, double W)> ByKey, Dictionary<string, double> ActiveByKey) SampleDisk()
     {
         var byKey = new Dictionary<string, (double R, double W)>(StringComparer.OrdinalIgnoreCase);
-        if (!_diskPdh.Collect()) return (0, 0, byKey);
+        var activeByKey = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        if (!_diskPdh.Collect()) return (0, 0, byKey, activeByKey);
         double totalR = 0, totalW = 0;
         foreach (var (name, v) in _diskPdh.Read(_diskReadIdx))
         {
@@ -1207,7 +1211,16 @@ public sealed partial class TaskManagerWindow : Window
                 byKey[name] = (cur.R, cur.W + v);
             }
         }
-        return (totalR, totalW, byKey);
+        if (_diskIdleIdx >= 0)
+        {
+            foreach (var (name, v) in _diskPdh.Read(_diskIdleIdx))
+            {
+                if (double.IsNaN(v) || double.IsInfinity(v)) continue;
+                if (!string.Equals(name, "_Total", StringComparison.OrdinalIgnoreCase))
+                    activeByKey[name] = Math.Clamp(100.0 - v, 0.0, 100.0);
+            }
+        }
+        return (totalR, totalW, byKey, activeByKey);
     }
 
     static void PushHist(Queue<double> q, double val)

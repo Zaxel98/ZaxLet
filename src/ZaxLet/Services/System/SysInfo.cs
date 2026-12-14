@@ -4,6 +4,9 @@ using System.IO;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics.Arm;
+using System.Runtime.Intrinsics.X86;
+using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
 namespace ZaxLet;
@@ -11,6 +14,19 @@ namespace ZaxLet;
 public sealed record DiskSpec(string Model, long Bytes, string Kind, string Letters);
 
 public sealed record NicSpec(string Name, string Adapter, bool Wireless, long BitsPerSec, string Address);
+
+public sealed record CpuDetailSpec(
+    string Vendor,
+    string Architecture,
+    string Family,
+    string Model,
+    string Stepping,
+    int Sockets,
+    bool VirtualizationSupported,
+    long L1CacheBytes,
+    long L2CacheBytes,
+    long L3CacheBytes,
+    string InstructionSets);
 
 public sealed record MachineSpec(
     string Cpu,
@@ -23,7 +39,8 @@ public sealed record MachineSpec(
     List<NicSpec> Nics,
     string Os,
     List<string> VirtualGpus = null,
-    List<NicSpec> VirtualNics = null);
+    List<NicSpec> VirtualNics = null,
+    CpuDetailSpec CpuDetail = null);
 
 public sealed record LiveSys(
     int Processes,
@@ -35,11 +52,21 @@ public sealed record LiveSys(
     long PagedPoolBytes,
     long NonPagedPoolBytes,
     double CpuGHz,
-    double DiskActivePct);
+    double DiskActivePct,
+    double CpuKernelPct = 0,
+    long MemPhysicalTotalBytes = 0,
+    long MemPhysicalAvailBytes = 0,
+    long MemStandbyBytes = -1,
+    long MemModifiedBytes = -1,
+    long MemFreeBytes = -1);
 
 public sealed class SysInfo : IDisposable
 {
     const int RelationProcessorCore = 0;
+    const int RelationCache = 2;
+    const int RelationProcessorPackage = 3;
+    const int PfVirtFirmwareEnabled = 21;
+    const int SystemProcessorPerformanceInformation = 8;
     const uint ErrorInsufficientBuffer = 122;
     const uint DisplayDeviceMirroringDriver = 0x00000008;
 
@@ -180,13 +207,36 @@ public sealed class SysInfo : IDisposable
         out int lpBytesReturned,
         IntPtr lpOverlapped);
 
+    [StructLayout(LayoutKind.Sequential)]
+    struct ProcPerfInfo
+    {
+        public long Idle;
+        public long Kernel;
+        public long User;
+        public long Dpc;
+        public long Interrupt;
+        public uint IntCount;
+    }
+
+    [DllImport("ntdll.dll")]
+    static extern int NtQuerySystemInformation(int cls, IntPtr buf, int len, out int ret);
+
+    [DllImport("kernel32.dll")]
+    static extern bool IsProcessorFeaturePresent(int processorFeature);
+
     [DllImport("psapi.dll", SetLastError = true)]
     static extern bool GetPerformanceInfo(out PERFORMANCE_INFORMATION pPerformanceInformation, int cb);
 
     readonly PdhQuery _pdh;
     readonly int _cpuPerfIdx;
     readonly int _diskIdleIdx;
+    readonly int _memStandbyCoreIdx;
+    readonly int _memStandbyNormIdx;
+    readonly int _memStandbyResIdx;
+    readonly int _memModifiedIdx;
+    readonly int _memFreeIdx;
     readonly double _baseGHz;
+    ProcPerfInfo[] _prevProcPerf;
     bool _disposed;
 
     public SysInfo()
@@ -194,6 +244,11 @@ public sealed class SysInfo : IDisposable
         _pdh = new PdhQuery();
         _cpuPerfIdx = _pdh.Add(@"\Processor Information(_Total)\% Processor Performance");
         _diskIdleIdx = _pdh.Add(@"\PhysicalDisk(_Total)\% Idle Time");
+        _memStandbyCoreIdx = _pdh.Add(@"\Memory\Standby Cache Core Bytes");
+        _memStandbyNormIdx = _pdh.Add(@"\Memory\Standby Cache Normal Priority Bytes");
+        _memStandbyResIdx = _pdh.Add(@"\Memory\Standby Cache Reserve Bytes");
+        _memModifiedIdx = _pdh.Add(@"\Memory\Modified Page List Bytes");
+        _memFreeIdx = _pdh.Add(@"\Memory\Free & Zero Page List Bytes");
         _pdh.Collect();
         _baseGHz = ReadBaseGHz();
     }
@@ -209,8 +264,9 @@ public sealed class SysInfo : IDisposable
         List<DiskSpec> disks = ReadDisks();
         var (nics, virtualNics) = ReadNics();
         string os = ReadOs();
+        CpuDetailSpec cpuDetail = ReadCpuDetail();
 
-        return new MachineSpec(cpu, cores, logical, baseGHz, ramBytes, gpus, disks, nics, os, virtualGpus, virtualNics);
+        return new MachineSpec(cpu, cores, logical, baseGHz, ramBytes, gpus, disks, nics, os, virtualGpus, virtualNics, cpuDetail);
     }
 
     public LiveSys Live()
@@ -220,6 +276,7 @@ public sealed class SysInfo : IDisposable
 
         int processes = 0, threads = 0, handles = 0;
         long committed = 0, commitLimit = 0, cached = 0, paged = 0, nonPaged = 0;
+        long physTotal = 0, physAvail = 0;
 
         try
         {
@@ -234,6 +291,8 @@ public sealed class SysInfo : IDisposable
                 cached = pi.SystemCache.ToInt64() * pageSize;
                 paged = pi.KernelPaged.ToInt64() * pageSize;
                 nonPaged = pi.KernelNonpaged.ToInt64() * pageSize;
+                physTotal = pi.PhysicalTotal.ToInt64() * pageSize;
+                physAvail = pi.PhysicalAvailable.ToInt64() * pageSize;
             }
         }
         catch
@@ -242,6 +301,7 @@ public sealed class SysInfo : IDisposable
 
         double cpuGHz = 0.0;
         double diskActivePct = 0.0;
+        long standbyBytes = -1, modifiedBytes = -1, freeBytes = -1;
         try
         {
             if (_pdh.Collect())
@@ -269,11 +329,25 @@ public sealed class SysInfo : IDisposable
                         }
                     }
                 }
+
+                double? sc = ReadFirstPdh(_memStandbyCoreIdx);
+                double? sn = ReadFirstPdh(_memStandbyNormIdx);
+                double? sr = ReadFirstPdh(_memStandbyResIdx);
+                if (sc is { } c && sn is { } n && sr is { } r)
+                    standbyBytes = Math.Max(0L, (long)(c + n + r));
+
+                if (ReadFirstPdh(_memModifiedIdx) is { } mod)
+                    modifiedBytes = Math.Max(0L, (long)mod);
+
+                if (ReadFirstPdh(_memFreeIdx) is { } fr)
+                    freeBytes = Math.Max(0L, (long)fr);
             }
         }
         catch
         {
         }
+
+        double cpuKernelPct = SampleKernelCpuPct();
 
         return new LiveSys(
             processes,
@@ -285,7 +359,64 @@ public sealed class SysInfo : IDisposable
             paged,
             nonPaged,
             cpuGHz,
-            diskActivePct);
+            diskActivePct,
+            cpuKernelPct,
+            physTotal,
+            physAvail,
+            standbyBytes,
+            modifiedBytes,
+            freeBytes);
+    }
+
+    double? ReadFirstPdh(int idx)
+    {
+        if (idx < 0) return null;
+        foreach (var (_, val) in _pdh.Read(idx))
+        {
+            if (!double.IsNaN(val) && !double.IsInfinity(val) && val >= 0)
+                return val;
+        }
+        return null;
+    }
+
+    double SampleKernelCpuPct()
+    {
+        int n = Environment.ProcessorCount;
+        int sz = Marshal.SizeOf<ProcPerfInfo>();
+        IntPtr buf = Marshal.AllocHGlobal(n * sz);
+        try
+        {
+            if (NtQuerySystemInformation(SystemProcessorPerformanceInformation, buf, n * sz, out _) != 0)
+                return 0.0;
+            var cur = new ProcPerfInfo[n];
+            for (int i = 0; i < n; i++)
+                cur[i] = Marshal.PtrToStructure<ProcPerfInfo>(IntPtr.Add(buf, i * sz));
+
+            double pct = 0.0;
+            if (_prevProcPerf != null && _prevProcPerf.Length == n)
+            {
+                double kernelBusy = 0, all = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    double idle = cur[i].Idle - _prevProcPerf[i].Idle;
+                    double kernel = cur[i].Kernel - _prevProcPerf[i].Kernel;
+                    double total = (cur[i].Kernel + cur[i].User) - (_prevProcPerf[i].Kernel + _prevProcPerf[i].User);
+                    kernelBusy += Math.Max(0.0, kernel - idle);
+                    all += total;
+                }
+                if (all > 0) pct = Math.Clamp(kernelBusy / all * 100.0, 0.0, 100.0);
+            }
+            _prevProcPerf = cur;
+            return pct;
+        }
+        catch
+        {
+            return 0.0;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buf);
+        }
     }
 
     static string ReadCpuName()
@@ -353,6 +484,168 @@ public sealed class SysInfo : IDisposable
         {
             return Environment.ProcessorCount;
         }
+    }
+
+    static CpuDetailSpec ReadCpuDetail()
+    {
+        string vendor = string.Empty;
+        string family = string.Empty;
+        string model = string.Empty;
+        string stepping = string.Empty;
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
+            if (key != null)
+            {
+                vendor = (key.GetValue("VendorIdentifier") as string)?.Trim() ?? string.Empty;
+                string ident = (key.GetValue("Identifier") as string)?.Trim() ?? string.Empty;
+                var m = Regex.Match(ident, @"Family\s+(\d+)\s+Model\s+(\d+)\s+Stepping\s+(\d+)", RegexOptions.IgnoreCase);
+                if (m.Success)
+                {
+                    family = m.Groups[1].Value;
+                    model = m.Groups[2].Value;
+                    stepping = m.Groups[3].Value;
+                }
+            }
+        }
+        catch
+        {
+        }
+
+        int sockets = CountLogicalRelation(RelationProcessorPackage, 1);
+        var (l1, l2, l3) = ReadCacheSizes();
+        bool virt = false;
+        // the firmware flag reads false once a hypervisor owns VT-x, so also check the CPUID hypervisor bit
+        try { virt = IsProcessorFeaturePresent(PfVirtFirmwareEnabled) || (System.Runtime.Intrinsics.X86.X86Base.IsSupported && (System.Runtime.Intrinsics.X86.X86Base.CpuId(1, 0).Ecx & (1 << 31)) != 0); } catch { }
+
+        return new CpuDetailSpec(
+            vendor,
+            RuntimeInformation.OSArchitecture.ToString(),
+            family,
+            model,
+            stepping,
+            sockets,
+            virt,
+            l1,
+            l2,
+            l3,
+            ReadInstructionSets());
+    }
+
+    static int CountLogicalRelation(int relation, int fallback)
+    {
+        try
+        {
+            int len = 0;
+            GetLogicalProcessorInformationEx(relation, IntPtr.Zero, ref len);
+            if (len <= 0 || Marshal.GetLastWin32Error() != ErrorInsufficientBuffer)
+                return fallback;
+
+            IntPtr buf = Marshal.AllocHGlobal(len);
+            try
+            {
+                if (!GetLogicalProcessorInformationEx(relation, buf, ref len))
+                    return fallback;
+
+                int count = 0, offset = 0;
+                while (offset + 8 <= len)
+                {
+                    int rel = Marshal.ReadInt32(buf, offset);
+                    int size = Marshal.ReadInt32(buf, offset + 4);
+                    if (size <= 0) break;
+                    if (rel == relation) count++;
+                    offset += size;
+                }
+                return count > 0 ? count : fallback;
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buf);
+            }
+        }
+        catch
+        {
+            return fallback;
+        }
+    }
+
+    static (long L1, long L2, long L3) ReadCacheSizes()
+    {
+        long l1 = 0, l2 = 0, l3 = 0;
+        try
+        {
+            int len = 0;
+            GetLogicalProcessorInformationEx(RelationCache, IntPtr.Zero, ref len);
+            if (len <= 0 || Marshal.GetLastWin32Error() != ErrorInsufficientBuffer)
+                return (0, 0, 0);
+
+            IntPtr buf = Marshal.AllocHGlobal(len);
+            try
+            {
+                if (!GetLogicalProcessorInformationEx(RelationCache, buf, ref len))
+                    return (0, 0, 0);
+
+                int offset = 0;
+                while (offset + 8 <= len)
+                {
+                    int rel = Marshal.ReadInt32(buf, offset);
+                    int size = Marshal.ReadInt32(buf, offset + 4);
+                    if (size <= 0) break;
+                    if (rel == RelationCache && offset + 20 <= len)
+                    {
+                        byte level = Marshal.ReadByte(buf, offset + 8);
+                        long cacheBytes = (uint)Marshal.ReadInt32(buf, offset + 12);
+                        if (level == 1) l1 += cacheBytes;
+                        else if (level == 2) l2 += cacheBytes;
+                        else if (level == 3) l3 += cacheBytes;
+                    }
+                    offset += size;
+                }
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buf);
+            }
+        }
+        catch
+        {
+        }
+        return (l1, l2, l3);
+    }
+
+    static string ReadInstructionSets()
+    {
+        var list = new List<string>();
+        if (X86Base.IsSupported)
+        {
+            if (Sse.IsSupported) list.Add("SSE");
+            if (Sse2.IsSupported) list.Add("SSE2");
+            if (Sse3.IsSupported) list.Add("SSE3");
+            if (Ssse3.IsSupported) list.Add("SSSE3");
+            if (Sse41.IsSupported) list.Add("SSE4.1");
+            if (Sse42.IsSupported) list.Add("SSE4.2");
+            if (Avx.IsSupported) list.Add("AVX");
+            if (Avx2.IsSupported) list.Add("AVX2");
+            if (Avx512F.IsSupported) list.Add("AVX-512");
+            if (Fma.IsSupported) list.Add("FMA");
+            if (System.Runtime.Intrinsics.X86.Aes.IsSupported) list.Add("AES-NI");
+            if (Pclmulqdq.IsSupported) list.Add("PCLMULQDQ");
+            if (Bmi1.IsSupported) list.Add("BMI1");
+            if (Bmi2.IsSupported) list.Add("BMI2");
+            if (Popcnt.IsSupported) list.Add("POPCNT");
+            if (Lzcnt.IsSupported) list.Add("LZCNT");
+        }
+        else if (ArmBase.IsSupported)
+        {
+            list.Add("ARMv8");
+            if (AdvSimd.IsSupported) list.Add("NEON");
+            if (System.Runtime.Intrinsics.Arm.Aes.IsSupported) list.Add("AES");
+            if (Crc32.IsSupported) list.Add("CRC32");
+            if (Dp.IsSupported) list.Add("DotProd");
+            if (Sha1.IsSupported) list.Add("SHA1");
+            if (Sha256.IsSupported) list.Add("SHA256");
+        }
+        return string.Join(", ", list);
     }
 
     static long ReadRamBytes()

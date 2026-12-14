@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -7,11 +8,12 @@ using Microsoft.Win32;
 
 namespace ZaxLet;
 
-public sealed record StartupEntry(string Name, string Command, string Source, bool Enabled, bool NeedsAdmin, string ValueName);
+public sealed record StartupEntry(string Name, string Command, string Source, bool Enabled, bool NeedsAdmin, string ValueName, string Publisher = "");
 
 /// <summary>Enumerates Windows startup items (Run keys and Startup folders) and toggles their StartupApproved state.</summary>
 public static class StartupList
 {
+    static readonly ConcurrentDictionary<string, string> PublisherCache = new(StringComparer.OrdinalIgnoreCase);
     const string RunSubKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string ApprovedRun = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
     const string ApprovedRun32 = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32";
@@ -191,7 +193,7 @@ public static class StartupList
                 string cmd = runKey.GetValue(valName)?.ToString() ?? "";
                 byte[] blob = approvedKey?.GetValue(valName) as byte[];
                 bool enabled = IsEnabledBlob(blob);
-                items.Add(new StartupEntry(valName, cmd, source, enabled, needsAdmin, valName));
+                items.Add(new StartupEntry(valName, cmd, source, enabled, needsAdmin, valName, ReadPublisher(cmd)));
             }
         }
         catch { }
@@ -222,9 +224,48 @@ public static class StartupList
 
                 byte[] blob = approvedKey?.GetValue(fileName) as byte[];
                 bool enabled = IsEnabledBlob(blob);
-                items.Add(new StartupEntry(displayName, filePath, source, enabled, needsAdmin, fileName));
+                items.Add(new StartupEntry(displayName, filePath, source, enabled, needsAdmin, fileName, ReadPublisher(filePath)));
             }
         }
         catch { }
+    }
+
+    public static string ResolveFilePath(string command)
+    {
+        if (string.IsNullOrWhiteSpace(command)) return "";
+        string expanded = Environment.ExpandEnvironmentVariables(command.Trim());
+        string candidate;
+        if (expanded.StartsWith('"'))
+        {
+            int end = expanded.IndexOf('"', 1);
+            candidate = end > 1 ? expanded[1..end] : expanded.Trim('"');
+        }
+        else if (File.Exists(expanded))
+        {
+            candidate = expanded;
+        }
+        else
+        {
+            int sp = expanded.IndexOf(' ');
+            candidate = sp > 0 ? expanded[..sp] : expanded;
+        }
+        return File.Exists(candidate) ? candidate : "";
+    }
+
+    static string ReadPublisher(string command)
+    {
+        string path = ResolveFilePath(command);
+        if (string.IsNullOrEmpty(path)) return "";
+        return PublisherCache.GetOrAdd(path, p =>
+        {
+            try
+            {
+                return FileVersionInfo.GetVersionInfo(p).CompanyName?.Trim() ?? "";
+            }
+            catch
+            {
+                return "";
+            }
+        });
     }
 }

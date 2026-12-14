@@ -17,7 +17,7 @@ namespace ZaxLet;
 
 public sealed partial class TaskManagerWindow
 {
-    enum StartupSort { Name, Source, Command, Status }
+    enum StartupSort { Name, Publisher, Source, Command, Status }
     enum StartupFilter { All, Enabled, Disabled }
 
     readonly ObservableCollection<StartupRowVm> _startupVms = new();
@@ -26,7 +26,7 @@ public sealed partial class TaskManagerWindow
     readonly TextBlock _startupCountTxt = UI.T("0 item", 13, UI.Fg, true);
     readonly Dictionary<StartupSort, TextBlock> _startupHdrs = new();
     readonly Dictionary<StartupFilter, Border> _startupChips = new();
-    List<StartupEntry> _startupRaw = new();
+    List<(StartupEntry Entry, ImageSource Icon)> _startupRaw = new();
     bool _startupLoaded, _startupLoading;
     StartupSort _startupSort = StartupSort.Name;
     bool _startupSortAsc = true;
@@ -82,17 +82,19 @@ public sealed partial class TaskManagerWindow
     UIElement BuildStartupHeader()
     {
         var hdr = new Grid { Margin = new Thickness(8, 2, 12, 6) };
-        hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) });
-        hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(145) });
+        hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(185) });
+        hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
+        hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
         hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(82) });
         hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(76) });
 
         AddStartupSortHdr(hdr, "Nama", StartupSort.Name, 0, HorizontalAlignment.Left);
-        AddStartupSortHdr(hdr, "Sumber", StartupSort.Source, 1, HorizontalAlignment.Left);
-        AddStartupSortHdr(hdr, "Perintah", StartupSort.Command, 2, HorizontalAlignment.Left);
-        AddStartupSortHdr(hdr, "Status", StartupSort.Status, 3, HorizontalAlignment.Left);
-        AddStaticHdr(hdr, "Aksi", 4, HorizontalAlignment.Right);
+        AddStartupSortHdr(hdr, "Penerbit", StartupSort.Publisher, 1, HorizontalAlignment.Left);
+        AddStartupSortHdr(hdr, "Sumber", StartupSort.Source, 2, HorizontalAlignment.Left);
+        AddStartupSortHdr(hdr, "Perintah", StartupSort.Command, 3, HorizontalAlignment.Left);
+        AddStartupSortHdr(hdr, "Status", StartupSort.Status, 4, HorizontalAlignment.Left);
+        AddStaticHdr(hdr, "Aksi", 5, HorizontalAlignment.Right);
 
         UpdateStartupHeaderLabels();
         return new Border { BorderBrush = UI.WinSep, BorderThickness = new Thickness(0, 0, 0, 1), Margin = new Thickness(0, 0, 0, 3), Child = hdr };
@@ -117,20 +119,29 @@ public sealed partial class TaskManagerWindow
         <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
             <Grid Height="32" Margin="8,0">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="190"/>
-                    <ColumnDefinition Width="145"/>
+                    <ColumnDefinition Width="185"/>
+                    <ColumnDefinition Width="150"/>
+                    <ColumnDefinition Width="140"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="82"/>
                     <ColumnDefinition Width="76"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="#FFF4F4F6" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
-                <TextBlock Grid.Column="1" Text="{Binding Source}" FontSize="11.5" Foreground="#A6FFFFFF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
-                <TextBlock Grid.Column="2" Text="{Binding Command}" FontSize="11.5" Foreground="#8CFFFFFF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" ToolTip="{Binding Command}"/>
-                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                <Grid Grid.Column="0" Margin="0,0,8,0" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Image Grid.Column="0" Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="#FFF4F4F6" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </Grid>
+                <TextBlock Grid.Column="1" Text="{Binding Publisher}" FontSize="11.5" Foreground="#A6FFFFFF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                <TextBlock Grid.Column="2" Text="{Binding Source}" FontSize="11.5" Foreground="#A6FFFFFF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                <TextBlock Grid.Column="3" Text="{Binding Command}" FontSize="11.5" Foreground="#8CFFFFFF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" ToolTip="{Binding Command}"/>
+                <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
                     <Ellipse Width="6" Height="6" Fill="{Binding StatusBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                     <TextBlock Text="{Binding StatusText}" FontSize="11.5" Foreground="{Binding StatusTextBrush}" VerticalAlignment="Center"/>
                 </StackPanel>
-                <Button Grid.Column="4" Tag="toggle" HorizontalAlignment="Right" VerticalAlignment="Center" Background="Transparent" BorderThickness="0" Padding="4,2" Cursor="Hand" ToolTip="{Binding BtnText}" AutomationProperties.Name="{Binding ToggleA11yName}">
+                <Button Grid.Column="5" Tag="toggle" HorizontalAlignment="Right" VerticalAlignment="Center" Background="Transparent" BorderThickness="0" Padding="4,2" Cursor="Hand" ToolTip="{Binding BtnText}" AutomationProperties.Name="{Binding ToggleA11yName}">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -208,27 +219,7 @@ public sealed partial class TaskManagerWindow
         return cm;
     }
 
-    static string ResolveStartupFilePath(string command)
-    {
-        if (string.IsNullOrWhiteSpace(command)) return "";
-        string expanded = Environment.ExpandEnvironmentVariables(command.Trim());
-        string candidate;
-        if (expanded.StartsWith('"'))
-        {
-            int end = expanded.IndexOf('"', 1);
-            candidate = end > 1 ? expanded[1..end] : expanded.Trim('"');
-        }
-        else if (File.Exists(expanded))
-        {
-            candidate = expanded;
-        }
-        else
-        {
-            int sp = expanded.IndexOf(' ');
-            candidate = sp > 0 ? expanded[..sp] : expanded;
-        }
-        return File.Exists(candidate) ? candidate : "";
-    }
+    static string ResolveStartupFilePath(string command) => StartupList.ResolveFilePath(command);
 
     async void OnStartupActionClick(object sender, RoutedEventArgs e)
     {
@@ -254,7 +245,22 @@ public sealed partial class TaskManagerWindow
         _startupLoading = true;
         try
         {
-            var list = await Task.Run(() => StartupList.List());
+            var list = await Task.Run(() =>
+            {
+                var entries = StartupList.List();
+                var enriched = new List<(StartupEntry Entry, ImageSource Icon)>(entries.Count);
+                foreach (var e in entries)
+                {
+                    ImageSource icon = null;
+                    string path = StartupList.ResolveFilePath(e.Command);
+                    if (!string.IsNullOrEmpty(path))
+                    {
+                        icon = AppInfo.Get(path, path).Icon;
+                    }
+                    enriched.Add((e, icon));
+                }
+                return enriched;
+            });
             if (_closed || !IsLoaded) return;
             _startupRaw = list;
             _startupLoaded = true;
@@ -278,18 +284,19 @@ public sealed partial class TaskManagerWindow
         }
 
         string q = _searchBox.Text.Trim();
-        IEnumerable<StartupEntry> query = _startupRaw;
+        IEnumerable<(StartupEntry Entry, ImageSource Icon)> query = _startupRaw;
         if (_startupFilter == StartupFilter.Enabled)
-            query = query.Where(x => x.Enabled);
+            query = query.Where(x => x.Entry.Enabled);
         else if (_startupFilter == StartupFilter.Disabled)
-            query = query.Where(x => !x.Enabled);
+            query = query.Where(x => !x.Entry.Enabled);
 
         if (!string.IsNullOrEmpty(q))
         {
             query = query.Where(x =>
-                x.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                x.Source.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                x.Command.Contains(q, StringComparison.OrdinalIgnoreCase));
+                x.Entry.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                x.Entry.Publisher.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                x.Entry.Source.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                x.Entry.Command.Contains(q, StringComparison.OrdinalIgnoreCase));
         }
 
         var items = query.ToList();
@@ -297,23 +304,26 @@ public sealed partial class TaskManagerWindow
         {
             int cmp = _startupSort switch
             {
-                StartupSort.Name => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase),
-                StartupSort.Source => string.Compare(a.Source, b.Source, StringComparison.OrdinalIgnoreCase),
-                StartupSort.Command => string.Compare(a.Command, b.Command, StringComparison.OrdinalIgnoreCase),
-                StartupSort.Status => a.Enabled.CompareTo(b.Enabled),
+                StartupSort.Name => string.Compare(a.Entry.Name, b.Entry.Name, StringComparison.OrdinalIgnoreCase),
+                StartupSort.Publisher => string.Compare(a.Entry.Publisher, b.Entry.Publisher, StringComparison.OrdinalIgnoreCase),
+                StartupSort.Source => string.Compare(a.Entry.Source, b.Entry.Source, StringComparison.OrdinalIgnoreCase),
+                StartupSort.Command => string.Compare(a.Entry.Command, b.Entry.Command, StringComparison.OrdinalIgnoreCase),
+                StartupSort.Status => a.Entry.Enabled.CompareTo(b.Entry.Enabled),
                 _ => 0,
             };
             return _startupSortAsc ? cmp : -cmp;
         });
 
         StartupRowVm restore = null;
-        foreach (var e in items)
+        foreach (var (e, icon) in items)
         {
             string btnText = L.T(e.Enabled ? "Nonaktifkan" : "Aktifkan");
             var vm = new StartupRowVm
             {
                 Entry = e,
+                Icon = icon,
                 Name = e.Name,
+                Publisher = e.Publisher,
                 Source = e.Source,
                 Command = _privacyMode ? MaskCommandLine(e.Command) : e.Command,
                 StatusText = L.T(e.Enabled ? "Aktif" : "Nonaktif"),
@@ -348,7 +358,9 @@ public sealed partial class TaskManagerWindow
     sealed class StartupRowVm
     {
         public StartupEntry Entry { get; init; }
+        public ImageSource Icon { get; init; }
         public string Name { get; init; }
+        public string Publisher { get; init; }
         public string Source { get; init; }
         public string Command { get; init; }
         public string StatusText { get; init; }

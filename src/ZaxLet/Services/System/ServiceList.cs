@@ -1,14 +1,23 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace ZaxLet;
 
-public sealed record ServiceRow(string Name, string DisplayName, string State, int Pid, string StartType);
+public sealed record ServiceRow(
+    string Name,
+    string DisplayName,
+    string State,
+    int Pid,
+    string StartType,
+    string Description = "",
+    string BinaryPath = "");
 
 /// <summary>Lists and controls Windows services via advapi32.dll P/Invoke with elevated sc.exe fallback.</summary>
 public static class ServiceList
@@ -20,6 +29,9 @@ public static class ServiceList
     const uint SERVICE_QUERY_STATUS = 0x0004;
     const uint SERVICE_START = 0x0010;
     const uint SERVICE_STOP = 0x0020;
+    const uint SERVICE_CONFIG_DESCRIPTION = 1;
+
+    static readonly ConcurrentDictionary<string, string> DescriptionCache = new(StringComparer.OrdinalIgnoreCase);
 
     const int SC_ENUM_PROCESS_INFO = 0;
     const uint SERVICE_WIN32 = 0x00000030;
@@ -89,6 +101,12 @@ public static class ServiceList
         public IntPtr lpDisplayName;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    struct SERVICE_DESCRIPTIONW
+    {
+        public IntPtr lpDescription;
+    }
+
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern IntPtr OpenSCManagerW(string lpMachineName, string lpDatabaseName, uint dwDesiredAccess);
 
@@ -115,6 +133,14 @@ public static class ServiceList
     static extern bool QueryServiceConfigW(
         IntPtr hService,
         IntPtr lpServiceConfig,
+        uint cbBufSize,
+        out uint pcbBytesNeeded);
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool QueryServiceConfig2W(
+        IntPtr hService,
+        uint dwInfoLevel,
+        IntPtr lpBuffer,
         uint cbBufSize,
         out uint pcbBytesNeeded);
 
@@ -179,8 +205,8 @@ public static class ServiceList
                 string dispName = Marshal.PtrToStringUni(item.lpDisplayName) ?? svcName;
                 string state = MapState(item.ServiceStatusProcess.dwCurrentState);
                 int pid = (int)item.ServiceStatusProcess.dwProcessId;
-                string startType = QueryStartType(scm, svcName, ref cfgBuf, ref cfgBufSize);
-                result.Add(new ServiceRow(svcName, dispName, state, pid, startType));
+                var (startType, desc, binPath) = QueryServiceDetails(scm, svcName, ref cfgBuf, ref cfgBufSize);
+                result.Add(new ServiceRow(svcName, dispName, state, pid, startType, desc, binPath));
             }
         }
         finally
@@ -364,12 +390,15 @@ public static class ServiceList
         }
     }
 
-    static string QueryStartType(IntPtr scm, string svcName, ref IntPtr cfgBuf, ref uint cfgBufSize)
+    static (string StartType, string Description, string BinaryPath) QueryServiceDetails(
+        IntPtr scm, string svcName, ref IntPtr cfgBuf, ref uint cfgBufSize)
     {
         IntPtr svc = OpenServiceW(scm, svcName, SERVICE_QUERY_CONFIG);
-        if (svc == IntPtr.Zero) return "";
+        if (svc == IntPtr.Zero) return ("", "", "");
         try
         {
+            string startType = "";
+            string binPath = "";
             QueryServiceConfigW(svc, cfgBuf, cfgBufSize, out uint needed);
             if (needed > cfgBufSize)
             {
@@ -377,24 +406,83 @@ public static class ServiceList
                 cfgBufSize = needed;
                 cfgBuf = Marshal.AllocHGlobal((int)cfgBufSize);
             }
-            if (cfgBuf == IntPtr.Zero || !QueryServiceConfigW(svc, cfgBuf, cfgBufSize, out _))
-                return "";
-
-            var cfg = Marshal.PtrToStructure<QUERY_SERVICE_CONFIGW>(cfgBuf);
-            return cfg.dwStartType switch
+            if (cfgBuf != IntPtr.Zero && QueryServiceConfigW(svc, cfgBuf, cfgBufSize, out _))
             {
-                0 => "Boot",
-                1 => "System",
-                2 => "Auto",
-                3 => "Manual",
-                4 => "Disabled",
-                _ => ""
-            };
+                var cfg = Marshal.PtrToStructure<QUERY_SERVICE_CONFIGW>(cfgBuf);
+                startType = cfg.dwStartType switch
+                {
+                    0 => "Boot",
+                    1 => "System",
+                    2 => "Auto",
+                    3 => "Manual",
+                    4 => "Disabled",
+                    _ => ""
+                };
+                if (cfg.lpBinaryPathName != IntPtr.Zero)
+                    binPath = ExtractExePath(Marshal.PtrToStringUni(cfg.lpBinaryPathName));
+            }
+
+            if (!DescriptionCache.TryGetValue(svcName, out string desc))
+            {
+                desc = ReadDescription(svc, ref cfgBuf, ref cfgBufSize);
+                DescriptionCache.TryAdd(svcName, desc);
+            }
+            return (startType, desc, binPath);
         }
         finally
         {
             CloseServiceHandle(svc);
         }
+    }
+
+    static string ReadDescription(IntPtr svc, ref IntPtr cfgBuf, ref uint cfgBufSize)
+    {
+        QueryServiceConfig2W(svc, SERVICE_CONFIG_DESCRIPTION, cfgBuf, cfgBufSize, out uint needed);
+        if (needed > cfgBufSize)
+        {
+            if (cfgBuf != IntPtr.Zero) Marshal.FreeHGlobal(cfgBuf);
+            cfgBufSize = needed;
+            cfgBuf = Marshal.AllocHGlobal((int)cfgBufSize);
+        }
+        if (cfgBuf == IntPtr.Zero || !QueryServiceConfig2W(svc, SERVICE_CONFIG_DESCRIPTION, cfgBuf, cfgBufSize, out _))
+            return "";
+
+        var descStruct = Marshal.PtrToStructure<SERVICE_DESCRIPTIONW>(cfgBuf);
+        return descStruct.lpDescription != IntPtr.Zero
+            ? (Marshal.PtrToStringUni(descStruct.lpDescription) ?? "").Trim()
+            : "";
+    }
+
+    static string ExtractExePath(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "";
+        string s = Environment.ExpandEnvironmentVariables(raw.Trim());
+        if (s.StartsWith(@"\??\", StringComparison.Ordinal))
+            s = s[4..];
+        if (s.StartsWith(@"\SystemRoot\", StringComparison.OrdinalIgnoreCase))
+            s = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), s[12..]);
+
+        string candidate;
+        if (s.StartsWith('"'))
+        {
+            int end = s.IndexOf('"', 1);
+            candidate = end > 1 ? s[1..end] : s.Trim('"');
+        }
+        else
+        {
+            int exeIdx = s.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+            if (exeIdx >= 0)
+            {
+                int end = exeIdx + 4;
+                candidate = (end == s.Length || char.IsWhiteSpace(s[end])) ? s[..end] : s;
+            }
+            else
+            {
+                int sp = s.IndexOf(' ');
+                candidate = sp > 0 ? s[..sp] : s;
+            }
+        }
+        return File.Exists(candidate) ? candidate : "";
     }
 
     static string MapState(uint state) => state switch

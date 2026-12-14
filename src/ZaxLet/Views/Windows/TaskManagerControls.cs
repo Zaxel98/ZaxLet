@@ -411,13 +411,14 @@ sealed class SparklineControl : FrameworkElement
     }
 }
 
-/// <summary>60-point line chart with light solid fill, labelled 0..max scale, and optional second series.</summary>
+/// <summary>60-point line chart with light solid fill, labelled 0..max scale, optional second series, and optional legend.</summary>
 sealed class PerfChart : Border
 {
     readonly SparklineControl _spark = new(showMidLine: true);
     readonly TextBlock _maxLbl = UI.T("100%", 10, UI.Dim);
     readonly TextBlock _zeroLbl = UI.T("0", 10, UI.Dim);
     readonly TextBlock _cornerLbl = UI.T("", 10, UI.Dim);
+    readonly StackPanel _legendRow = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
 
     public PerfChart()
     {
@@ -429,6 +430,10 @@ sealed class PerfChart : Border
 
         Typography.SetNumeralAlignment(_maxLbl, FontNumeralAlignment.Tabular);
         Typography.SetNumeralAlignment(_zeroLbl, FontNumeralAlignment.Tabular);
+
+        var root = new Grid();
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         var g = new Grid();
         g.Children.Add(_spark);
@@ -444,7 +449,13 @@ sealed class PerfChart : Border
         g.Children.Add(_zeroLbl);
         g.Children.Add(_cornerLbl);
 
-        Child = g;
+        Grid.SetRow(g, 0);
+        root.Children.Add(g);
+
+        Grid.SetRow(_legendRow, 1);
+        root.Children.Add(_legendRow);
+
+        Child = root;
     }
 
     public void SetData(Queue<double> s1, Queue<double> s2, double max, string maxLabel, Color c1, Color? c2, string cornerLabel)
@@ -452,5 +463,125 @@ sealed class PerfChart : Border
         _maxLbl.Text = maxLabel;
         _cornerLbl.Text = cornerLabel ?? "";
         _spark.SetSeries(s1, max, c1, s2, c2);
+    }
+
+    public void SetLegend(string label1, Color c1, string label2 = null, Color? c2 = null, bool dashed2 = true)
+    {
+        _legendRow.Children.Clear();
+        if (string.IsNullOrEmpty(label1))
+        {
+            _legendRow.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        _legendRow.Children.Add(MakeLegendItem(label1, c1, dashed: false));
+        if (!string.IsNullOrEmpty(label2) && c2 is { } cc2)
+            _legendRow.Children.Add(MakeLegendItem(label2, cc2, dashed: dashed2, leftMargin: 14));
+        _legendRow.Visibility = Visibility.Visible;
+    }
+
+    static StackPanel MakeLegendItem(string label, Color col, bool dashed, double leftMargin = 0)
+    {
+        var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(leftMargin, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        var b = new SolidColorBrush(col); b.Freeze();
+        var line = new System.Windows.Shapes.Line
+        {
+            X1 = 0, Y1 = 1, X2 = 14, Y2 = 1,
+            Stroke = b,
+            StrokeThickness = 2,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 6, 0),
+        };
+        if (dashed) line.StrokeDashArray = new DoubleCollection { 2.0, 1.5 };
+        p.Children.Add(line);
+        p.Children.Add(UI.T(label, 11, UI.Dim));
+        return p;
+    }
+}
+
+/// <summary>Horizontal stacked composition bar with a compact legend for physical memory breakdown.</summary>
+sealed class MemoryCompositionBar : StackPanel
+{
+    readonly Border _track;
+    readonly Grid _barGrid = new() { Height = 12 };
+    readonly WrapPanel _legend = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+
+    public MemoryCompositionBar()
+    {
+        Margin = new Thickness(0, 10, 0, 0);
+        var title = UI.T(L.T("Komposisi memori"), 11, UI.Dim);
+        title.Margin = new Thickness(0, 0, 0, 5);
+        Children.Add(title);
+
+        _track = new Border
+        {
+            Background = UI.WinBg,
+            BorderBrush = UI.WinSep,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(4),
+            ClipToBounds = true,
+            Child = _barGrid,
+        };
+        Children.Add(_track);
+        Children.Add(_legend);
+    }
+
+    public void SetSegments(long totalBytes, IReadOnlyList<(string Label, string SizeText, long Bytes, Color Color)> segments)
+    {
+        _barGrid.ColumnDefinitions.Clear();
+        _barGrid.Children.Clear();
+        _legend.Children.Clear();
+
+        if (totalBytes <= 0 || segments == null || segments.Count == 0)
+        {
+            Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        Visibility = Visibility.Visible;
+        long sum = 0;
+        for (int i = 0; i < segments.Count; i++)
+        {
+            var seg = segments[i];
+            long b = Math.Max(0L, seg.Bytes);
+            sum += b;
+
+            var brush = new SolidColorBrush(seg.Color);
+            brush.Freeze();
+
+            if (b > 0)
+            {
+                int colIdx = _barGrid.ColumnDefinitions.Count;
+                _barGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(b, GridUnitType.Star) });
+                var rect = new Border { Background = brush, ToolTip = $"{seg.Label}: {seg.SizeText}" };
+                Grid.SetColumn(rect, colIdx);
+                _barGrid.Children.Add(rect);
+            }
+
+            var item = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 14, 2), VerticalAlignment = VerticalAlignment.Center };
+            var dot = new Border
+            {
+                Width = 8,
+                Height = 8,
+                CornerRadius = new CornerRadius(2),
+                Background = brush,
+                Margin = new Thickness(0, 0, 6, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            var lbl = UI.T($"{seg.Label} {seg.SizeText}", 11, UI.Dim);
+            Typography.SetNumeralAlignment(lbl, FontNumeralAlignment.Tabular);
+            item.Children.Add(dot);
+            item.Children.Add(lbl);
+            _legend.Children.Add(item);
+        }
+
+        if (sum < totalBytes)
+        {
+            int colIdx = _barGrid.ColumnDefinitions.Count;
+            _barGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(totalBytes - sum, GridUnitType.Star) });
+            var rem = new Border { Background = Brushes.Transparent };
+            Grid.SetColumn(rem, colIdx);
+            _barGrid.Children.Add(rem);
+        }
     }
 }

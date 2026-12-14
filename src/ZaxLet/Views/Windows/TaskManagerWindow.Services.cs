@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
@@ -14,7 +15,7 @@ namespace ZaxLet;
 
 public sealed partial class TaskManagerWindow
 {
-    enum SvcSort { Name, DisplayName, State, Pid, StartType }
+    enum SvcSort { Name, DisplayName, State, Pid, StartType, Description }
     enum SvcFilter { All, Running, Stopped }
 
     readonly ObservableCollection<ServiceRowVm> _svcVms = new();
@@ -23,7 +24,7 @@ public sealed partial class TaskManagerWindow
     readonly TextBlock _svcCountTxt = UI.T("0 layanan", 13, UI.Fg, true);
     readonly Dictionary<SvcSort, TextBlock> _svcHdrs = new();
     readonly Dictionary<SvcFilter, Border> _svcChips = new();
-    List<ServiceRow> _svcRaw = new();
+    List<(ServiceRow Row, ImageSource Icon)> _svcRaw = new();
     bool _svcLoaded, _svcLoading;
     SvcSort _svcSort = SvcSort.DisplayName;
     bool _svcSortAsc = true;
@@ -79,17 +80,19 @@ public sealed partial class TaskManagerWindow
     UIElement BuildLayananHeader()
     {
         var g = new Grid { Margin = new Thickness(8, 2, 12, 6) };
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(175) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(170) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(210) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(90) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(64) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(105) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(95) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(70) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
 
         AddSvcSortHdr(g, "Nama", SvcSort.Name, 0, HorizontalAlignment.Left);
         AddSvcSortHdr(g, "Nama tampilan", SvcSort.DisplayName, 1, HorizontalAlignment.Left);
         AddSvcSortHdr(g, "Status", SvcSort.State, 2, HorizontalAlignment.Left);
         AddSvcSortHdr(g, "PID", SvcSort.Pid, 3, HorizontalAlignment.Right);
         AddSvcSortHdr(g, "Jenis startup", SvcSort.StartType, 4, HorizontalAlignment.Left);
+        AddSvcSortHdr(g, "Deskripsi", SvcSort.Description, 5, HorizontalAlignment.Left);
 
         UpdateSvcHeaderLabels();
         return new Border { BorderBrush = UI.WinSep, BorderThickness = new Thickness(0, 0, 0, 1), Margin = new Thickness(0, 0, 0, 3), Child = g };
@@ -114,20 +117,29 @@ public sealed partial class TaskManagerWindow
         <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
             <Grid Height="32" Margin="8,0">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="175"/>
+                    <ColumnDefinition Width="170"/>
+                    <ColumnDefinition Width="210"/>
+                    <ColumnDefinition Width="90"/>
+                    <ColumnDefinition Width="64"/>
+                    <ColumnDefinition Width="105"/>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="95"/>
-                    <ColumnDefinition Width="70"/>
-                    <ColumnDefinition Width="110"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="12" Foreground="#FFF4F4F6" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                <Grid Grid.Column="0" Margin="0,0,8,0" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Image Grid.Column="0" Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12" Foreground="#FFF4F4F6" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </Grid>
                 <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontSize="12" Foreground="#A6FFFFFF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <Ellipse Width="6" Height="6" Fill="{Binding StateBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                     <TextBlock Text="{Binding StateText}" FontSize="11.5" Foreground="{Binding StateTextBrush}" VerticalAlignment="Center"/>
                 </StackPanel>
                 <TextBlock Grid.Column="3" Text="{Binding PidText}" FontSize="11.5" Typography.NumeralAlignment="Tabular" Foreground="#A6FFFFFF" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <TextBlock Grid.Column="4" Text="{Binding StartTypeText}" FontSize="11.5" Foreground="#8CFFFFFF" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                <TextBlock Grid.Column="4" Text="{Binding StartTypeText}" FontSize="11.5" Foreground="#8CFFFFFF" VerticalAlignment="Center" Margin="8,0,8,0"/>
+                <TextBlock Grid.Column="5" Text="{Binding Description}" FontSize="11.5" Foreground="#8CFFFFFF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Description}"/>
             </Grid>
         </DataTemplate>
         """;
@@ -196,7 +208,21 @@ public sealed partial class TaskManagerWindow
         _svcLoading = true;
         try
         {
-            var list = await Task.Run(() => ServiceList.List());
+            var list = await Task.Run(() =>
+            {
+                var rows = ServiceList.List();
+                var enriched = new List<(ServiceRow Row, ImageSource Icon)>(rows.Count);
+                foreach (var s in rows)
+                {
+                    ImageSource icon = null;
+                    if (!string.IsNullOrEmpty(s.BinaryPath))
+                    {
+                        icon = AppInfo.Get(s.BinaryPath, s.BinaryPath).Icon;
+                    }
+                    enriched.Add((s, icon));
+                }
+                return enriched;
+            });
             if (_closed || !IsLoaded) return;
             _svcRaw = list;
             _svcLoaded = true;
@@ -217,18 +243,19 @@ public sealed partial class TaskManagerWindow
         }
 
         string q = _searchBox.Text.Trim();
-        IEnumerable<ServiceRow> query = _svcRaw;
+        IEnumerable<(ServiceRow Row, ImageSource Icon)> query = _svcRaw;
         if (_svcFilter == SvcFilter.Running)
-            query = query.Where(s => s.State == "Running");
+            query = query.Where(s => s.Row.State == "Running");
         else if (_svcFilter == SvcFilter.Stopped)
-            query = query.Where(s => s.State == "Stopped");
+            query = query.Where(s => s.Row.State == "Stopped");
 
         if (!string.IsNullOrEmpty(q))
         {
             query = query.Where(s =>
-                s.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                s.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                s.State.Contains(q, StringComparison.OrdinalIgnoreCase));
+                s.Row.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                s.Row.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                s.Row.State.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                s.Row.Description.Contains(q, StringComparison.OrdinalIgnoreCase));
         }
 
         var items = query.ToList();
@@ -236,24 +263,27 @@ public sealed partial class TaskManagerWindow
         {
             int cmp = _svcSort switch
             {
-                SvcSort.Name => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase),
-                SvcSort.DisplayName => string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase),
-                SvcSort.State => string.Compare(a.State, b.State, StringComparison.OrdinalIgnoreCase),
-                SvcSort.Pid => a.Pid.CompareTo(b.Pid),
-                SvcSort.StartType => string.Compare(a.StartType, b.StartType, StringComparison.OrdinalIgnoreCase),
+                SvcSort.Name => string.Compare(a.Row.Name, b.Row.Name, StringComparison.OrdinalIgnoreCase),
+                SvcSort.DisplayName => string.Compare(a.Row.DisplayName, b.Row.DisplayName, StringComparison.OrdinalIgnoreCase),
+                SvcSort.State => string.Compare(a.Row.State, b.Row.State, StringComparison.OrdinalIgnoreCase),
+                SvcSort.Pid => a.Row.Pid.CompareTo(b.Row.Pid),
+                SvcSort.StartType => string.Compare(a.Row.StartType, b.Row.StartType, StringComparison.OrdinalIgnoreCase),
+                SvcSort.Description => string.Compare(a.Row.Description, b.Row.Description, StringComparison.OrdinalIgnoreCase),
                 _ => 0,
             };
             return _svcSortAsc ? cmp : -cmp;
         });
 
         ServiceRowVm restore = null;
-        foreach (var s in items)
+        foreach (var (s, icon) in items)
         {
             var vm = new ServiceRowVm
             {
                 Row = s,
+                Icon = icon,
                 Name = s.Name,
                 DisplayName = s.DisplayName,
+                Description = s.Description,
                 StateText = L.T(s.State switch
                 {
                     "Running" => "Berjalan",
@@ -297,8 +327,10 @@ public sealed partial class TaskManagerWindow
     sealed class ServiceRowVm
     {
         public ServiceRow Row { get; init; }
+        public ImageSource Icon { get; init; }
         public string Name { get; init; }
         public string DisplayName { get; init; }
+        public string Description { get; init; }
         public string StateText { get; init; }
         public Brush StateBrush { get; init; }
         public Brush StateTextBrush { get; init; }

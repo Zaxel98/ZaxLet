@@ -7,6 +7,14 @@ public static class Strings
 {
     public static readonly Dictionary<string, string> En = new()
     {
+        // performance charts & cpu details
+        ["Ringkasan"] = "Overview", ["Total"] = "Total", ["Waktu kernel"] = "Kernel time", ["60 detik"] = "60 seconds",
+        ["Komposisi memori"] = "Memory composition", ["Dimodifikasi"] = "Modified", ["Siaga"] = "Standby", ["Bebas"] = "Free",
+        ["Laju transfer"] = "Transfer rate", ["Terima"] = "Receive",
+        ["Vendor"] = "Vendor", ["Arsitektur"] = "Architecture", ["Keluarga"] = "Family", ["Model"] = "Model", ["Stepping"] = "Stepping",
+        ["Soket"] = "Sockets", ["Virtualisasi"] = "Virtualization", ["Didukung"] = "Supported", ["Tidak didukung"] = "Not supported",
+        ["Cache L1"] = "L1 cache", ["Cache L2"] = "L2 cache", ["Cache L3"] = "L3 cache", ["Set instruksi"] = "Instruction sets",
+
         // tabs and general
         ["Musik"] = "Music", ["Media"] = "Media", ["Buka YouTube di jendela ZaxLet"] = "Open YouTube in a ZaxLet window", ["Buka Spotify di jendela ZaxLet"] = "Open Spotify in a ZaxLet window", ["Buka WhatsApp Web di jendela ZaxLet"] = "Open WhatsApp Web in a ZaxLet window",
         ["WebView2 belum terpasang di Windows ini"] = "WebView2 is not installed on this Windows",["Komunikasi"] = "Communication", ["tersambung"] = "connected", ["Mata"] = "Eyes", ["Hari ini"] = "Today", ["Sholat"] = "Prayer", ["Tangkap"] = "Capture",
@@ -1483,5 +1491,8 @@ public static class Strings
         ["Klik kanan untuk tutup"] = "Right-click to close",
         ["Gagal mencari kota"] = "Failed to search city",
         ["Pembaruan terakhir gagal: {0}"] = "Last update failed: {0}",
+        ["Penerbit"] = "Publisher",
+        ["Deskripsi"] = "Description",
+        ["5 menit terakhir"] = "Last 5 minutes",
     };
 }

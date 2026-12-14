@@ -25,7 +25,7 @@ public sealed partial class TaskManagerWindow
     readonly Dictionary<ConnSort, TextBlock> _connHdrs = new();
     readonly Dictionary<ConnFilter, Border> _connChips = new();
     readonly DispatcherTimer _connTimer = new() { Interval = TimeSpan.FromSeconds(3) };
-    List<(ConnRow Row, string ProcName)> _connRaw = new();
+    List<(ConnRow Row, string ProcName, ImageSource Icon)> _connRaw = new();
     bool _connLoaded, _connLoading;
     ConnSort _connSort = ConnSort.Proto;
     bool _connSortAsc = true;
@@ -86,18 +86,18 @@ public sealed partial class TaskManagerWindow
     UIElement BuildKoneksiHeader()
     {
         var g = new Grid { Margin = new Thickness(8, 2, 12, 6) };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(175) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(68) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(160) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(64) });
 
-        AddConnSortHdr(g, "Protokol", ConnSort.Proto, 0, HorizontalAlignment.Left);
-        AddConnSortHdr(g, "Lokal", ConnSort.Local, 1, HorizontalAlignment.Left);
-        AddConnSortHdr(g, "Remote", ConnSort.Remote, 2, HorizontalAlignment.Left);
-        AddConnSortHdr(g, "Status", ConnSort.State, 3, HorizontalAlignment.Left);
-        AddConnSortHdr(g, "Proses", ConnSort.Process, 4, HorizontalAlignment.Left);
+        AddConnSortHdr(g, "Proses", ConnSort.Process, 0, HorizontalAlignment.Left);
+        AddConnSortHdr(g, "Protokol", ConnSort.Proto, 1, HorizontalAlignment.Left);
+        AddConnSortHdr(g, "Lokal", ConnSort.Local, 2, HorizontalAlignment.Left);
+        AddConnSortHdr(g, "Remote", ConnSort.Remote, 3, HorizontalAlignment.Left);
+        AddConnSortHdr(g, "Status", ConnSort.State, 4, HorizontalAlignment.Left);
         AddConnSortHdr(g, "PID", ConnSort.Pid, 5, HorizontalAlignment.Right);
 
         UpdateConnHeaderLabels();
@@ -123,21 +123,28 @@ public sealed partial class TaskManagerWindow
         <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
             <Grid Height="32" Margin="8,0">
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="175"/>
                     <ColumnDefinition Width="68"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="110"/>
-                    <ColumnDefinition Width="160"/>
                     <ColumnDefinition Width="64"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="{Binding Proto}" FontSize="11.5" FontWeight="SemiBold" Foreground="#FFF4F4F6" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <TextBlock Grid.Column="1" Text="{Binding LocalText}" FontSize="11.5" Typography.NumeralAlignment="Tabular" Foreground="#FFF4F4F6" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
-                <TextBlock Grid.Column="2" Text="{Binding RemoteText}" FontSize="11.5" Typography.NumeralAlignment="Tabular" Foreground="#A6FFFFFF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
-                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                <Grid Grid.Column="0" Margin="0,0,8,0" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Image Grid.Column="0" Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="{Binding ProcessName}" FontSize="12" FontWeight="SemiBold" Foreground="#FFF4F4F6" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </Grid>
+                <TextBlock Grid.Column="1" Text="{Binding Proto}" FontSize="11.5" FontWeight="SemiBold" Foreground="#FFF4F4F6" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <TextBlock Grid.Column="2" Text="{Binding LocalText}" FontSize="11.5" Typography.NumeralAlignment="Tabular" Foreground="#FFF4F4F6" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                <TextBlock Grid.Column="3" Text="{Binding RemoteText}" FontSize="11.5" Typography.NumeralAlignment="Tabular" Foreground="#A6FFFFFF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
                     <Ellipse Width="6" Height="6" Fill="{Binding StateBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                     <TextBlock Text="{Binding StateText}" FontSize="11.5" Foreground="{Binding StateTextBrush}" VerticalAlignment="Center"/>
                 </StackPanel>
-                <TextBlock Grid.Column="4" Text="{Binding ProcessName}" FontSize="11.5" Foreground="#A6FFFFFF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
                 <TextBlock Grid.Column="5" Text="{Binding PidText}" FontSize="11.5" Typography.NumeralAlignment="Tabular" Foreground="#A6FFFFFF" HorizontalAlignment="Right" VerticalAlignment="Center"/>
             </Grid>
         </DataTemplate>
@@ -227,20 +234,27 @@ public sealed partial class TaskManagerWindow
         _connLoading = true;
         try
         {
-            var list = await Task.Run(() => NetTable.List());
+            var pidInfo = new Dictionary<int, (string Name, string Path)>(_lastProcs.Count);
+            foreach (var p in _lastProcs) pidInfo[p.Pid] = (p.Name, p.Path);
+
+            var enriched = await Task.Run(() =>
+            {
+                var list = NetTable.List();
+                var res = new List<(ConnRow Row, string ProcName, ImageSource Icon)>(list.Count);
+                foreach (var r in list)
+                {
+                    string pname = r.Pid == 0 ? "System Idle"
+                        : r.Pid == 4 ? "System"
+                        : pidInfo.TryGetValue(r.Pid, out var info) ? info.Name : $"PID {r.Pid}";
+                    ImageSource icon = null;
+                    if (r.Pid > 4 && pidInfo.TryGetValue(r.Pid, out var pInfo) && !string.IsNullOrEmpty(pInfo.Path))
+                        icon = AppInfo.Get(pInfo.Name, pInfo.Path).Icon;
+                    res.Add((r, pname, icon));
+                }
+                return res;
+            });
             if (_closed || !IsLoaded) return;
 
-            var pidNames = new Dictionary<int, string>(_lastProcs.Count);
-            foreach (var p in _lastProcs) pidNames[p.Pid] = p.Name;
-
-            var enriched = new List<(ConnRow Row, string ProcName)>(list.Count);
-            foreach (var r in list)
-            {
-                string pname = r.Pid == 0 ? "System Idle"
-                    : r.Pid == 4 ? "System"
-                    : pidNames.TryGetValue(r.Pid, out var n) ? n : $"PID {r.Pid}";
-                enriched.Add((r, pname));
-            }
             _connRaw = enriched;
             _connLoaded = true;
             RenderConnections();
@@ -260,7 +274,7 @@ public sealed partial class TaskManagerWindow
         }
 
         string q = _searchBox.Text.Trim();
-        IEnumerable<(ConnRow Row, string ProcName)> query = _connRaw;
+        IEnumerable<(ConnRow Row, string ProcName, ImageSource Icon)> query = _connRaw;
         if (_connFilter == ConnFilter.Listening)
             query = query.Where(x => x.Row.State == "LISTEN");
         else if (_connFilter == ConnFilter.Established)
@@ -294,7 +308,7 @@ public sealed partial class TaskManagerWindow
         });
 
         ConnRowVm restore = null;
-        foreach (var (r, pname) in items)
+        foreach (var (r, pname, icon) in items)
         {
             string local = FormatEndpoint(r.Local, r.LocalPort, _privacyMode);
             string remote = r.RemotePort == 0   // listeners and UDP have no peer
@@ -304,6 +318,7 @@ public sealed partial class TaskManagerWindow
             var vm = new ConnRowVm
             {
                 Row = r,
+                Icon = icon,
                 Proto = r.Proto,
                 LocalText = local,
                 RemoteText = remote,
@@ -353,6 +368,7 @@ public sealed partial class TaskManagerWindow
     sealed class ConnRowVm
     {
         public ConnRow Row { get; init; }
+        public ImageSource Icon { get; init; }
         public string Proto { get; init; }
         public string LocalText { get; init; }
         public string RemoteText { get; init; }
