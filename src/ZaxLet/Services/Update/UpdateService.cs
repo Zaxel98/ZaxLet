@@ -21,6 +21,35 @@ public static class UpdateService
     public static bool Busy;
     public static event Action Changed;
 
+    static string ErrorLogPath => Path.Combine(Settings.Dir, "update-error.log");
+    static string _pendingError;
+
+    static UpdateService()
+    {
+        try
+        {
+            if (!File.Exists(ErrorLogPath)) return;
+            var msg = File.ReadAllText(ErrorLogPath).Trim();
+            File.Delete(ErrorLogPath);
+            if (msg.Length == 0) return;
+            App.Log(new InvalidOperationException("Elevated update failed: " + msg));
+            var firstLine = msg.Split('\n')[0].Trim();
+            Status = L.F("Pembaruan terakhir gagal: {0}", firstLine);
+            _pendingError = Status;
+        }
+        catch { }
+    }
+
+    static void CleanOldWorkDirs()
+    {
+        try
+        {
+            foreach (var dir in Directory.EnumerateDirectories(Path.GetTempPath(), "zaxlet-update-*"))
+                try { Directory.Delete(dir, true); } catch { }
+        }
+        catch { }
+    }
+
     public static Version Current => typeof(UpdateService).Assembly.GetName().Version is { } v ? new Version(v.Major, v.Minor, Math.Max(0, v.Build)) : new Version(1, 0, 0);
 
     static string ApiUrl => Environment.GetEnvironmentVariable("ZAXLET_UPDATE_URL") is { Length: > 0 } u ? u
@@ -71,6 +100,8 @@ public static class UpdateService
         Busy = true;
         try
         {
+            CleanOldWorkDirs();
+            try { if (File.Exists(ErrorLogPath)) File.Delete(ErrorLogPath); } catch { }
             if (!UpdateCheck.HostAllowed(rel.Url)) { Set(L.T("Alamat unduhan tidak diizinkan")); return; }
             var work = Path.Combine(Path.GetTempPath(), "zaxlet-update-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(work);
@@ -120,7 +151,7 @@ public static class UpdateService
             {
                 // Non-writable install: pass an inline script so nothing in %TEMP% is executed or trusted elevated; copy zip into dst and re-verify SHA-256 + signature before extracting.
                 var psExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
-                var cmd = BuildElevatedCommand(zip, work, dst, exe, Environment.ProcessId, rel.Sha256, Convert.ToBase64String(sig));
+                var cmd = BuildElevatedCommand(zip, dst, exe, Environment.ProcessId, rel.Sha256, Convert.ToBase64String(sig), ErrorLogPath);
                 Process.Start(new ProcessStartInfo(psExe, $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {cmd}")
                 {
                     Verb = "runas",
@@ -135,14 +166,13 @@ public static class UpdateService
         finally { Busy = false; Changed?.Invoke(); }
     }
 
-    static string BuildElevatedCommand(string zipSrc, string workDir, string dst, string exe, int appPid, string expectedSha, string sigB64)
+    static string BuildElevatedCommand(string zipSrc, string dst, string exe, int appPid, string expectedSha, string sigB64, string logFile)
     {
         static string Q(string s) => "'" + s.Replace("'", "''") + "'";
         var robocopy = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "robocopy.exe");
         var explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
         var ps = $@"$ErrorActionPreference = 'Stop'
 $zipSrc = {Q(zipSrc)}
-$workDir = {Q(workDir)}
 $dst = {Q(dst)}
 $exe = {Q(exe)}
 $explorer = {Q(explorer)}
@@ -151,6 +181,7 @@ $appPid = {appPid}
 $expectedSha = {Q(expectedSha)}
 $sigB64 = {Q(sigB64)}
 $pubB64 = {Q(UpdateCheck.PublicKeyB64)}
+$logFile = {Q(logFile)}
 $stage = Join-Path $dst ('.zaxlet-stage-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
 try {{
@@ -193,9 +224,12 @@ try {{
   & $robocopy $stageFiles $dst /E /R:10 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
   if ($LASTEXITCODE -ge 8) {{ throw ('robocopy failed: ' + $LASTEXITCODE) }}
   if (Test-Path -LiteralPath $exe) {{ & $explorer $exe }}
+}} catch {{
+  $msg = ('[' + (Get-Date -Format 's') + '] ' + $_.Exception.Message)
+  try {{ [System.IO.File]::WriteAllText($logFile, $msg, [System.Text.Encoding]::UTF8) }} catch {{}}
+  throw
 }} finally {{
   Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
-  Remove-Item -LiteralPath $workDir -Recurse -Force -ErrorAction SilentlyContinue
 }}";
         return Convert.ToBase64String(Encoding.Unicode.GetBytes(ps));
     }
@@ -203,6 +237,12 @@ try {{
     /// <summary>Auto-check at most once every ±20 hours; if a new version exists, the pill offers an update (click to install).</summary>
     public static async Task AutoCheckAsync()
     {
+        if (_pendingError != null)
+        {
+            var err = _pendingError;
+            _pendingError = null;
+            IslandWindow.Instance?.Alert(err, 10);
+        }
         if (UsageHook.UpdateBlock != null || !Settings.Cur.AutoUpdate || (DateTime.Now - Settings.Cur.UpdateCheckedAt).TotalHours < 20) return;
         await CheckAsync();
         if (Available != null)

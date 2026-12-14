@@ -159,62 +159,69 @@ public static class CaptureService
         HideAndCapture(() =>
         {
             if (System.Threading.Interlocked.CompareExchange(ref _scrolling, 1, 0) != 0) return;
-            UsageHook.Hit("capture:scroll");
-            var scr = Screen;
-            var shot = Grab(scr);
-            System.Drawing.Rectangle? picked = null;
             try
             {
-                var picker = new AreaPicker(shot);
-                picker.ShowDialog();
-                picked = picker.Result;
-            }
-            finally { shot.Dispose(); }
-            if (picked is not { } r || r.Height < 40)
-            {
-                System.Threading.Interlocked.Exchange(ref _scrolling, 0);
-                return;
-            }
-
-            var abs = new System.Drawing.Rectangle(scr.X + r.X, scr.Y + r.Y, r.Width, r.Height);
-            _ = System.Threading.Tasks.Task.Run(() =>
-            {
-                var frames = new System.Collections.Generic.List<SD.Bitmap>();
+                UsageHook.Hit("capture:scroll");
+                var scr = Screen;
+                var shot = Grab(scr);
+                System.Drawing.Rectangle? picked = null;
                 try
                 {
-                    SetCursorPos(abs.Left + abs.Width / 2, abs.Top + abs.Height / 2);
-                    System.Threading.Thread.Sleep(150);
-                    frames.Add(Grab(abs));
-                    ulong[] prevSig = ScrollStitch.RowSignatures(frames[0]);
+                    var picker = new AreaPicker(shot);
+                    picker.ShowDialog();
+                    picked = picker.Result;
+                }
+                finally { shot.Dispose(); }
+                if (picked is not { } r || r.Height < 40) return;
 
-                    for (int step = 0; step < 15; step++)
-                    {
-                        if ((Native.GetAsyncKeyState(0x1B) & 0x8000) != 0) break;   // Esc stops scrolling early
-                        mouse_event(0x0800, 0, 0, -360, UIntPtr.Zero);             // MOUSEEVENTF_WHEEL
-                        System.Threading.Thread.Sleep(280);
-                        var next = Grab(abs);
-                        var nextSig = ScrollStitch.RowSignatures(next);
-                        int ov = ScrollStitch.FindOverlap(prevSig, nextSig);
-                        if (ov >= next.Height || ov == 0) { next.Dispose(); break; }
-                        frames.Add(next);
-                        prevSig = nextSig;
-                    }
-                    if (ScrollStitch.Stitch(frames) is { } stitched)
-                    {
-                        var disp = Application.Current?.Dispatcher;
-                        if (disp != null && !disp.HasShutdownStarted)
-                            disp.BeginInvoke(() => { try { Finish(stitched); } catch (Exception ex) { App.Log(ex); stitched.Dispose(); } });
-                        else
-                            stitched.Dispose();
-                    }
-                }
-                catch (Exception ex) { App.Log(ex); }
-                finally
+                var abs = new System.Drawing.Rectangle(scr.X + r.X, scr.Y + r.Y, r.Width, r.Height);
+                var disp = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+                var frame = new System.Windows.Threading.DispatcherFrame();
+                var task = System.Threading.Tasks.Task.Run(() =>
                 {
-                    foreach (var f in frames) f.Dispose();
-                    System.Threading.Interlocked.Exchange(ref _scrolling, 0);
+                    var frames = new System.Collections.Generic.List<SD.Bitmap>();
+                    try
+                    {
+                        SetCursorPos(abs.Left + abs.Width / 2, abs.Top + abs.Height / 2);
+                        System.Threading.Thread.Sleep(150);
+                        frames.Add(Grab(abs));
+                        ulong[] prevSig = ScrollStitch.RowSignatures(frames[0]);
+
+                        for (int step = 0; step < 15; step++)
+                        {
+                            if ((Native.GetAsyncKeyState(0x1B) & 0x8000) != 0) break;   // Esc stops scrolling early
+                            mouse_event(0x0800, 0, 0, -360, UIntPtr.Zero);             // MOUSEEVENTF_WHEEL
+                            System.Threading.Thread.Sleep(280);
+                            var next = Grab(abs);
+                            var nextSig = ScrollStitch.RowSignatures(next);
+                            int ov = ScrollStitch.FindOverlap(prevSig, nextSig);
+                            if (ov >= next.Height || ov == 0) { next.Dispose(); break; }
+                            frames.Add(next);
+                            prevSig = nextSig;
+                        }
+                        return ScrollStitch.Stitch(frames);
+                    }
+                    catch (Exception ex) { App.Log(ex); return (SD.Bitmap)null; }
+                    finally
+                    {
+                        foreach (var f in frames) f.Dispose();
+                    }
+                });
+                _ = task.ContinueWith(_ =>
+                {
+                    try { if (!disp.HasShutdownStarted) disp.BeginInvoke(() => frame.Continue = false); }
+                    catch { frame.Continue = false; }
+                }, System.Threading.Tasks.TaskScheduler.Default);
+                System.Windows.Threading.Dispatcher.PushFrame(frame);
+
+                if (task.IsCompletedSuccessfully && task.Result is { } stitched)
+                {
+                    try { Finish(stitched); }
+                    catch (Exception ex) { App.Log(ex); stitched.Dispose(); }
                 }
-            });
+            }
+            catch (Exception ex) { App.Log(ex); }
+            finally { System.Threading.Interlocked.Exchange(ref _scrolling, 0); }
         });
     }
 

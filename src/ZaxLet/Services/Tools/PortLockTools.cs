@@ -178,7 +178,10 @@ public static class PortLockTools
                     if (Math.Abs((p.StartTime.ToUniversalTime() - expectedStartTimeUtc.Value).TotalSeconds) > 1)
                         return (false, $"PID {pid} sekarang dipakai proses lain ({p.ProcessName}), daftar sudah usang");
                 }
-                catch { /* StartTime may be denied for elevated processes; name check still applies */ }
+                catch
+                {
+                    return (false, $"Identitas proses {p.ProcessName} (PID {pid}) tidak dapat diverifikasi, muat ulang daftar");
+                }
             }
             try
             {
