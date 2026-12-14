@@ -246,7 +246,7 @@ public sealed class UsageView : TabView
 
         var list = new StackPanel();
         WorkerRows.AddWorkerDetail(list, _workerRows);
-        _page2.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, MaxHeight = 120, Margin = new Thickness(0, 6, 0, 0), Content = list });
+        _page2.Children.Add(UI.Scroll(list, new Thickness(0, 6, 0, 0), 120));
     }
 
     static bool FiveHour(Grid host, ProviderUsage u, int col)
@@ -364,7 +364,7 @@ public sealed class UsageView : TabView
         foreach (var w in rows)
         {
             if (w == null || (u.Error != null && w.Reset != null && w.Reset < DateTimeOffset.Now)) continue; // old window already passed
-            var row = UI.Cols(-1, 0);
+            var row = UI.Cols(0, -1);
             row.Margin = new Thickness(0, tight ? 1 : 5, 0, 0);
             var pct = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Foreground = UI.Fg };
             // Antigravity: same wording as Claude ("5-hour" / "Weekly"); the model group name is only kept when there is more than one group
@@ -376,14 +376,24 @@ public sealed class UsageView : TabView
             var burn = (burnFn ?? UsageService.I.Burn)(u.Name, w);
             if (w.Reset != null || burn.HasData)
             {
-                var right = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 11.5 };
-                if (w.Reset != null)
-                    right.Inlines.Add(new Run("in " + UI.Span(w.Reset.Value - DateTimeOffset.Now)) { Foreground = UI.Dim });
-                if (burn.HasData)
+                var right = new TextBlock
                 {
-                    if (w.Reset != null) right.Inlines.Add(new Run(" · ") { Foreground = UI.Faint });
-                    right.Inlines.Add(new Run(BurnRate.Format(burn)) { Foreground = burn.WillExhaust ? UI.Bad : UI.Dim });
+                    VerticalAlignment = VerticalAlignment.Center,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    Margin = new Thickness(8, 0, 0, 0),
+                    FontSize = 11.5
+                };
+                var resetText = w.Reset != null ? "in " + UI.Span(w.Reset.Value - DateTimeOffset.Now) : "";
+                var burnText = burn.HasData ? BurnRate.Format(burn) : "";
+                bool showReset = resetText != "" && !(multiGrp && burn.HasData && burn.WillExhaust);   // a long group label leaves room for one of the two
+                if (showReset) right.Inlines.Add(new Run(resetText) { Foreground = UI.Dim });
+                if (burnText != "")
+                {
+                    if (showReset) right.Inlines.Add(new Run(" · ") { Foreground = UI.Faint });
+                    right.Inlines.Add(new Run(burnText) { Foreground = burn.WillExhaust ? UI.Bad : UI.Dim });
                 }
+                right.ToolTip = string.Join(" · ", new[] { resetText, burnText }.Where(s => s != ""));
                 row.Children.Add(right.At(0, 1));
             }
             host.Children.Add(row);

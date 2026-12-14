@@ -265,38 +265,38 @@ public sealed class MusicView : TabView
         _recap.Children.Clear();
         var all = Settings.Cur.PlayLogOn ? PlayLog.Load() : new List<PlayEntry>();
         var now = DateTime.Now;
-        var songs = PlayStats.TopSongs(all, now, _recapDays, !_m.HasSession ? 3 : 4);   // two-line song rows: 4 fit in the tab height, 3 when the idle header and last-played line share it
+        var songs = PlayStats.TopSongs(all, now, _recapDays, 5);
         var artists = PlayStats.TopArtists(all, now, _recapDays, 5);
         _recapHasData = songs.Count > 0;
 
-        var root = new StackPanel { VerticalAlignment = !_m.HasSession ? VerticalAlignment.Top : VerticalAlignment.Center, Margin = new Thickness(4, !_m.HasSession ? 4 : 0, 4, 0) };   // idle: pinned to the top so the buttons in the header are never cut off
-        var head = UI.Cols(-1, 0, 0, 0);
         bool idle = !_m.HasSession;   // no player: this tab becomes a useful empty state (last song, recap, launch player button)
-        head.Children.Add(UI.T(idle ? "Tidak ada musik yang diputar" : _recapDays == 7 ? "Rekap 7 hari terakhir" : "Rekap 30 hari terakhir", 15, null, true));
+        var root = new DockPanel { LastChildFill = true, Margin = new Thickness(4, idle ? 4 : 0, 4, 0) };
+        // One header line (title or last song, player buttons, period switch) keeps the height for five rows.
+        var head = UI.Cols(-1, 0, 0, 0);
+        var last = idle && all.Count > 0 ? all.MaxBy(e => e.T) : null;
+        var title = last == null
+            ? UI.T(idle ? "Tidak ada musik yang diputar" : "Rekap", 15, null, true)
+            : UI.T(L.F("Terakhir diputar: {0}", last.Artist.Length > 0 ? last.Title + " · " + last.Artist : last.Title), 12.5);
+        if (last != null) title.ToolTip = title.Text;
+        head.Children.Add(title);
         if (idle)
         {
             var web = WebButtons();
             web.Margin = new Thickness(14, 0, 8, 0); web.VerticalAlignment = VerticalAlignment.Center;
             head.Children.Add(web.At(0, 1));
         }
-        var span = UI.Btn(UI.T(_recapDays == 7 ? "30 hari" : "7 hari", 11.5, UI.Dim), () => { _recapDays = _recapDays == 7 ? 30 : 7; _recapDirty = true; Render(); }, UI.Card, 9, new Thickness(9, 3, 9, 3));
-        span.Margin = new Thickness(0, 0, 6, 0);
-        head.Children.Add(span.At(0, 2));
+        var period = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var (days, label) in new[] { (7, "7 hari"), (30, "30 hari") })
+        {
+            bool on = _recapDays == days;
+            var b = UI.Btn(UI.T(label, 11.5, on ? UI.Fg : UI.Dim, on), () => { _recapDays = days; _recapDirty = true; Render(); }, on ? UI.CardOn : UI.Card, 9, new Thickness(8, 3, 8, 3));
+            b.Margin = new Thickness(0, 0, 4, 0);
+            period.Children.Add(b);
+        }
+        head.Children.Add(period.At(0, 2));
         if (!idle) head.Children.Add(UI.Btn(UI.T("Kembali", 11.5, UI.Dim), () => { _recapOn = false; Render(); }, UI.Card, 9, new Thickness(9, 3, 9, 3)).At(0, 3));
+        DockPanel.SetDock(head, Dock.Top);
         root.Children.Add(head);
-        if (idle && all.Count > 0)
-        {
-            var last = all.MaxBy(e => e.T);
-            var l = UI.T(L.F("Terakhir diputar: {0}", last.Artist.Length > 0 ? last.Title + " · " + last.Artist : last.Title), 12, UI.Dim);
-            l.Margin = new Thickness(0, 6, 0, 0);
-            root.Children.Add(l);
-        }
-        if (idle && _recapHasData)
-        {
-            var c = UI.T(_recapDays == 7 ? "Rekap 7 hari terakhir" : "Rekap 30 hari terakhir", 11.5, UI.Faint);
-            c.Margin = new Thickness(0, 8, 0, 0);
-            root.Children.Add(c);
-        }
 
         if (!_recapHasData)
         {
@@ -306,7 +306,7 @@ public sealed class MusicView : TabView
         }
         else
         {
-            var cols = UI.Cols(-1, -1);
+            var cols = UI.Cols(-1.5, -1);   // song rows carry the artist too, so they get the wider column
             cols.Margin = new Thickness(0, 10, 0, 0);
             cols.Children.Add(RecapList("Lagu teratas", songs, true).At(0, 0));
             var ar = RecapList("Artis teratas", artists, false); ar.Margin = new Thickness(14, 0, 0, 0);
@@ -316,25 +316,74 @@ public sealed class MusicView : TabView
         _recap.Children.Add(root);
     }
 
-    static StackPanel RecapList(string title, List<PlayStats.Row> rows, bool withSub)
+    static Grid RecapList(string title, List<PlayStats.Row> rows, bool withSub)
     {
-        var sp = new StackPanel();
-        sp.Children.Add(UI.T(title, 11.5, UI.Faint));
+        var g = UI.Rows(0, -1);
+        g.Children.Add(UI.T(title, 11.5, UI.Faint));
+        var sp = new FitStack { ClipToBounds = true };
         int i = 1;
         foreach (var r in rows)
         {
             var line = UI.Cols(18, -1, 0);
             line.Margin = new Thickness(0, 5, 0, 0);
             line.Children.Add(UI.T(i++.ToString(), 12.5, UI.Accent, true));
-            var name = new StackPanel();
-            name.Children.Add(UI.T(r.Name, 12.5, UI.Fg));
-            if (withSub && r.Sub.Length > 0) name.Children.Add(UI.T(r.Sub, 10.5, UI.Dim));
+            var name = UI.T(r.Name, 12.5, UI.Fg);
+            if (withSub && r.Sub.Length > 0)
+            {
+                name.Inlines.Add(new System.Windows.Documents.Run("  " + r.Sub) { FontSize = 11, Foreground = UI.Dim });
+                name.ToolTip = r.Name + " · " + r.Sub;
+            }
+            else name.ToolTip = r.Name;
             line.Children.Add(name.At(0, 1));
             var n = UI.T(r.Plays + "×", 11.5, UI.Dim); n.Margin = new Thickness(6, 0, 0, 0);
             line.Children.Add(n.At(0, 2));
             sp.Children.Add(line);
         }
-        return sp;
+        g.Children.Add(sp.At(1));
+        return g;
+    }
+
+    /// <summary>Vertical stack that hides trailing rows that do not fit completely within the available height.</summary>
+    sealed class FitStack : Panel
+    {
+        int _fit;
+
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            double maxW = 0, y = 0;
+            bool bounded = !double.IsInfinity(availableSize.Height);
+            _fit = 0;
+            foreach (UIElement child in InternalChildren)
+            {
+                child.Measure(new Size(availableSize.Width, double.PositiveInfinity));
+                double h = child.DesiredSize.Height;
+                if (bounded && y + h > availableSize.Height + 0.5) break;
+                y += h;
+                maxW = Math.Max(maxW, child.DesiredSize.Width);
+                _fit++;
+            }
+            return new Size(maxW, y);
+        }
+
+        protected override Size ArrangeOverride(Size finalSize)
+        {
+            double y = 0;
+            for (int i = 0; i < InternalChildren.Count; i++)
+            {
+                var child = InternalChildren[i];
+                if (i < _fit)
+                {
+                    double h = child.DesiredSize.Height;
+                    child.Arrange(new Rect(0, y, finalSize.Width, h));
+                    y += h;
+                }
+                else
+                {
+                    child.Arrange(new Rect(0, 0, 0, 0));
+                }
+            }
+            return finalSize;
+        }
     }
 
     public override void OnShow() { _recapOn = false; _recapDirty = true; _m.Changed += OnChanged; Romaji.Ready += OnRomajiReady; Settings.Applied += OnRomajiReady; _lastIdx = -2; UpdateOffsetLabel(); _t.Start(); SyncFlow(true); OnChanged(); }

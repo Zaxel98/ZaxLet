@@ -81,7 +81,7 @@ public sealed class CalendarView : TabView
         right.Children.Add(_info.At(1));
 
         var contentHost = new Grid();
-        _listScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Content = _tasks };
+        _listScroll = UI.Scroll(_tasks);
         contentHost.Children.Add(_listScroll);
         contentHost.Children.Add(_routinePanel);
         right.Children.Add(contentHost.At(2));
@@ -354,7 +354,7 @@ public sealed class CalendarView : TabView
             row.Children.Add(delBtn.At(0, 3));
             list.Children.Add(row);
         }
-        _routinePanel.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, MaxHeight = 112, Content = list });
+        _routinePanel.Children.Add(UI.Scroll(list, maxHeight: 112));
 
         var add = UI.Btn(UI.T("+ Pengingat rutin", 11.5, UI.Fg, true), () => OpenRoutineForm(), UI.Card, 8, new Thickness(10, 4, 10, 4));
         add.HorizontalAlignment = HorizontalAlignment.Left;

@@ -43,7 +43,7 @@ public sealed class ClipboardView : Grid
         clear.Margin = new Thickness(6, 0, 0, 0);
         head.Children.Add(clear.At(0, 2));
         root.Children.Add(head);
-        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Content = _list, Margin = new Thickness(0, 8, 0, 0) };
+        var scroll = UI.Scroll(_list, new Thickness(0, 8, 0, 0));
         root.Children.Add(UI.Fade(scroll).At(1));
         Children.Add(root);
     }

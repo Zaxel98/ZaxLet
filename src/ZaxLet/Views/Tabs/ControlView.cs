@@ -89,12 +89,7 @@ public sealed class ControlView : TabView
         _devErr.Visibility = Visibility.Collapsed;
         _devErr.TextWrapping = TextWrapping.Wrap;
 
-        var devScroll = new ScrollViewer
-        {
-            VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
-            Margin = new Thickness(0, 6, 0, 0),
-            Content = _devices
-        };
+        var devScroll = UI.Scroll(_devices, new Thickness(0, 6, 0, 0));
 
         var left = UI.Rows(0, 0, -1);
         left.Margin = new Thickness(0, 0, 12, 0);
@@ -105,7 +100,7 @@ public sealed class ControlView : TabView
         var right = UI.Rows(0, 0, -1);
         right.Children.Add(UI.T("Volume aplikasi", 13, null, true));
         right.Children.Add(UI.T("Mengikuti perangkat keluaran utama", 11, UI.Dim).At(1));
-        right.Children.Add(UI.Fade(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Content = _list, Margin = new Thickness(0, 6, 0, 0) }).At(2));
+        right.Children.Add(UI.Fade(UI.Scroll(_list, new Thickness(0, 6, 0, 0))).At(2));
 
         _audioPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _audioPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
@@ -115,7 +110,7 @@ public sealed class ControlView : TabView
         var netLeft = UI.Rows(0, -1);
         netLeft.Margin = new Thickness(0, 0, 14, 0);
         netLeft.Children.Add(UI.T("Jaringan aktif", 12.5, null, true));
-        netLeft.Children.Add(UI.Fade(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Content = _netInfo, Margin = new Thickness(0, 4, 0, 0) }).At(1));
+        netLeft.Children.Add(UI.Fade(UI.Scroll(_netInfo, new Thickness(0, 4, 0, 0))).At(1));
         var netRight = UI.Rows(0, 0, -1);
         netRight.Children.Add(UI.T("Ganti DNS cepat", 12.5, null, true));
         _netStatus.Margin = new Thickness(0, 2, 0, 6);

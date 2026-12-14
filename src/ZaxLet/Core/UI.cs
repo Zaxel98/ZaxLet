@@ -5,6 +5,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -248,6 +249,23 @@ public static class UI
         var g = new Grid();
         g.Children.Add(sv);
         return g;
+    }
+
+    static readonly Style DarkScroll = TaskManagerControls.MakeDarkScrollBarStyle();
+
+    /// <summary>Vertical ScrollViewer with a thin dark scrollbar shown only when content overflows.</summary>
+    public static ScrollViewer Scroll(UIElement content, Thickness? margin = null, double maxHeight = double.PositiveInfinity)
+    {
+        var sv = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = content,
+            Margin = margin ?? default,
+            MaxHeight = maxHeight,
+        };
+        sv.Resources[typeof(ScrollBar)] = DarkScroll;
+        return sv;
     }
 
     public static T At<T>(this T el, int row = 0, int col = 0, int colSpan = 1) where T : UIElement

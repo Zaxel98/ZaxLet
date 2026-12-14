@@ -165,7 +165,7 @@ public sealed class AppsView : TabView
                 line.Inlines.Add(new System.Windows.Documents.Run(text));
                 msgs.Children.Add(line);
             }
-            var msgScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, MaxHeight = 3 * 18, Content = msgs };
+            var msgScroll = UI.Scroll(msgs, maxHeight: 3 * 18);
             msgScroll.Loaded += (_, _) => msgScroll.ScrollToEnd();
             card.Children.Add(msgScroll);
             if (!n.CanReply) { list.Children.Add(card); continue; }   // regular notification (Gmail etc.): read-only, dismissible
@@ -195,7 +195,7 @@ public sealed class AppsView : TabView
             card.Children.Add(inRow);
             list.Children.Add(card);
         }
-        return new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Content = list };
+        return UI.Scroll(list);
     }
 
     // ---------- PC app controls ----------

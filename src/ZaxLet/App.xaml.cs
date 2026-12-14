@@ -42,6 +42,8 @@ public partial class App : Application
         DispatcherUnhandledException += (_, a) => { Log(a.Exception); a.Handled = true; };
         AppDomain.CurrentDomain.UnhandledException += (_, a) => Log(a.ExceptionObject as Exception);
 
+        if (e.Args.Contains("--ui-test") && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ZAXLET_DATA_DIR")))
+            Environment.SetEnvironmentVariable("ZAXLET_DATA_DIR", Path.Combine(Path.GetTempPath(), "zaxlet-ui-test-data"));
         MigrateLegacy();
         Settings.Load();
         WebViewPack.CleanPending();
@@ -82,7 +84,7 @@ public partial class App : Application
                     System.IO.File.WriteAllText(System.IO.Path.Combine(o, "fps-test.txt"), log.ToString());
                 });
             }
-            else if (a == "--ui-test") UiTest.Run();   // render each Settings page and guide step -> PNG in ZAXLET_UI_OUT
+            else if (a == "--ui-test") { SeedUiTestRecap(); UiTest.Run(); }   // render each Settings page and guide step -> PNG in ZAXLET_UI_OUT
             else if (a == "--usage-test")   // Claude/Codex quotas successfully read and from which source -> usage-test.txt
             {
                 System.Threading.Tasks.Task.Run(async () =>
@@ -353,6 +355,26 @@ public partial class App : Application
         PlayLog.Flush();
         AppUsage.I.Flush();
         base.OnExit(e);
+    }
+
+    static void SeedUiTestRecap()
+    {
+        if (Environment.GetEnvironmentVariable("ZAXLET_UI_KEEP") == "1") return;
+        Settings.Cur.PlayLogOn = true;
+        Directory.CreateDirectory(Settings.Dir);
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var entries = new (string Title, string Artist, int Count)[]
+        {
+            ("A Very Long Melodic Progressive House Journey Through Midnight Cities (Extended Club Mix)", "The Midnight Symphony & Electric Orchestra Collective", 12),
+            ("Reflections on a Rainy Autumn Evening by the Harbor Station", "Haruka Nakamura featuring Glassworks Quartet", 9),
+            ("Chasing Neon Horizons Across the Pacific Coastline", "Synthwave Travelers & Starlight Ensemble", 7),
+            ("Quiet Coffee Shop Morning in Old Bandung Streets", "Senja Akustik Collective", 5),
+            ("Echoes of Distant Thunder Over Mountain Valleys", "Nordic Ambient Soundscapes Project", 3),
+            ("Late Night Coding Session Lo-Fi Beats to Study To", "Studio Chillhop Collective", 2),
+        };
+        var lines = entries.SelectMany((x, idx) =>
+            Enumerable.Range(0, x.Count).Select(k => PlayStats.ToLine(new PlayEntry(now - (idx * 3600 + k * 240), x.Title, x.Artist, 210))));
+        File.WriteAllLines(Path.Combine(Settings.Dir, "playlog.tsv"), lines);
     }
 
     public static void Log(Exception ex)
