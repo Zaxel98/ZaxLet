@@ -3,19 +3,18 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace ZaxLet;
 
 /// <summary>
 /// Optional uBlock Origin Lite (MV3) browser extension for WebView2 (YouTube and Spotify windows).
-/// Downloaded on user request from a pinned uBlockOrigin/uBOL-home release into %LOCALAPPDATA%\ZaxLet\addons\ublock.
+/// Downloaded on user request from the latest uBlockOrigin/uBOL-home release into %LOCALAPPDATA%\ZaxLet\addons\ublock.
 /// </summary>
 public static class UBlockPack
 {
-    const string Url = "https://github.com/uBlockOrigin/uBOL-home/releases/download/2026.1210.1510/uBOLite_2026.1210.1510.edge.zip";
-    // Pinned from the GitHub release asset digest (2026.1210.1510).
-    const string Sha256 = "0ee8c11adb8879475ef8838cc26b7ed1094a99436b778cf5d30761c8096051a4";
+    const string LatestApi = "https://api.github.com/repos/uBlockOrigin/uBOL-home/releases/latest";
     static readonly string[] AllowedHosts = { "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com" };
 
     public static string Dir => Path.Combine(Settings.Dir, "addons", "ublock");
@@ -30,6 +29,22 @@ public static class UBlockPack
 
     static bool IsAllowedHost(Uri uri) => uri != null && uri.Scheme == Uri.UriSchemeHttps
         && AllowedHosts.Any(h => uri.Host.Equals(h, StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith("." + h, StringComparison.OrdinalIgnoreCase));
+
+    // Latest release so the bundled filter lists stay current; the digest GitHub publishes for the asset is verified.
+    static async Task<(string Url, string Sha256)> FindLatestAsync(HttpClient http)
+    {
+        using var doc = JsonDocument.Parse(await http.GetStringAsync(LatestApi));
+        var assets = doc.RootElement.GetProperty("assets").EnumerateArray().ToList();
+        foreach (var suffix in new[] { ".edge.zip", ".chromium.zip", ".chromium.mv3.zip" })
+            foreach (var a in assets)
+            {
+                if (!(a.GetProperty("name").GetString() ?? "").EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) continue;
+                var digest = a.TryGetProperty("digest", out var d) ? d.GetString() ?? "" : "";
+                if (!digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) continue;
+                return (a.GetProperty("browser_download_url").GetString(), digest.Substring(7));
+            }
+        throw new InvalidDataException(L.T("Paket uBlock Origin Lite tidak ditemukan di rilis terbaru."));
+    }
 
     public static async Task DownloadAsync(Action progress)
     {
@@ -47,9 +62,11 @@ public static class UBlockPack
 
             using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMinutes(3) };
             http.DefaultRequestHeaders.UserAgent.ParseAdd("ZaxLet/1.5");
+            Status = L.T("Mencari rilis uBlock..."); progress();
+            var (url, sha256) = await FindLatestAsync(http);
             Status = L.T("Mengunduh uBlock…"); progress();
 
-            var cur = new Uri(Url);
+            var cur = new Uri(url);
             HttpResponseMessage resp = null;
             try
             {
@@ -84,7 +101,7 @@ public static class UBlockPack
             }
             finally { resp?.Dispose(); }
 
-            PackHash.Verify(tmp, Sha256);
+            PackHash.Verify(tmp, sha256);
 
             Status = L.T("Memasang uBlock…"); progress();
             if (Directory.Exists(stage)) Directory.Delete(stage, true);
