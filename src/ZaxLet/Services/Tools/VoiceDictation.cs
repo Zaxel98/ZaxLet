@@ -144,7 +144,7 @@ public static class VoiceDictation
             waveInStart(_hwi);
             _recording = true;
         }
-        LiveActivity.Update("""{"id":"dictate","title":"Dikte suara","text":"Merekam… tekan lagi untuk berhenti","ttl":300}""");
+        LiveActivity.Update(System.Text.Json.JsonSerializer.Serialize(new { id = "dictate", title = L.T("Dikte suara"), text = L.T("Merekam… tekan lagi untuk berhenti"), ttl = 300 }));
     }
 
     static void OnWaveIn(IntPtr hwi, uint uMsg, IntPtr dwInstance, IntPtr dwParam1, IntPtr dwParam2)
@@ -208,7 +208,7 @@ public static class VoiceDictation
         var pcmBytes = pcm?.ToArray() ?? Array.Empty<byte>();
         pcm?.Dispose();
 
-        LiveActivity.Update("""{"id":"dictate","title":"Dikte suara","text":"Mentranskripsi…","ttl":120}""");
+        LiveActivity.Update(System.Text.Json.JsonSerializer.Serialize(new { id = "dictate", title = L.T("Dikte suara"), text = L.T("Mentranskripsi…"), ttl = 120 }));
 
         _ = Task.Run(() =>
         {

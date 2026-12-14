@@ -143,15 +143,15 @@ public sealed class ToolStudioView : Grid, IToolStudio
         BorderBrush = UI.Hairline,
         BorderThickness = new Thickness(1),
         CornerRadius = new CornerRadius(12),
-        Padding = pad ?? new Thickness(14, 12, 14, 12),
-        Margin = new Thickness(0, 0, 0, 10),
+        Padding = pad ?? new Thickness(12, 10, 12, 10),
+        Margin = new Thickness(0, 0, 0, 8),
         Child = child,
     };
 
     static Grid SlotHeader(string title, UIElement right = null)
     {
         var g = UI.Cols(-1, 0);
-        g.Margin = new Thickness(0, 0, 0, 8);
+        g.Margin = new Thickness(0, 0, 0, 6);
         var lbl = UI.T(title, 12.5, UI.Fg, true);
         lbl.VerticalAlignment = VerticalAlignment.Center;
         g.Children.Add(lbl);
@@ -174,6 +174,7 @@ public sealed class ToolStudioView : Grid, IToolStudio
     Border BuildPickerCard()
     {
         var body = new StackPanel();
+        var groupGrid = UI.Cols(0, -1);
         var byId = _modes.ToDictionary(m => m.Id);
         var placed = new HashSet<string>();
 
@@ -181,17 +182,21 @@ public sealed class ToolStudioView : Grid, IToolStudio
         {
             var list = items.ToList();
             if (list.Count == 0) return;
-            var gl = UI.T(label, 11, UI.Dim, true);
-            gl.Margin = new Thickness(2, body.Children.Count == 0 ? 0 : 6, 0, 4);
-            body.Children.Add(gl);
+            int row = groupGrid.RowDefinitions.Count;
+            groupGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            var wrap = new WrapPanel();
+            var gl = UI.T(label, 11, UI.Dim, true);
+            gl.VerticalAlignment = VerticalAlignment.Top;
+            gl.Margin = new Thickness(2, 5, 12, 2);
+            groupGrid.Children.Add(gl.At(row, 0));
+
+            var wrap = new WrapPanel { Margin = new Thickness(0, 0, 0, 2) };
             foreach (var m in list)
             {
                 placed.Add(m.Id);
                 wrap.Children.Add(MakeModeTab(m));
             }
-            body.Children.Add(wrap);
+            groupGrid.Children.Add(wrap.At(row, 1));
         }
 
         if (StudioGroups.TryGetValue(_studio.Id, out var groups))
@@ -201,14 +206,15 @@ public sealed class ToolStudioView : Grid, IToolStudio
         }
         var rest = _modes.Where(m => !placed.Contains(m.Id)).ToList();
         if (rest.Count > 0) AddGroup(placed.Count == 0 ? "Pilih operasi" : "Lainnya", rest);
+        body.Children.Add(groupGrid);
 
         // Selected operation summary bar
-        body.Children.Add(new Border { Height = 1, Background = UI.WinSep, Margin = new Thickness(0, 8, 0, 8) });
+        body.Children.Add(new Border { Height = 1, Background = UI.WinSep, Margin = new Thickness(0, 5, 0, 5) });
         var summary = UI.Cols(0, -1, 0);
-        _modeBadge = Art.Badge(_studio.Cat, Art.Glyph(_studio), 28);
+        _modeBadge = Art.Badge(_studio.Cat, Art.Glyph(_studio), 24);
         summary.Children.Add(_modeBadge);
 
-        var info = new StackPanel { Margin = new Thickness(10, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        var info = new StackPanel { Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
         _modeTitle = UI.T("", 13, UI.Fg, true);
         _modeHint = UI.T("", 11.5, UI.Dim);
         _modeHint.TextWrapping = TextWrapping.Wrap;
@@ -221,17 +227,17 @@ public sealed class ToolStudioView : Grid, IToolStudio
         summary.Children.Add(undoBtn.At(0, 2));
         body.Children.Add(summary);
 
-        return DarkCard(body, new Thickness(12, 10, 12, 10));
+        return DarkCard(body, new Thickness(12, 8, 12, 8));
     }
 
     Border MakeModeTab(ToolDef m)
     {
         var id = m.Id;
-        var icon = UI.Icon(Art.Glyph(m), 13, UI.Dim);
-        icon.Margin = new Thickness(0, 0, 6, 0);
+        var icon = UI.Icon(Art.Glyph(m), 12.5, UI.Dim);
+        icon.Margin = new Thickness(0, 0, 5, 0);
         var label = UI.T(m.Name, 12, UI.Dim, false);
 
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(9, 5, 9, 5) };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(7, 3, 7, 3) };
         row.Children.Add(icon);
         row.Children.Add(label);
 
@@ -241,7 +247,7 @@ public sealed class ToolStudioView : Grid, IToolStudio
         inner.Children.Add(line);
 
         var btn = UI.Btn(inner, () => SelectMode(id), Brushes.Transparent, 7, new Thickness(0));
-        btn.Margin = new Thickness(0, 0, 6, 4);
+        btn.Margin = new Thickness(0, 0, 4, 3);
         btn.ToolTip = L.T(m.Hint);
         AutomationProperties.SetName(btn, L.T(m.Name));
         _modeBtns[id] = (btn, icon, label, line);
@@ -276,8 +282,8 @@ public sealed class ToolStudioView : Grid, IToolStudio
                 BorderBrush = Art.Tint(_studio.Cat, 0x66),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(14),
-                MinHeight = 112,
+                Padding = new Thickness(12),
+                MinHeight = 96,
                 Child = _dropContent,
             };
             _fileThumbWrap = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
@@ -288,7 +294,7 @@ public sealed class ToolStudioView : Grid, IToolStudio
             _textInputsWrap = new StackPanel();
             _inLabel = UI.T("Teks", 11.5, UI.Dim, true);
             _inLabel.Margin = new Thickness(0, 0, 0, 4);
-            (_inBox, _inGhost) = MakeTextArea("Input teks", 120);
+            (_inBox, _inGhost) = MakeTextArea("Input teks", 100);
             _inBox.TextChanged += (_, _) =>
             {
                 _inGhost.Visibility = _inBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;

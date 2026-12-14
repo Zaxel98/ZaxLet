@@ -68,7 +68,7 @@ static class TaskManagerControls
         return st;
     }
 
-    static Style MakeDarkScrollBarStyle()
+    internal static Style MakeDarkScrollBarStyle()
     {
         const string xaml = """
         <Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"

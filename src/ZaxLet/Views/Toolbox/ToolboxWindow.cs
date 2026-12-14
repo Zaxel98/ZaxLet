@@ -77,7 +77,11 @@ public sealed partial class ToolboxWindow : Window
         Icon = IslandWindow.Instance?.Icon;
         AllowDrop = true;
 
+        var darkScroll = TaskManagerControls.MakeDarkScrollBarStyle();
+        Resources[typeof(ScrollBar)] = darkScroll;
+
         var root = UI.Cols(220, 1, -1);
+        root.Resources[typeof(ScrollBar)] = darkScroll;
         root.Background = TabScenes.Get("toolbox");   // Preview renders the content without the window
         var left = new DockPanel { Margin = new Thickness(12, 14, 10, 12) };
         _search.Height = 34;
