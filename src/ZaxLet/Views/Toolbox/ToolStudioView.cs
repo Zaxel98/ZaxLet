@@ -486,6 +486,8 @@ public sealed class ToolStudioView : Grid, IToolStudio
         var next = _modes.FirstOrDefault(m => m.Id == mode) ?? _modes.FirstOrDefault();
         if (next == null) return;
         _mode = next;
+        _lastPath = null;
+        _outBox.Text = "";
 
         var accent = Art.Tint(_studio.Cat);
         var activeBg = Art.Tint(_studio.Cat, 0x26);
@@ -745,10 +747,13 @@ public sealed class ToolStudioView : Grid, IToolStudio
 
     public Task AddFiles(string[] paths)
     {
-        if (paths == null || paths.Length == 0 || !IsFileStudio) return Task.CompletedTask;
+        if (paths == null || paths.Length == 0 || !IsFileStudio || _mode == null) return Task.CompletedTask;
+        var ok = paths.Where(p => (File.Exists(p) || Directory.Exists(p)) && ToolCatalog.Fits(_mode, p)).ToList();
+        if (ok.Count == 0) return Task.CompletedTask;
         PushFileUndo();
-        foreach (var p in paths)
-            if ((File.Exists(p) || Directory.Exists(p)) && !_files.Contains(p, StringComparer.OrdinalIgnoreCase))
+        if (!_mode.Many) { _files.Clear(); _files.Add(ok[0]); }
+        else foreach (var p in ok)
+            if (!_files.Contains(p, StringComparer.OrdinalIgnoreCase))
                 _files.Add(p);
         RefreshFiles();
         return Task.CompletedTask;

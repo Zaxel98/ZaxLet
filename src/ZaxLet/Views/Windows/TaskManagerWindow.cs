@@ -408,6 +408,12 @@ public sealed partial class TaskManagerWindow : Window
         };
         _findWinBtn.MouseLeftButtonDown += OnFindWinDown;
         _findWinBtn.MouseLeftButtonUp += OnFindWinUp;
+        _findWinBtn.LostMouseCapture += (_, _) =>
+        {
+            _findingWindow = false;
+            _findWinBtn.Background = UI.WinCard;
+            Mouse.OverrideCursor = null;
+        };
         rightTools.Children.Add(_findWinBtn);
 
         var moreMenu = BuildMoreMenu();

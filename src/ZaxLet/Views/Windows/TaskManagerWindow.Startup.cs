@@ -260,10 +260,17 @@ public sealed partial class TaskManagerWindow
         if (e.OriginalSource is not Button btn || (string)btn.Tag != "toggle" || btn.DataContext is not StartupRowVm vm) return;
         e.Handled = true;
         btn.IsEnabled = false;
-        var entry = vm.Entry;
-        var res = await Task.Run(() => StartupList.SetEnabled(entry, !entry.Enabled));
-        SetActionStatus(res.Msg, res.Ok);
-        await LoadStartupAsync();
+        try
+        {
+            var entry = vm.Entry;
+            var res = await Task.Run(() => StartupList.SetEnabled(entry, !entry.Enabled));
+            SetActionStatus(res.Msg, res.Ok);
+            await LoadStartupAsync();
+        }
+        finally
+        {
+            btn.IsEnabled = true;
+        }
     }
 
     async Task LoadStartupAsync()

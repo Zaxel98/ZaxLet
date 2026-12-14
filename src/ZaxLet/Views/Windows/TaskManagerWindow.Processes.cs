@@ -20,7 +20,7 @@ public sealed partial class TaskManagerWindow
     enum ProcSort { Name, Pid, Cpu, Mem, DiskRead, DiskWrite, Gpu, Threads }
     enum ProcRowKind { Section, Group, Process }
 
-    static readonly string WinDirPrefix = (Environment.GetFolderPath(Environment.SpecialFolder.Windows) + Path.DirectorySeparatorChar).TrimEnd(Path.DirectorySeparatorChar);
+    static readonly string WinDirPrefix = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
 
     static readonly Brush[] CpuHeat = MakeHeatBrushes(Color.FromRgb(255, 97, 97), 78);
     static readonly Brush[] MemHeat = MakeHeatBrushes(Color.FromRgb(167, 139, 250), 66);
@@ -310,7 +310,7 @@ public sealed partial class TaskManagerWindow
                 else if (vm.MemberRows != null)
                 {
                     var updated = new List<ProcRow>(vm.MemberRows.Count);
-                    foreach (var m in vm.MemberRows) if (byPid.TryGetValue(m.Pid, out var curM)) updated.Add(curM);
+                    foreach (var m in vm.MemberRows) if (byPid.TryGetValue(m.Pid, out var curM) && curM.Started == m.Started) updated.Add(curM);
                     if (updated.Count > 0)
                     {
                         if (vm.Kind == ProcRowKind.Section) vm.UpdateSection(updated, totalBytes);
@@ -631,12 +631,12 @@ public sealed partial class TaskManagerWindow
         mCopyPath.Click += (_, _) =>
         {
             var paths = SelectedProcTargets().Select(p => p.Path).Where(s => !string.IsNullOrEmpty(s)).Distinct().ToList();
-            if (paths.Count > 0) Clipboard.SetText(string.Join(Environment.NewLine, paths));
+            if (paths.Count > 0) try { Clipboard.SetText(string.Join(Environment.NewLine, paths)); } catch { }
         };
         mCopyPid.Click += (_, _) =>
         {
             var pids = SelectedProcTargets().Select(p => p.Pid.ToString()).ToList();
-            if (pids.Count > 0) Clipboard.SetText(string.Join(", ", pids));
+            if (pids.Count > 0) try { Clipboard.SetText(string.Join(", ", pids)); } catch { }
         };
         mSearch.Click += (_, _) =>
         {
