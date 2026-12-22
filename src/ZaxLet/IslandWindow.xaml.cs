@@ -315,6 +315,7 @@ public partial class IslandWindow : Window
         };
         Closed += (_, _) =>
         {
+            _closed = true;
             _yield.Stop();
             _tick.Stop(); _peekT.Stop(); _altT.Stop(); _closeT.Stop(); _trimOpenT.Stop(); _osdT.Stop(); _displaySettleT.Stop();
             SetViz(false);
@@ -967,8 +968,11 @@ public partial class IslandWindow : Window
         Shape.Fill = br;
     }
 
+    bool _closed;
+
     void OnSettingsApplied()
     {
+        if (_closed) return;   // Applied still calls a secondary island that the primary closed during this same invocation
         _closeT.Interval = TimeSpan.FromMilliseconds(Math.Clamp(Settings.Cur.CloseDelayMs, 50, 600000));
         BuildTabBar();
         _idleKey = "";

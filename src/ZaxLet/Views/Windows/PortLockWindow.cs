@@ -117,7 +117,8 @@ public sealed class PortLockWindow : Window
         var btns = new StackPanel { Orientation = Orientation.Horizontal };
         var pickBtn = UI.Btn(UI.T("Pilih file…", 11.5, UI.Fg, true), () =>
         {
-            var dlg = new Microsoft.Win32.OpenFileDialog { Title = L.T("Pilih file yang terkunci") };
+            // ValidateNames off: otherwise the dialog itself refuses a locked file ("in use"), which is the file we want
+            var dlg = new Microsoft.Win32.OpenFileDialog { Title = L.T("Pilih file yang terkunci"), ValidateNames = false };
             if (dlg.ShowDialog() == true) InspectFile(dlg.FileName);
         }, UI.WinCard, 7, new Thickness(10, 6, 10, 6));
         btns.Children.Add(pickBtn);

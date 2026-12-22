@@ -864,6 +864,7 @@ public sealed class ToolStudioView : Grid, IToolStudio
             more.Margin = new Thickness(4, 6, 0, 0);
             _fileThumbWrap.Children.Add(more);
         }
+        (_fileThumbWrap.Parent as Panel)?.Children.Remove(_fileThumbWrap);   // still a child of the previous panel
         chosen.Children.Add(_fileThumbWrap);
         _dropContent.Content = chosen;
 

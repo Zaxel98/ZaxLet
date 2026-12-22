@@ -103,7 +103,7 @@ public static class Brightness
             foreach (dynamic o in (System.Collections.IEnumerable)_svc.ExecQuery("SELECT CurrentBrightness FROM WmiMonitorBrightness"))
             {
                 _fails = 0;
-                return Convert.ToInt32(o.CurrentBrightness);
+                return Convert.ToInt32(o.Properties_.Item("CurrentBrightness").Value);   // o.CurrentBrightness (late binding) breaks every later query
             }
             _fails++;   // no controllable display (desktop PC)
         }

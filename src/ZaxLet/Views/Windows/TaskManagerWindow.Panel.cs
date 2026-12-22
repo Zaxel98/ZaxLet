@@ -479,7 +479,7 @@ public sealed partial class TaskManagerWindow
 
         _pPid.Text = row.Pid.ToString();
         _pParentPid = row.ParentPid;
-        var parentRow = row.ParentPid > 0 ? _lastProcs.FirstOrDefault(p => p.Pid == row.ParentPid) : null;
+        var parentRow = row.ParentPid > 0 ? _lastProcs.FirstOrDefault(p => p.Pid == row.ParentPid && row.Started >= p.Started) : null;   // PID reuse: a parent never starts after its child
         if (parentRow != null)
         {
             _pParentLink.Text = $"{parentRow.Name} ({parentRow.Pid})";
