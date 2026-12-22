@@ -118,5 +118,22 @@ public static class ShareRules
         catch { return false; }
     }
 
+    /// <summary>Device block check: a known device uses its own flag; an unknown/missing id is rejected if its IP belongs to a blocked device.</summary>
+    public static bool IsDeviceBlocked(string id, string remoteIp, System.Collections.Generic.IEnumerable<(string Id, string Ip, bool Blocked)> devices)
+    {
+        bool ipBlocked = false;
+        if (devices != null)
+        {
+            foreach (var d in devices)
+            {
+                if (!string.IsNullOrEmpty(id) && string.Equals(d.Id, id, StringComparison.Ordinal))
+                    return d.Blocked;
+                if (d.Blocked && !string.IsNullOrEmpty(remoteIp) && string.Equals(d.Ip, remoteIp, StringComparison.Ordinal))
+                    ipBlocked = true;
+            }
+        }
+        return ipBlocked;
+    }
+
     public static bool CanControlPc(bool settingEnabled, bool? overrideSetting = null) => overrideSetting ?? settingEnabled;
 }

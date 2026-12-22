@@ -284,9 +284,13 @@ public sealed class TaskSampler : IDisposable
 
 public static class TaskActions
 {
+    const uint ProcessTerminate = 0x0001;
+    const uint ProcessSetInformation = 0x0200;
     const uint ProcessSuspendResume = 0x0800;
+    const uint ProcessQueryLimitedInformation = 0x1000;
     const int ErrorAccessDenied = 5;
     const int ErrorCancelled = 1223;
+    const string MsgPidReused = "Proses sudah berganti (PID dipakai ulang).";
 
     static readonly HashSet<string> ProtectedNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -304,6 +308,15 @@ public static class TaskActions
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool CloseHandle(IntPtr h);
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetProcessTimes(IntPtr hProcess, out long creationTime, out long exitTime, out long kernelTime, out long userTime);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool TerminateProcess(IntPtr hProcess, uint exitCode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool SetPriorityClass(IntPtr hProcess, uint priorityClass);
+
     [DllImport("ntdll.dll")]
     static extern int NtSuspendProcess(IntPtr processHandle);
 
@@ -320,16 +333,30 @@ public static class TaskActions
         return ProtectedNames.Contains(clean);
     }
 
-    public static (bool Ok, string Msg) End(int pid, bool tree)
+    public static (bool Ok, string Msg) End(int pid, bool tree, DateTime? expectedStarted = null)
     {
-        if (!TryCheckMutable(pid, out string err))
+        if (!TryCheckMutable(pid, expectedStarted, out string err))
             return (false, err);
+
+        IntPtr h = OpenProcess(ProcessTerminate | ProcessQueryLimitedInformation, false, pid);
+        if (h == IntPtr.Zero)
+        {
+            return Marshal.GetLastWin32Error() == ErrorAccessDenied
+                ? EndElevated(pid, tree)
+                : (false, "Proses tidak ditemukan.");
+        }
 
         try
         {
+            if (!HandleMatchesStart(h, expectedStarted))
+                return (false, MsgPidReused);
+            if (!tree)
+                return TerminateProcess(h, 1)
+                    ? (true, "Proses dihentikan.")
+                    : (Marshal.GetLastWin32Error() == ErrorAccessDenied ? EndElevated(pid, tree) : (false, "Gagal menghentikan proses."));
             using var p = Process.GetProcessById(pid);
-            p.Kill(tree);
-            return (true, tree ? "Pohon proses dihentikan." : "Proses dihentikan.");
+            p.Kill(true);
+            return (true, "Pohon proses dihentikan.");
         }
         catch (ArgumentException)
         {
@@ -343,19 +370,25 @@ public static class TaskActions
         {
             return (false, "Gagal menghentikan proses.");
         }
+        finally
+        {
+            CloseHandle(h);
+        }
     }
 
-    public static (bool Ok, string Msg) Suspend(int pid)
+    public static (bool Ok, string Msg) Suspend(int pid, DateTime? expectedStarted = null)
     {
-        if (!TryCheckMutable(pid, out string err))
+        if (!TryCheckMutable(pid, expectedStarted, out string err))
             return (false, err);
 
-        IntPtr h = OpenProcess(ProcessSuspendResume, false, pid);
+        IntPtr h = OpenProcess(ProcessSuspendResume | ProcessQueryLimitedInformation, false, pid);
         if (h == IntPtr.Zero)
             return (false, OpenProcessError());
 
         try
         {
+            if (!HandleMatchesStart(h, expectedStarted))
+                return (false, MsgPidReused);
             return NtSuspendProcess(h) == 0
                 ? (true, "Proses ditangguhkan.")
                 : (false, "Gagal menangguhkan proses.");
@@ -366,17 +399,19 @@ public static class TaskActions
         }
     }
 
-    public static (bool Ok, string Msg) Resume(int pid)
+    public static (bool Ok, string Msg) Resume(int pid, DateTime? expectedStarted = null)
     {
-        if (!TryCheckMutable(pid, out string err))
+        if (!TryCheckMutable(pid, expectedStarted, out string err))
             return (false, err);
 
-        IntPtr h = OpenProcess(ProcessSuspendResume, false, pid);
+        IntPtr h = OpenProcess(ProcessSuspendResume | ProcessQueryLimitedInformation, false, pid);
         if (h == IntPtr.Zero)
             return (false, OpenProcessError());
 
         try
         {
+            if (!HandleMatchesStart(h, expectedStarted))
+                return (false, MsgPidReused);
             return NtResumeProcess(h) == 0
                 ? (true, "Proses dilanjutkan.")
                 : (false, "Gagal melanjutkan proses.");
@@ -387,25 +422,23 @@ public static class TaskActions
         }
     }
 
-    public static (bool Ok, string Msg) SetPriority(int pid, ProcessPriorityClass cls)
+    public static (bool Ok, string Msg) SetPriority(int pid, ProcessPriorityClass cls, DateTime? expectedStarted = null)
     {
+        IntPtr h = OpenProcess(ProcessSetInformation | ProcessQueryLimitedInformation, false, pid);
+        if (h == IntPtr.Zero)
+            return (false, OpenProcessError());
+
         try
         {
-            using var p = Process.GetProcessById(pid);
-            p.PriorityClass = cls;
-            return (true, "Prioritas proses diubah.");
+            if (!HandleMatchesStart(h, expectedStarted))
+                return (false, MsgPidReused);
+            return SetPriorityClass(h, (uint)cls)
+                ? (true, "Prioritas proses diubah.")
+                : (false, OpenProcessError());
         }
-        catch (ArgumentException)
+        finally
         {
-            return (false, "Proses tidak ditemukan.");
-        }
-        catch (Exception ex) when (ex is Win32Exception || ex is UnauthorizedAccessException)
-        {
-            return (false, "Akses ditolak.");
-        }
-        catch
-        {
-            return (false, "Gagal mengubah prioritas.");
+            CloseHandle(h);
         }
     }
 
@@ -463,12 +496,38 @@ public static class TaskActions
         return result;
     }
 
-    static bool TryCheckMutable(int pid, out string err)
+    static bool HandleMatchesStart(IntPtr h, DateTime? expectedStarted)
+    {
+        if (expectedStarted is not { } exp || exp == DateTime.MinValue) return true;
+        if (!GetProcessTimes(h, out long creationFt, out _, out _, out _)) return false;
+        return Math.Abs((DateTime.FromFileTimeUtc(creationFt) - exp.ToUniversalTime()).TotalMilliseconds) < 1.0;
+    }
+
+    static bool TryCheckMutable(int pid, DateTime? expectedStarted, out string err)
     {
         if (pid <= 4 || pid == Environment.ProcessId)
         {
             err = "Proses sistem dilindungi.";
             return false;
+        }
+
+        if (expectedStarted is { } exp && exp != DateTime.MinValue)
+        {
+            IntPtr qh = OpenProcess(ProcessQueryLimitedInformation, false, pid);
+            if (qh == IntPtr.Zero)
+            {
+                err = Marshal.GetLastWin32Error() == ErrorAccessDenied ? "Akses ditolak." : "Proses tidak ditemukan.";
+                return false;
+            }
+            try
+            {
+                if (!HandleMatchesStart(qh, exp))
+                {
+                    err = MsgPidReused;
+                    return false;
+                }
+            }
+            finally { CloseHandle(qh); }
         }
 
         try

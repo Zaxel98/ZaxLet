@@ -953,6 +953,7 @@ public sealed partial class TaskManagerWindow : Window
         _sampler.Dispose();
         _diskPdh.Dispose();
         _sysInfo.Dispose();
+        _sysMon.Dispose();
     }
 
     async Task SampleTickAsync()

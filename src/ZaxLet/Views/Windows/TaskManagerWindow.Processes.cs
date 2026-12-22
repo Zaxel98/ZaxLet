@@ -702,7 +702,7 @@ public sealed partial class TaskManagerWindow
         var confirm = MessageBox.Show(this, msg, L.T("Konfirmasi"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (confirm != MessageBoxResult.Yes) return;
 
-        var res = await Task.Run(() => RunEach(targets, p => TaskActions.End(p.Pid, tree)));
+        var res = await Task.Run(() => RunEach(targets, p => TaskActions.End(p.Pid, tree, p.Started)));
 
         SetActionStatus(res.Msg, res.Ok);
         await SampleTickAsync();
@@ -724,7 +724,7 @@ public sealed partial class TaskManagerWindow
             if (confirm != MessageBoxResult.Yes) return;
         }
 
-        var res = await Task.Run(() => RunEach(targets, p => suspend ? TaskActions.Suspend(p.Pid) : TaskActions.Resume(p.Pid)));
+        var res = await Task.Run(() => RunEach(targets, p => suspend ? TaskActions.Suspend(p.Pid, p.Started) : TaskActions.Resume(p.Pid, p.Started)));
 
         SetActionStatus(res.Msg, res.Ok);
         await SampleTickAsync();
@@ -735,7 +735,7 @@ public sealed partial class TaskManagerWindow
         var targets = SelectedProcTargets().Where(p => !TaskActions.IsProtected(p.Pid, p.Name)).ToList();
         if (targets.Count == 0) return;
 
-        var res = await Task.Run(() => RunEach(targets, p => TaskActions.SetPriority(p.Pid, cls)));
+        var res = await Task.Run(() => RunEach(targets, p => TaskActions.SetPriority(p.Pid, cls, p.Started)));
 
         SetActionStatus(res.Msg, res.Ok);
         if (res.Ok) _lastDetailPid = -1;
@@ -751,7 +751,8 @@ public sealed partial class TaskManagerWindow
             var r = act(p);
             if (r.Msg == "Izin admin dibatalkan.") return r;
             if (r.Ok) done = r;
-            else if (r.Msg != "Proses tidak ditemukan.") fail = r;
+            else if (r.Msg != "Proses tidak ditemukan." && r.Msg != "Proses sudah berganti (PID dipakai ulang).") fail = r;
+            else if (!done.Ok && r.Msg == "Proses sudah berganti (PID dipakai ulang).") done = r;
         }
         return fail.Msg != null ? fail : done;
     }

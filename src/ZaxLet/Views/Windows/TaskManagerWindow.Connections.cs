@@ -171,6 +171,7 @@ public sealed partial class TaskManagerWindow
             if (_connList.SelectedItem is not ConnRowVm vm || vm.Row.Pid <= 0) return;
             int pid = vm.Row.Pid;
             string name = vm.ProcessName;
+            DateTime? started = _lastProcs.FirstOrDefault(p => p.Pid == pid)?.Started;
             if (TaskActions.IsProtected(pid, name))
             {
                 SetActionStatus(L.T("Proses sistem dilindungi."), false);
@@ -180,7 +181,7 @@ public sealed partial class TaskManagerWindow
             var confirm = MessageBox.Show(this, msg, L.T("Konfirmasi"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
             if (confirm != MessageBoxResult.Yes) return;
 
-            var res = await Task.Run(() => TaskActions.End(pid, false));
+            var res = await Task.Run(() => TaskActions.End(pid, false, started));
             SetActionStatus(res.Msg, res.Ok);
             await SampleTickAsync();
             await LoadConnectionsAsync();

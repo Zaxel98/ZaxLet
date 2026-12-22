@@ -282,18 +282,24 @@ public sealed class Settings
 public static class Store
 {
     static readonly JsonSerializerOptions Opt = new() { WriteIndented = true };
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> FileLocks = new(StringComparer.OrdinalIgnoreCase);
+
+    static object LockFor(string path) => FileLocks.GetOrAdd(Path.GetFullPath(path), _ => new object());
 
     public static T Load<T>(string name) where T : class
     {
         try
         {
             var p = Path.Combine(Settings.Dir, name);
-            if (!File.Exists(p)) return null;
-            try { return JsonSerializer.Deserialize<T>(File.ReadAllText(p)); }
-            catch (JsonException)
+            lock (LockFor(p))
             {
-                File.Copy(p, p + ".bad", true);   // corrupt file: keep a copy before the next Save overwrites it
-                throw;
+                if (!File.Exists(p)) return null;
+                try { return JsonSerializer.Deserialize<T>(File.ReadAllText(p)); }
+                catch (JsonException)
+                {
+                    File.Copy(p, p + ".bad", true);   // corrupt file: keep a copy before the next Save overwrites it
+                    throw;
+                }
             }
         }
         catch (Exception ex) { App.Log(ex); return null; }
@@ -301,13 +307,24 @@ public static class Store
 
     public static void Save<T>(string name, T value)
     {
+        string tmp = null;
         try
         {
             Directory.CreateDirectory(Settings.Dir);
             var p = Path.Combine(Settings.Dir, name);
-            File.WriteAllText(p + ".tmp", JsonSerializer.Serialize(value, Opt));
-            File.Move(p + ".tmp", p, true);   // atomic replace: mid-write crash does not corrupt the old file
+            lock (LockFor(p))
+            {
+                var json = JsonSerializer.Serialize(value, Opt);
+                tmp = $"{p}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+                File.WriteAllText(tmp, json);
+                File.Move(tmp, p, true);   // atomic replace: mid-write crash does not corrupt the old file
+                tmp = null;
+            }
         }
         catch (Exception ex) { App.Log(ex); }
+        finally
+        {
+            if (tmp != null) try { File.Delete(tmp); } catch { }
+        }
     }
 }

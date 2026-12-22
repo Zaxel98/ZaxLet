@@ -19,6 +19,9 @@ public static class UdpMedia
     static OpusIn _opus;
     static long _lastSeq = -1;
 
+    /// <summary>The phone restarts its packet numbers on every reconnect. Called only for an authenticated audio connection, never from a raw packet.</summary>
+    public static void NewSession() => _lastSeq = -1;
+
     public static void Start()
     {
         Stop();
@@ -52,7 +55,6 @@ public static class UdpMedia
                 var res = await u.ReceiveAsync(ct);
                 if (!ShareRules.IsLocal(res.RemoteEndPoint.Address)) continue;
                 var token = Settings.Cur.ShareToken ?? "";
-                if (res.Buffer.Length >= 16 && BinaryPrimitives.ReadInt64BigEndian(res.Buffer.AsSpan(4, 8)) == 0) _lastSeq = -1;
                 if (TryDecryptPacket(token, ref _lastSeq, res.Buffer, out var opus))
                 {
                     var pcm = _opus?.Decode(opus);

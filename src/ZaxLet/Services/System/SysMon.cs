@@ -16,7 +16,7 @@ using WF = System.Windows.Forms;
 namespace ZaxLet;
 
 /// <summary>Lightweight driverless sampling: CPU (ntdll), RAM, network, battery, NVIDIA GPU via nvidia-smi, optional CPU temp via LibreHardwareMonitor.</summary>
-public sealed class SysMon
+public sealed class SysMon : IDisposable
 {
     public double Cpu;
     public double[] Cores = Array.Empty<double>();   // load of each logical processor, 0..1
@@ -311,10 +311,12 @@ public sealed class SysMon
     bool _noNvidia = Environment.GetEnvironmentVariable("ZAXLET_NO_NVIDIA") == "1";   // test fallback path (laptop without NVIDIA) on an NVIDIA PC
     PdhQuery _gpuQ;
     int _gpuIdx = -2;
+    volatile bool _disposed;
 
     // non-NVIDIA GPU (Intel/AMD) or without nvidia-smi: load from Windows "GPU Engine" counter (all vendors); temp is NVIDIA-only
     void SampleGpuCounters()
     {
+        if (_disposed) return;
         _gpuQ ??= new PdhQuery();
         if (_gpuIdx == -2) _gpuIdx = _gpuQ.Add(@"\GPU Engine(*)\Utilization Percentage");
         if (!_gpuQ.Collect()) return;
@@ -379,6 +381,7 @@ public sealed class SysMon
     // "Thermal Zone Information" (no admin): highest ACPI zone temp. Not a CPU core sensor, but on laptops it is close to CPU package temp.
     double? ThermalZoneC()
     {
+        if (_disposed) return null;
         _tzQ ??= new PdhQuery();
         if (_tzHp == -2) { _tzHp = _tzQ.Add(@"\Thermal Zone Information(*)\High Precision Temperature"); _tzK = _tzQ.Add(@"\Thermal Zone Information(*)\Temperature"); }
         if (!_tzQ.Collect()) return null;
@@ -405,6 +408,17 @@ public sealed class SysMon
             foreach (var c in ch.EnumerateArray())
                 if (FindTemp(c) is { } r) return r;
         return null;
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        var gq = Interlocked.Exchange(ref _gpuQ, null);
+        _gpuIdx = -2;
+        gq?.Dispose();
+        var tq = Interlocked.Exchange(ref _tzQ, null);
+        _tzHp = _tzK = -2;
+        tq?.Dispose();
     }
 }
 

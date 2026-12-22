@@ -148,6 +148,12 @@ public static class UpdateService
                     ")\r\n" +
                     ":go\r\n" +
                     $"robocopy \"{Bat(src)}\" \"{Bat(dst)}\" /E /R:10 /W:1 /NFL /NDL /NJH /NJS /NP >nul\r\n" +
+                    "set \"rc=%errorlevel%\"\r\n" +
+                    "if %rc% GEQ 8 (\r\n" +
+                    $"  >\"{Bat(ErrorLogPath)}\" echo robocopy failed: %rc%\r\n" +
+                    $"  start \"\" \"{Bat(exe)}\"\r\n" +
+                    "  exit /b %rc%\r\n" +
+                    ")\r\n" +
                     $"start \"\" \"{Bat(exe)}\" --updated\r\n");
                 Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"{script}\"") { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = work });
             }

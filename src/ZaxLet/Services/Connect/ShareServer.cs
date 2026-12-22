@@ -163,6 +163,7 @@ public sealed class ShareServer
         UdpMedia.Stop();
         PcScreenStream.DisconnectAll();
         PcAudioOut.DisconnectAll();
+        ReplaceAudStream(null);
         _l?.Stop(); _l = null; _tls?.Stop(); _tls = null;
         (Stream S, System.Threading.SemaphoreSlim Lock)[] ctl;
         lock (_ctl) { ctl = _ctl.Values.ToArray(); _ctl.Clear(); }
@@ -405,11 +406,12 @@ public sealed class ShareServer
                     return;
                 }
                 ShareRules.ResetAuthFailures(remote);
-                var dev = Touch(q.GetValueOrDefault("d"), hdr.GetValueOrDefault("user-agent"), remote, q.GetValueOrDefault("dn"));
+                var devId = q.GetValueOrDefault("d");
                 var remoteIp = (remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : remote).ToString();
-                bool ipBlocked;
-                lock (Devices) ipBlocked = Devices.Any(x => x.Blocked && x.Ip == remoteIp);
-                if (dev?.Blocked == true || (dev == null && ipBlocked)) { await Send(ns, 403, "text/plain", "perangkat diblokir"); return; }
+                bool blocked;
+                lock (Devices) blocked = ShareRules.IsDeviceBlocked(devId, remoteIp, Devices.Select(x => (x.Id, x.Ip, x.Blocked)));
+                if (blocked) { await Send(ns, 403, "text/plain", "perangkat diblokir"); return; }
+                var dev = Touch(devId, hdr.GetValueOrDefault("user-agent"), remote, q.GetValueOrDefault("dn"));
 
                 if (rq[0] == "GET" && path == "/") await Send(ns, 200, "text/html; charset=utf-8", Page());
                 else if (rq[0] == "GET" && path == "/remote") await SendRemotePage(ns, tls);
@@ -536,13 +538,19 @@ public sealed class ShareServer
 
     static Stream _curAudNs;
 
+    static void ReplaceAudStream(Stream ns)
+    {
+        var prev = System.Threading.Interlocked.Exchange(ref _curAudNs, ns);
+        if (prev != null && !ReferenceEquals(prev, ns)) { try { prev.Dispose(); } catch { } }
+    }
+
     // phone audio -> PC: PCM from phone app, played by PhoneAudio as an auxiliary stream (doesn't pause other players)
     static async Task AudSocket(Stream ns, string key)
     {
         var t0 = DateTime.Now;
-        System.Threading.Interlocked.Exchange(ref _curAudNs, ns);
+        ReplaceAudStream(ns);
         PhoneAudio.Diag("HP tersambung (audio)");
-        try { await WsIn(ns, key, PhoneAudio.Push); }
+        try { await WsIn(ns, key, data => { if (ReferenceEquals(System.Threading.Volatile.Read(ref _curAudNs), ns)) PhoneAudio.Push(data); }); }
         catch (Exception ex) { PhoneAudio.Diag("aliran berhenti karena galat: " + ex.GetType().Name + " " + ex.Message); }
         finally
         {
@@ -555,7 +563,8 @@ public sealed class ShareServer
     static async Task AudOpusSocket(Stream ns, string key)
     {
         var t0 = DateTime.Now;
-        System.Threading.Interlocked.Exchange(ref _curAudNs, ns);
+        ReplaceAudStream(ns);
+        UdpMedia.NewSession();
         var opus = new OpusIn();
         long lastStatTick = Environment.TickCount64, pktCount = 0, pktBytes = 0;
         PhoneAudio.Diag("HP tersambung (audio opus)");
@@ -565,6 +574,7 @@ public sealed class ShareServer
         {
             await WsIn(ns, key, data =>
             {
+                if (!ReferenceEquals(System.Threading.Volatile.Read(ref _curAudNs), ns)) return;
                 pktCount++;
                 pktBytes += data.Length;
                 long now = Environment.TickCount64;
@@ -578,7 +588,7 @@ public sealed class ShareServer
                 }
                 long cb0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 var pcm = opus.Decode(data);
-                if (pcm != null && pcm.Length > 0) PhoneAudio.Push(pcm);
+                if (pcm != null && pcm.Length > 0 && ReferenceEquals(System.Threading.Volatile.Read(ref _curAudNs), ns)) PhoneAudio.Push(pcm);
                 long cbMs = (System.Diagnostics.Stopwatch.GetTimestamp() - cb0) * 1000 / System.Diagnostics.Stopwatch.Frequency;
                 if (cbMs >= 200) PhoneAudio.Diag($"decode+Push lambat {cbMs} ms (pool pend={System.Threading.ThreadPool.PendingWorkItemCount})");
             });

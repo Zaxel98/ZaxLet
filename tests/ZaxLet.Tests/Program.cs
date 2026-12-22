@@ -1035,8 +1035,18 @@ if (!miscOk) fail++;
 
     bool gateOff = !ShareRules.CanControlPc(false) && ShareRules.CanControlPc(true);
 
-    bool ok = dec1 && !replay && !tamper && limited && expired && gateOff;
-    Console.WriteLine(ok ? "R20CONNECT OK" : $"R20CONNECT GAGAL dec={dec1} rep={replay} tamp={tamper} lim={limited} exp={expired} gate={gateOff}");
+    // blocked device changing parameter d must stay rejected; unblocked devices stay allowed
+    var devs = new[] { ("hp-a", "192.168.1.5", true), ("hp-b", "192.168.1.5", false), ("hp-c", "192.168.1.6", false) };
+    bool blkOk = ShareRules.IsDeviceBlocked("hp-a", "192.168.1.5", devs)
+        && ShareRules.IsDeviceBlocked("hp-a", "192.168.1.9", devs)
+        && ShareRules.IsDeviceBlocked("hp-spoof", "192.168.1.5", devs)
+        && ShareRules.IsDeviceBlocked("", "192.168.1.5", devs)
+        && !ShareRules.IsDeviceBlocked("hp-b", "192.168.1.5", devs)
+        && !ShareRules.IsDeviceBlocked("hp-c", "192.168.1.6", devs)
+        && !ShareRules.IsDeviceBlocked("hp-new", "192.168.1.7", devs);
+
+    bool ok = dec1 && !replay && !tamper && limited && expired && gateOff && blkOk;
+    Console.WriteLine(ok ? "R20CONNECT OK" : $"R20CONNECT GAGAL dec={dec1} rep={replay} tamp={tamper} lim={limited} exp={expired} gate={gateOff} blk={blkOk}");
     if (!ok) fail++;
 }
 
@@ -1153,13 +1163,20 @@ if (!miscOk) fail++;
     bool sampleOk = me != null && me.MemBytes > 1_000_000 && me.Threads > 0 && me.Path.EndsWith(".exe") && me.Cpu >= 0 && me.Cpu <= 100
         && kid != null && kid.ParentPid == Environment.ProcessId && kid.Name.Equals("ping", StringComparison.OrdinalIgnoreCase) && !kid.Suspended;
 
-    bool suspendOk = TaskActions.Suspend(child.Id).Ok;
+    var wrongStart = kid.Started.AddSeconds(-10);
+    bool pidReuseOk = !TaskActions.Suspend(child.Id, wrongStart).Ok
+        && !TaskActions.Resume(child.Id, wrongStart).Ok
+        && !TaskActions.SetPriority(child.Id, System.Diagnostics.ProcessPriorityClass.BelowNormal, wrongStart).Ok
+        && !TaskActions.End(child.Id, false, wrongStart).Ok
+        && !child.HasExited;
+    bool suspendOk = TaskActions.Suspend(child.Id, kid.Started).Ok;
     System.Threading.Thread.Sleep(200);
     suspendOk &= sampler.Sample().Any(r => r.Pid == child.Id && r.Suspended);
-    suspendOk &= TaskActions.Resume(child.Id).Ok;
+    suspendOk &= TaskActions.Resume(child.Id, kid.Started).Ok;
     System.Threading.Thread.Sleep(200);
     suspendOk &= sampler.Sample().Any(r => r.Pid == child.Id && !r.Suspended);
-    bool endOk = TaskActions.End(child.Id, false).Ok && child.WaitForExit(3000);
+    bool prioOk = TaskActions.SetPriority(child.Id, System.Diagnostics.ProcessPriorityClass.BelowNormal, kid.Started).Ok;
+    bool endOk = TaskActions.End(child.Id, false, kid.Started).Ok && child.WaitForExit(3000);
     bool guardOk = TaskActions.IsProtected(4, "System") && TaskActions.IsProtected(999999, "lsass") && !TaskActions.End(Environment.ProcessId, false).Ok;
 
     bool blobOk = StartupList.IsEnabledBlob(null) && StartupList.IsEnabledBlob(new byte[] { 2 }) && !StartupList.IsEnabledBlob(new byte[] { 3 }) && StartupList.IsEnabledBlob(new byte[] { 6 });
@@ -1167,9 +1184,9 @@ if (!miscOk) fail++;
     var services = ServiceList.List();
     bool svcOk = services.Any(s => s.Name == "RpcSs" && s.State == "Running" && s.Pid > 0) && !ServiceList.Control("zaxlet-tidak-ada", "stop").Ok;
 
-    bool ok = treeOk && sampleOk && suspendOk && endOk && guardOk && blobOk && svcOk;
+    bool ok = treeOk && sampleOk && pidReuseOk && suspendOk && prioOk && endOk && guardOk && blobOk && svcOk;
     Console.WriteLine(ok ? $"TASKMGR OK processes={rows.Count} startup={startup.Count} services={services.Count}"
-        : $"TASKMGR GAGAL tree={treeOk} sample={sampleOk} suspend={suspendOk} end={endOk} guard={guardOk} blob={blobOk} svc={svcOk}");
+        : $"TASKMGR GAGAL tree={treeOk} sample={sampleOk} pidReuse={pidReuseOk} suspend={suspendOk} prio={prioOk} end={endOk} guard={guardOk} blob={blobOk} svc={svcOk}");
     if (!ok) fail++;
 }
 

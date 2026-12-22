@@ -72,17 +72,24 @@ sealed class OverheatWindow : Window
     {
         try
         {
-            var mon = new SysMon();
+            using var mon = new SysMon();
             await Task.Run(mon.Sample);   // CPU and network are differences, so the first call only sets the baseline
             Task slow = Task.Run(mon.SampleSlowAsync);
-            for (int i = 1; !_done; i++)
+            try
             {
-                await Task.Delay(120);
-                await Task.Run(mon.Sample);
-                if (i % 7 == 0 && slow.IsCompleted) slow = Task.Run(mon.SampleTempsAsync);
-                if (_done) break;
-                _hud.Push(HudData.From(mon));
-                if (!move) _hud.InvalidateVisual();
+                for (int i = 1; !_done; i++)
+                {
+                    await Task.Delay(120);
+                    await Task.Run(mon.Sample);
+                    if (i % 7 == 0 && slow.IsCompleted) slow = Task.Run(mon.SampleTempsAsync);
+                    if (_done) break;
+                    _hud.Push(HudData.From(mon));
+                    if (!move) _hud.InvalidateVisual();
+                }
+            }
+            finally
+            {
+                try { await slow; } catch { }
             }
         }
         catch (Exception ex) { App.Log(ex); }
