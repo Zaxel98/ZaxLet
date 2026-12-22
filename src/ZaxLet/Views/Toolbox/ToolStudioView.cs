@@ -791,6 +791,7 @@ public sealed class ToolStudioView : Grid, IToolStudio
     static string DropTitle(ToolDef tool) => tool.Folders ? "Seret file atau folder ke sini" : tool.Filter?.Split('|')[0] switch
     {
         "Gambar" => "Seret gambar ke sini",
+        "Gambar atau PDF" => "Seret gambar atau PDF ke sini",
         "PDF" => "Seret PDF ke sini",
         "Video" => "Seret video ke sini",
         "Audio" => "Seret audio ke sini",

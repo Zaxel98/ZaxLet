@@ -57,6 +57,8 @@ public partial class IslandWindow
     void ApplyTheme()
     {
         if (!_open) Shape.Fill = ThemeFill();
+        for (int i = 0; i < _vizBars.Length; i++)
+            if (_vizBars[i] != null && _vizBars[i].Fill != UI.Accent) _vizBars[i].Fill = UI.Accent;
         if (Settings.Cur.Theme != "neon") { if (Shape.Stroke != null) Shape.Stroke = null; return; }
         var ms = MediaService.I;
         var c = ms.HasSession && ms.CoverColor is { } cc ? cc : ((SolidColorBrush)UI.Accent).Color;
@@ -254,6 +256,7 @@ public partial class IslandWindow
         _yield.Enable(s.YieldOn);
         bool slow = s.OsdOn || s.PrivacyOn || ShareServer.I.On;
         if (slow != _slowOn && _slowT != null) { _slowOn = slow; _slowT.Change(slow ? 4000 : Timeout.Infinite, slow ? 2000 : Timeout.Infinite); }
+        if (_isPrimary) NotifMirror.Sync(s.WinNotifMirror);
     }
 
     IntPtr _devNotify;
@@ -395,6 +398,7 @@ public partial class IslandWindow
             _netClosed = true;
             _netDebounceT?.Stop();
             _usbFallbackT?.Stop();
+            NotifMirror.Stop();
             if (_devNotify != IntPtr.Zero) { UnregisterDeviceNotification(_devNotify); _devNotify = IntPtr.Zero; }
             NetworkChange.NetworkAvailabilityChanged -= OnNetAvailChanged;
             NetworkChange.NetworkAddressChanged -= OnNetAddrChanged;

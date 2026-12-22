@@ -49,7 +49,7 @@ public static partial class ToolOps
     }
 
     static IEnumerable<string> Words(string line) =>
-        Regex.Matches(line, @"(?:\p{Lu}\p{M}*)+(?!\p{Ll})|(?:\p{Lu}\p{M}*)?(?:\p{Ll}\p{M}*)+|\p{N}+|(?:\p{Lo}\p{M}*)+").Select(m => m.Value.ToLower(Inv));
+        Regex.Matches(line, @"(?:\p{Lu}\p{M}*)+(?![\p{Ll}\p{M}])|(?:\p{Lu}\p{M}*)?(?:\p{Ll}\p{M}*)+|\p{N}+|(?:\p{Lo}\p{M}*)+").Select(m => m.Value.ToLower(Inv));
 
     static string Cap(string w) => w.Length == 0 ? w : char.ToUpper(w[0], Inv) + w[1..];
 

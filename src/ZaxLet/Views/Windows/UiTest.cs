@@ -13,8 +13,10 @@ namespace ZaxLet;
 /// UI test tool (<c>ZaxLet.exe --ui-test</c>): renders every Settings page and every guide step to PNG without showing any window,
 /// and logs any exceptions thrown while building pages. Output goes to %ZAXLET_UI_OUT% (or the data\ui folder).
 /// </summary>
-public static class UiTest
+public static partial class UiTest
 {
+    static partial void ExtraShots(Action<FrameworkElement, string, double, double> shot, System.Text.StringBuilder log, System.Collections.Generic.List<WorkerRow> workers);
+
     public static void Run()
     {
         var dir = Environment.GetEnvironmentVariable("ZAXLET_UI_OUT") is { Length: > 0 } d ? d : Path.Combine(Settings.Dir, "ui");
@@ -44,7 +46,7 @@ public static class UiTest
         foreach (var adv in new[] { false, true })
         {
             Settings.Cur.Advanced = adv;
-            foreach (var page in new[] { "general", "island", "music", "phone", "system", "calendar", "remind", "tools", "addons" })
+            foreach (var (page, _, _) in SettingsView.Pages)
             {
                 try
                 {
@@ -134,6 +136,7 @@ public static class UiTest
             var aiWork = UsageView.PreviewSingle(claude, (P(6, 12_400_000, 8.4), P(31, 61_200_000, 41.2), P(118, 240_000_000, 160.9)), workers);
             Shot(aiWork, "tab-ai-workers", 660, 262);
             log.AppendLine("ok tab ai-workers");
+            ExtraShots(Shot, log, workers);
         }
         catch (Exception ex) { log.AppendLine("GAGAL tab ai-big: " + ex); }
 

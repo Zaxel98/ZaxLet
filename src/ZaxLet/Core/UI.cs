@@ -12,7 +12,7 @@ using System.Windows.Media;
 namespace ZaxLet;
 
 /// <summary>Small control builders so tab views can be written in code without per-tab XAML.</summary>
-public static class UI
+public static partial class UI
 {
     public static Brush B(string hex)
     {
@@ -323,6 +323,7 @@ public abstract class TabView : Grid
     public abstract string Glyph { get; }
     public abstract string Label { get; }
     public virtual double H => 190;
+    public virtual double ExtraH => 0;   // how much taller than the other tabs this view wants the island right now
     public virtual bool CenterV => true;   // tab is forced to match other tabs' height; true = center content, false = stretch content
     public virtual void OnShow() { }
     public virtual void OnHide() { }

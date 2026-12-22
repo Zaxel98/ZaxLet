@@ -11,7 +11,7 @@ using System.Windows.Threading;
 
 namespace ZaxLet;
 
-public sealed class UsageView : TabView
+public sealed partial class UsageView : TabView
 {
     public override string Key => "usage";
     public override string Glyph => "";
@@ -24,6 +24,11 @@ public sealed class UsageView : TabView
     readonly Border _sep = new() { Width = 1, Background = UI.Track, Margin = new Thickness(0, 2, 0, 2) };
     readonly Grid _main = UI.Cols(-1, 1, -1);
     bool _more;   // page 2: all workers + 5-hour usage
+    bool _extraPage = false;   // set by an optional part (compiled only when present) that takes over page 2
+    partial void InitExtra();
+    partial void ShowExtra();
+    partial void HideExtra();
+    partial void RenderExtra();
     const int PageWorkers = 2;
     readonly DispatcherTimer _t = new() { Interval = TimeSpan.FromSeconds(60) };
     readonly DispatcherTimer _redraw = new() { Interval = TimeSpan.FromSeconds(20) };
@@ -42,6 +47,7 @@ public sealed class UsageView : TabView
         _page2.VerticalAlignment = VerticalAlignment.Center;
         Children.Add(_main);
         Children.Add(_page2);
+        InitExtra();
         _t.Tick += (_, _) => _ = Task.Run(() => UsageService.I.RefreshAsync());
         _redraw.Tick += (_, _) => Render();
         _workerT.Tick += (_, _) => _ = RefreshWorkersAsync();
@@ -54,6 +60,7 @@ public sealed class UsageView : TabView
         Settings.Applied -= OnSettingsApplied;
         Settings.Applied += OnSettingsApplied;
         _more = false;
+        ShowExtra();
         _ptSource = null;
         _t.Start(); _redraw.Start(); _workerT.Start();
         Render();
@@ -66,6 +73,7 @@ public sealed class UsageView : TabView
         UsageService.I.Changed -= OnChanged;
         Settings.Applied -= OnSettingsApplied;
         _t.Stop(); _redraw.Stop(); _workerT.Stop();
+        HideExtra();
     }
 
     void OnChanged() => Dispatcher.BeginInvoke(Render);
@@ -145,7 +153,7 @@ public sealed class UsageView : TabView
             var row = UI.Cols(-1, 0);
             row.Margin = new Thickness(0, 3, 0, 0);
             if (moreRunning > 0) row.Children.Add(UI.T("+" + moreRunning, 11, UI.Dim));
-            row.Children.Add(UI.Btn(UI.T("More", 10.5, UI.Dim), () => { _more = true; Render(); }, UI.Card, 8, new Thickness(8, 1, 8, 2)).At(0, 1));
+            if (!_extraPage) row.Children.Add(UI.Btn(UI.T("More", 10.5, UI.Dim), () => { _more = true; Render(); }, UI.Card, 8, new Thickness(8, 1, 8, 2)).At(0, 1));
             host.Children.Add(row);
         }
     }
@@ -163,10 +171,10 @@ public sealed class UsageView : TabView
         bool canSwitch = hasClaudePt && hasAgyPt;
         int pageMax = single ? (hasAnyPt ? 2 : 5) : ((slot1 == "antigravity" || slot2 == "antigravity") ? PageWorkers : 1);
 
-        if (_more && _workerRows.Count <= pageMax) _more = false;   // nothing left to hide
+        if (_more && !_extraPage && _workerRows.Count <= pageMax) _more = false;   // nothing left to hide
         _main.Visibility = _more ? Visibility.Collapsed : Visibility.Visible;
         _page2.Visibility = _more ? Visibility.Visible : Visibility.Collapsed;
-        if (_more) { BuildPage2(s); return; }
+        if (_more) { if (_extraPage) RenderExtra(); else BuildPage2(s); return; }
 
         if (single)
         {

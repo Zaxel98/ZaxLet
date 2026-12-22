@@ -77,6 +77,7 @@ public sealed class Settings
     public int IdleGap { get; set; } = 14;                      // fixed gap between idle components (px)
     public bool IdleSpeed { get; set; }
     public bool IdleWave { get; set; } = true;
+    public bool PillAudioViz { get; set; } = true;
     public bool IdleLyrics { get; set; } = true;
 
     // music
@@ -92,6 +93,7 @@ public sealed class Settings
     public bool Gestures { get; set; } = true;                 // scroll on island = volume, double-click = play/pause, horizontal swipe = switch tab
     public bool OsdOn { get; set; } = true;                    // island popups: volume, brightness, Caps Lock, Bluetooth, microphone
     public bool PrivacyOn { get; set; }                       // show apps using microphone/camera
+    public bool WinNotifMirror { get; set; }                  // mirror Windows toast notifications to island (off by default for privacy)
     public bool DownloadAlert { get; set; } = true;            // download completed
     public bool YieldOn { get; set; }                          // island moves aside when covering another app's buttons
     public bool ClipboardOn { get; set; } = true;              // clipboard history (in-memory only)

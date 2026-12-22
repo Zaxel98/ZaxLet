@@ -43,6 +43,7 @@
     <Compile Include="..\..\src\ZaxLet\Services\Life\WeatherParse.cs" Link="WeatherParse.cs" />
     <Compile Include="..\..\src\ZaxLet\Services\Life\LocationParse.cs" Link="LocationParse.cs" />
     <Compile Include="..\..\src\ZaxLet\Core\L.cs" Link="L.cs" />
+    <Compile Include="..\..\src\ZaxLet\Core\Presets.cs" Link="Presets.cs" />
     <Compile Include="..\..\src\ZaxLet\Core\Strings.cs" Link="Strings.cs" />
     <Compile Include="..\..\src\ZaxLet\Services\Media\PinyinPack.cs" Link="PinyinPack.cs" />
     <Compile Include="..\..\src\ZaxLet\Core\AiSlots.cs" Link="AiSlots.cs" />
@@ -71,6 +72,9 @@
     <Compile Include="..\..\src\ZaxLet\Services\System\ProcDetail.cs" Link="ProcDetail.cs" />
     <Compile Include="..\..\src\ZaxLet\Services\System\NetTable.cs" Link="NetTable.cs" />
     <Compile Include="..\..\src\ZaxLet\Services\System\SysInfo.cs" Link="SysInfo.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\System\MonitorBrightness.cs" Link="MonitorBrightness.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\Media\AudioViz.cs" Link="AudioViz.cs" />
+    <Compile Include="..\..\src\ZaxLet\Services\System\NotifMirror.cs" Link="NotifMirror.cs" />
   </ItemGroup>
 
 </Project>

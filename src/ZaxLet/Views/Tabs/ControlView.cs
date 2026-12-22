@@ -60,9 +60,34 @@ public sealed class ControlView : TabView
         }
     }
 
+    sealed class BrightRowUI
+    {
+        public MonitorBrightness.Entry Entry;
+        public Bar Bar;
+        public TextBlock Pct;
+        public int LastReadPct;
+        public int CurrentPct;
+        public bool HasPendingWrite;
+        public bool IsContrast;
+        public DateTime LastWriteUtc = DateTime.MinValue;
+        public CancellationTokenSource DebounceCts;
+        public int Value => IsContrast ? Entry.Contrast : Entry.Percent;
+
+        public void SetVisual(int pct)
+        {
+            CurrentPct = Math.Clamp(pct, 0, 100);
+            Bar.Set(CurrentPct / 100.0);
+            Pct.Text = CurrentPct + "%";
+        }
+    }
+
     readonly StackPanel _devices = new();
     readonly TextBlock _devErr = UI.T("", 11, UI.Bad);
     readonly StackPanel _list = new();
+    readonly StackPanel _brightnessSection = new();
+    readonly TextBlock _brightEmpty = UI.T("Membaca layar...", 11.5, UI.Dim);
+    readonly Grid _brightPanel = new() { Visibility = Visibility.Collapsed };
+    readonly StackPanel _brightnessList = new();
     readonly Grid _audioPanel = new();
     readonly Grid _netPanel = new() { Visibility = Visibility.Collapsed };
     readonly StackPanel _netInfo = new();
@@ -70,16 +95,19 @@ public sealed class ControlView : TabView
     readonly TextBlock _netStatus = UI.T("", 11, UI.Dim);
     readonly Dictionary<string, (bool Ok, int LatencyMs)> _probeCache = new();
     readonly Dictionary<string, TextBlock> _probeLabels = new();
-    Border _tabAudio, _tabNet;
+    Border _tabAudio, _tabNet, _tabBright;
     string _mode = "audio";
     readonly DispatcherTimer _t = new() { Interval = TimeSpan.FromMilliseconds(1500) };
     readonly List<RowUI> _rowUIs = new();
+    readonly List<BrightRowUI> _brightRows = new();
     List<AudioOutput.Device> _lastDevs;
     List<AppMixer.Row> _lastRows;
     NetDns.NetState _lastNetState;
     AppMixer.DragHandle _dragHandle;
     CancellationTokenSource _probeCts;
     DateTime _lastProbeUtc = DateTime.MinValue;
+    DateTime _lastBrightReadUtc = DateTime.MinValue;
+    bool _brightReading;
     bool _drag;
     bool _visible;
     bool _netApplying;
@@ -97,10 +125,19 @@ public sealed class ControlView : TabView
         left.Children.Add(_devErr.At(1));
         left.Children.Add(UI.Fade(devScroll).At(2));
 
-        var right = UI.Rows(0, 0, -1);
-        right.Children.Add(UI.T("Volume aplikasi", 13, null, true));
-        right.Children.Add(UI.T("Mengikuti perangkat keluaran utama", 11, UI.Dim).At(1));
-        right.Children.Add(UI.Fade(UI.Scroll(_list, new Thickness(0, 6, 0, 0))).At(2));
+        _brightEmpty.TextWrapping = TextWrapping.Wrap;
+        _brightnessSection.Children.Add(_brightEmpty);
+        _brightnessSection.Children.Add(_brightnessList);
+        _brightPanel.Children.Add(UI.Fade(UI.Scroll(_brightnessSection, new Thickness(0, 0, 0, 0))));
+
+        var rightContent = new StackPanel();
+        rightContent.Children.Add(UI.T("Volume aplikasi", 13, null, true));
+        rightContent.Children.Add(UI.T("Mengikuti perangkat keluaran utama", 11, UI.Dim));
+        _list.Margin = new Thickness(0, 6, 0, 0);
+        rightContent.Children.Add(_list);
+
+        var right = UI.Rows(-1);
+        right.Children.Add(UI.Fade(UI.Scroll(rightContent, new Thickness(0, 0, 0, 0))));
 
         _audioPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _audioPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
@@ -126,18 +163,31 @@ public sealed class ControlView : TabView
         _tabAudio = UI.Btn(UI.T("Audio", 12, UI.Fg, true), () => SetMode("audio"), UI.CardOn, 10, new Thickness(10, 4, 10, 4));
         _tabNet = UI.Btn(UI.T("Jaringan & DNS", 12, UI.Dim, true), () => SetMode("net"), UI.Card, 10, new Thickness(10, 4, 10, 4));
         _tabNet.Margin = new Thickness(6, 0, 0, 0);
+        _tabBright = UI.Btn(UI.T("Kecerahan", 12, UI.Dim, true), () => SetMode("bright"), UI.Card, 10, new Thickness(10, 4, 10, 4));
+        _tabBright.Margin = new Thickness(6, 0, 0, 0);
         bar.Children.Add(_tabAudio);
+        bar.Children.Add(_tabBright);
         bar.Children.Add(_tabNet);
 
         var root = UI.Rows(0, -1);
         root.Children.Add(bar);
         root.Children.Add(_audioPanel.At(1));
+        root.Children.Add(_brightPanel.At(1));
         root.Children.Add(_netPanel.At(1));
         Children.Add(root);
         _t.Tick += (_, _) =>
         {
             if (_drag) return;
-            if (_mode == "audio") { RenderDevices(); Render(); }
+            if (_mode == "audio")
+            {
+                RenderDevices();
+                Render();
+            }
+            else if (_mode == "bright")
+            {
+                if ((DateTime.UtcNow - _lastBrightReadUtc).TotalSeconds >= 6)
+                    TriggerBrightnessRead();
+            }
             else { RenderNet(); StartProbeIfNeeded(false); }
         };   // periodic refresh: devices or apps appear/disappear, volume/default changed from elsewhere
     }
@@ -145,15 +195,18 @@ public sealed class ControlView : TabView
     void SetMode(string m)
     {
         _mode = m;
-        bool net = m == "net";
-        _audioPanel.Visibility = net ? Visibility.Collapsed : Visibility.Visible;
-        _netPanel.Visibility = net ? Visibility.Visible : Visibility.Collapsed;
-        _tabAudio.Background = net ? UI.Card : UI.CardOn;
-        _tabNet.Background = net ? UI.CardOn : UI.Card;
-        ((TextBlock)_tabAudio.Child).Foreground = net ? UI.Dim : UI.Fg;
-        ((TextBlock)_tabNet.Child).Foreground = net ? UI.Fg : UI.Dim;
-        if (net) { RenderNet(force: true); StartProbeIfNeeded(true); }
-        else { CancelProbe(); RenderDevices(); Render(); }
+        _audioPanel.Visibility = m == "audio" ? Visibility.Visible : Visibility.Collapsed;
+        _brightPanel.Visibility = m == "bright" ? Visibility.Visible : Visibility.Collapsed;
+        _netPanel.Visibility = m == "net" ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var (tab, key) in new[] { (_tabAudio, "audio"), (_tabBright, "bright"), (_tabNet, "net") })
+        {
+            tab.Background = m == key ? UI.CardOn : UI.Card;
+            ((TextBlock)tab.Child).Foreground = m == key ? UI.Fg : UI.Dim;
+        }
+        if (m != "net") CancelProbe();
+        if (m == "net") { RenderNet(force: true); StartProbeIfNeeded(true); }
+        else if (m == "bright") TriggerBrightnessRead();
+        else { RenderDevices(); Render(); }
     }
 
     void RenderNet(bool force = false)
@@ -398,6 +451,7 @@ public sealed class ControlView : TabView
             RenderNet(force: true);
             StartProbeIfNeeded(true);
         }
+        else if (_mode == "bright") TriggerBrightnessRead();
         else
         {
             RenderDevices();
@@ -608,5 +662,195 @@ public sealed class ControlView : TabView
             row.Children.Add(pct.At(0, 3));
             _list.Children.Add(row);
         }
+    }
+
+    void TriggerBrightnessRead()
+    {
+        if (!_visible || _brightReading || _drag) return;
+        _brightReading = true;
+        var readStartedUtc = DateTime.UtcNow;
+        _ = Task.Run(() => MonitorBrightness.ReadAll()).ContinueWith(t =>
+        {
+            var entries = t.IsCompletedSuccessfully ? t.Result : null;
+            _ = Dispatcher.BeginInvoke(() =>
+            {
+                _brightReading = false;
+                _lastBrightReadUtc = DateTime.UtcNow;
+                if (entries != null && _visible && !_drag)
+                    ApplyBrightnessEntries(entries, readStartedUtc);
+            });
+        });
+    }
+
+    void ApplyBrightnessEntries(List<MonitorBrightness.Entry> entries, DateTime readStartedUtc)
+    {
+        if (entries.Count == 0)
+        {
+            foreach (var r in _brightRows) { r.DebounceCts?.Cancel(); r.DebounceCts?.Dispose(); }
+            _brightRows.Clear();
+            _brightnessList.Children.Clear();
+            _brightEmpty.Text = L.T("Tidak ada layar yang bisa diatur kecerahannya.");
+            _brightEmpty.Visibility = Visibility.Visible;
+            return;
+        }
+
+        var specs = new List<(MonitorBrightness.Entry E, bool C, string Name)>();
+        int extIdx = 1;
+        foreach (var e in entries)
+        {
+            string name = e.IsInternal
+                ? L.T("Layar laptop")
+                : (!string.IsNullOrEmpty(e.Name) ? e.Name : L.F("Monitor {0}", extIdx));
+            if (!e.IsInternal) extIdx++;
+            specs.Add((e, false, name));
+            if (e.Contrast >= 0) specs.Add((e, true, name));
+        }
+
+        if (_brightRows.Count == specs.Count)
+        {
+            bool same = true;
+            for (int i = 0; i < specs.Count; i++)
+            {
+                if (_brightRows[i].Entry.Id != specs[i].E.Id || _brightRows[i].Entry.Name != specs[i].E.Name || _brightRows[i].IsContrast != specs[i].C)
+                {
+                    same = false;
+                    break;
+                }
+            }
+            if (same)
+            {
+                var now = DateTime.UtcNow;
+                for (int i = 0; i < specs.Count; i++)
+                {
+                    var r = _brightRows[i];
+                    r.Entry = specs[i].E;
+                    r.LastReadPct = r.Value;
+                    // Ignore stale reads that started before or shortly after a user write
+                    if (!r.HasPendingWrite && readStartedUtc >= r.LastWriteUtc && (now - r.LastWriteUtc).TotalMilliseconds >= 1500)
+                        r.SetVisual(r.Value);
+                }
+                return;
+            }
+        }
+
+        foreach (var r in _brightRows) { r.DebounceCts?.Cancel(); r.DebounceCts?.Dispose(); }
+        _brightRows.Clear();
+        _brightnessList.Children.Clear();
+        _brightEmpty.Visibility = Visibility.Collapsed;
+
+        foreach (var (entry, isContrast, displayName) in specs)
+        {
+            var row = UI.Cols(130, -1, 40);
+            row.Margin = new Thickness(0, 3, 0, 3);
+            var lbl = UI.T(isContrast ? L.T("Kontras") : displayName, 12.5, isContrast ? UI.Dim : null);
+            if (isContrast) lbl.Margin = new Thickness(14, 0, 0, 0);
+            lbl.TextTrimming = TextTrimming.CharacterEllipsis;
+            lbl.ToolTip = displayName;
+            row.Children.Add(lbl.At(0, 0));
+
+            var bar = new Bar(4) { Margin = new Thickness(0, 8, 0, 8) };
+            var pct = UI.T("", 12, UI.Dim);
+            pct.TextAlignment = TextAlignment.Right;
+
+            var rui = new BrightRowUI { Entry = entry, IsContrast = isContrast, Bar = bar, Pct = pct };
+            rui.LastReadPct = rui.Value;
+            rui.SetVisual(rui.Value);
+            _brightRows.Add(rui);
+
+            var hit = new VolumeSlider
+            {
+                Background = Brushes.Transparent,
+                Cursor = Cursors.Hand,
+                Margin = new Thickness(4, 0, 8, 0),
+                Focusable = true,
+                FocusVisualStyle = FocusRing
+            };
+            AutomationProperties.SetName(hit, isContrast ? L.T("Kontras") + " " + displayName : displayName);
+            hit.Children.Add(bar);
+
+            void FromMouse(MouseEventArgs e)
+            {
+                if (bar.ActualWidth <= 0) return;
+                int next = (int)Math.Round(Math.Clamp(e.GetPosition(bar).X / bar.ActualWidth, 0, 1) * 100);
+                ScheduleBrightnessWrite(rui, next);
+            }
+
+            hit.MouseLeftButtonDown += (_, e) =>
+            {
+                _drag = true;
+                hit.Focus();
+                hit.CaptureMouse();
+                FromMouse(e);
+            };
+            hit.MouseMove += (_, e) => { if (hit.IsMouseCaptured) FromMouse(e); };
+            hit.MouseLeftButtonUp += (_, e) =>
+            {
+                if (hit.IsMouseCaptured) { FromMouse(e); hit.ReleaseMouseCapture(); }
+                _drag = false;
+            };
+            hit.LostMouseCapture += (_, _) => _drag = false;
+            hit.KeyDown += (_, e) =>
+            {
+                if (e.Key is not (System.Windows.Input.Key.Left or System.Windows.Input.Key.Right)) return;
+                int next = Math.Clamp(rui.CurrentPct + (e.Key == System.Windows.Input.Key.Right ? 5 : -5), 0, 100);
+                ScheduleBrightnessWrite(rui, next);
+                e.Handled = true;
+            };
+
+            row.Children.Add(hit.At(0, 1));
+            row.Children.Add(pct.At(0, 2));
+            _brightnessList.Children.Add(row);
+        }
+    }
+
+    void ScheduleBrightnessWrite(BrightRowUI rui, int targetPct)
+    {
+        targetPct = Math.Clamp(targetPct, 0, 100);
+        rui.SetVisual(targetPct);
+        rui.HasPendingWrite = true;
+        rui.LastWriteUtc = DateTime.UtcNow;
+
+        rui.DebounceCts?.Cancel();
+        rui.DebounceCts?.Dispose();
+        var cts = rui.DebounceCts = new CancellationTokenSource();
+        var ct = cts.Token;
+        var entry = rui.Entry;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(150, ct).ConfigureAwait(false);
+                if (ct.IsCancellationRequested) return;
+                Exception err;
+                bool ok = rui.IsContrast ? MonitorBrightness.SetContrast(entry, targetPct, out err) : MonitorBrightness.Set(entry, targetPct, out err);
+                _ = Dispatcher.BeginInvoke(() =>
+                {
+                    if (ct.IsCancellationRequested) return;
+                    rui.HasPendingWrite = false;
+                    rui.LastWriteUtc = DateTime.UtcNow;
+                    if (ok)
+                    {
+                        rui.LastReadPct = targetPct;
+                    }
+                    else
+                    {
+                        if (err != null) App.Log(err);
+                        rui.SetVisual(rui.LastReadPct);
+                    }
+                });
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                _ = Dispatcher.BeginInvoke(() =>
+                {
+                    if (ct.IsCancellationRequested) return;
+                    App.Log(ex);
+                    rui.HasPendingWrite = false;
+                    rui.SetVisual(rui.LastReadPct);
+                });
+            }
+        });
     }
 }

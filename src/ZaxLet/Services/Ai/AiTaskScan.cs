@@ -13,7 +13,7 @@ public sealed record WorkerRow(WorkerInfo Info, string State);
 /// <summary>
 /// Local file scanner for Hydrogen worker status (~/.config/ponytail/workers/*.json).
 /// </summary>
-public static class AiTaskScan
+public static partial class AiTaskScan
 {
     /// <summary>Scans the worker JSON folder, filters for active or finished <= 1 hour ago, and sorts them.</summary>
     public static List<WorkerRow> Workers(string dir, DateTimeOffset now, Func<int, bool> pidAlive)

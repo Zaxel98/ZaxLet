@@ -105,8 +105,8 @@ public static class ToolCatalog
     }
 
     /// <summary>Whether a file tool takes this file or folder.</summary>
-    public static bool Fits(ToolDef tool, string path) => Directory.Exists(path) ? tool.Folders
-        : tool.Filter.Split('|')[1].Split(';').Any(x => x == "*.*" || path.EndsWith(x.TrimStart('*'), StringComparison.OrdinalIgnoreCase));
+    public static bool Fits(ToolDef tool, string path) => tool != null && (Directory.Exists(path) ? tool.Folders
+        : tool.Filter != null && tool.Filter.Split('|')[1].Split(';').Any(x => x == "*.*" || path.EndsWith(x.TrimStart('*'), StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>Tools that accept all of these paths, the ones made for the file type first.</summary>
     public static List<ToolDef> For(string[] paths) => All.Where(t => t.Id switch
@@ -138,7 +138,8 @@ public static class ToolCatalog
     {
         ["img-studio"] = new()
         {
-            Go("Gambar", "compress", "Kompres & ubah ukuran", "Gambar atau PDF ke ukuran file target", Compress),
+            new() { Cat = "Gambar", Id = "compress", Name = "Kompres & ubah ukuran", Hint = "Gambar atau PDF ke ukuran file target",
+                Filter = "Gambar atau PDF|*.jpg;*.jpeg;*.png;*.webp;*.bmp;*.pdf", Launch = Compress },
             F("Gambar", "img-convert", "Ubah format", "JPG, PNG, WebP masuk; PNG, JPG, BMP, TIFF keluar", Images, true,
                 i => Wrote(ToolFiles.ConvertImages(i.Files, i.Opts[0])), "Format hasil", "PNG|JPG|BMP|TIFF"),
             F("Gambar", "img-crop", "Potong ke rasio", "Potong dari tengah ke 1:1, 16:9, dan lainnya", Images, true,
@@ -226,7 +227,7 @@ public static class ToolCatalog
                 i => new ToolResult(ToolFiles.Rename(i.Files, i.Opts[0], i.Opts[1], i.Opts[2], i.Opts[3] == "Terapkan")),
                 "Cari di nama", "", "Ganti dengan", "", "Awalan", "", "Mode", "Pratinjau|Terapkan"),
             F("File", "file-info", "Info file", "Ukuran dan tanggal", Any, true, i => new ToolResult(ToolFiles.FileInfoText(i.Files))),
-            Go("File", "duplicates", "Cari duplikat", "File kembar dalam satu folder", Duplicates),
+            new() { Cat = "File", Id = "duplicates", Name = "Cari duplikat", Hint = "File kembar dalam satu folder", Folders = true, Launch = Duplicates },
             Go("File", "disk-analyzer", "Analisis ruang disk", "Lihat folder dan file terbesar untuk dibersihkan", DiskSpace),
             Go("File", "port-lock", "Port & kunci file", "Cek proses pengunci file atau port TCP aktif", () => PortLockWindow.Show()),
         },

@@ -38,7 +38,10 @@ if (!lrcOk) fail++;
 // Self-check free-form duration text
 bool D(string t, double bare, double want) => DurText.Parse(t, bare, out var s) && Math.Abs(s - want) < 1e-6;
 bool durOk = D("10m", 1, 600) && D("1.5 jam", 1, 5400) && D("1j30m", 1, 5400) && D("30", 1, 30) && D("25", 60, 1500) && D("500ms", 1, 0.5)
-             && D("1,5 mnt", 1, 90) && !DurText.Parse("abc", 1, out _) && DurText.Fmt(5400) == "1 jam 30 mnt" && DurText.Fmt(90) == "1 mnt 30 dtk";
+             && D("1,5 mnt", 1, 90) && !DurText.Parse("abc", 1, out _) && DurText.Fmt(5400) == "1 jam 30 mnt" && DurText.Fmt(90) == "1 mnt 30 dtk"
+             // rounding must carry into the next unit, never "60 dtk" or "60 mnt"
+             && DurText.Fmt(0.9999) == "1 dtk" && DurText.Fmt(59.9) == "59.9 dtk" && DurText.Fmt(59.96) == "1 mnt" && DurText.Fmt(119.6) == "2 mnt"
+             && DurText.Fmt(3599.6) == "1 jam" && DurText.Fmt(7199) == "2 jam";
 Console.WriteLine(durOk ? "DUR OK" : "DUR GAGAL");
 if (!durOk) fail++;
 
@@ -201,7 +204,9 @@ Directory.Delete(dlDir, true);
 
 // Self-check language: English translates existing keys, unknown keys stay Indonesian, duration format and units change accordingly
 L.Init("en");
-bool langOk = L.T("Kirim") == "Send" && L.T("teks yang tidak ada") == "teks yang tidak ada" && L.F("Shelf · {0} file", 3) == "Shelf · 3 files" && DurText.Fmt(5400) == "1 h 30 min";
+bool langOk = L.T("Kirim") == "Send" && L.T("teks yang tidak ada") == "teks yang tidak ada" && L.F("Shelf · {0} file", 3) == "Shelf · 3 files" && DurText.Fmt(5400) == "1 h 30 min"
+    && L.T("Seret gambar atau PDF ke sini") == "Drop an image or PDF here"
+    && L.T("Tidak dipakai selama visualizer audio menyala") == "Not used while the audio visualizer is on" && L.F("+{0} lagi", 2) == "+2 more";
 L.Init("id");
 langOk = langOk && L.T("Kirim") == "Kirim" && DurText.Fmt(5400) == "1 jam 30 mnt";
 Console.WriteLine(langOk ? "LANG OK" : "LANG GAGAL");
@@ -651,6 +656,10 @@ if (!miscOk) fail++;
     var cases = new (string Name, bool Ok)[]
     {
         ("case", ToolOps.ChangeCase("hello World_XMLParser 2", "snake") == "hello_world_xml_parser_2" && ToolOps.ChangeCase("make me Camel", "camel") == "makeMeCamel" && ToolOps.ChangeCase("don't STOP", "Title") == "Don't Stop"),
+        // decomposed accents (letter + separate combining mark) stay with their letter; written as escapes
+        // because this project runs with invariant globalization, where Normalize() does nothing
+        ("case-nfd", new[] { ("snake", "e\u0301cole_e\u0301te\u0301"), ("kebab", "e\u0301cole-e\u0301te\u0301"), ("camel", "e\u0301coleE\u0301te\u0301"), ("Pascal", "E\u0301coleE\u0301te\u0301") }
+            .All(c => ToolOps.ChangeCase("E\u0301cole E\u0301te\u0301", c.Item1) == c.Item2)),
         ("slug", ToolOps.Slug("  Judul Skripsi: Bab 1!  ") == "judul-skripsi-bab-1"),
         ("diff", N(ToolOps.Diff("a\nb\nc", "a\nc\nd")) == "  a\n- b\n  c\n+ d"),
         ("lines", N(ToolOps.UniqueLines("b\na\nb")) == "b\na" && N(ToolOps.SortLines("b\nA\nc", true)) == "c\nb\nA"),
@@ -1196,4 +1205,146 @@ if (!miscOk) fail++;
     if (!ok) fail++;
 }
 
+// Self-check MonitorBrightness pure mapping and display name cleaning
+{
+    bool pctOk = MonitorBrightness.ToPercent(0, 0, 100) == 0
+        && MonitorBrightness.ToPercent(50, 0, 100) == 50
+        && MonitorBrightness.ToPercent(100, 0, 100) == 100
+        && MonitorBrightness.ToPercent(20, 20, 80) == 0
+        && MonitorBrightness.ToPercent(50, 20, 80) == 50
+        && MonitorBrightness.ToPercent(80, 20, 80) == 100
+        && MonitorBrightness.ToPercent(10, 20, 80) == 0
+        && MonitorBrightness.ToPercent(99, 20, 80) == 100
+        && MonitorBrightness.ToPercent(5, 10, 10) == 0;
+    bool fromOk = MonitorBrightness.FromPercent(0, 20, 80) == 20
+        && MonitorBrightness.FromPercent(50, 20, 80) == 50
+        && MonitorBrightness.FromPercent(100, 20, 80) == 80
+        && MonitorBrightness.FromPercent(-5, 20, 80) == 20
+        && MonitorBrightness.FromPercent(120, 20, 80) == 80
+        && MonitorBrightness.FromPercent(50, 10, 10) == 10;
+    bool nameOk = MonitorBrightness.CleanDisplayName("Generic PnP Monitor") == null
+        && MonitorBrightness.CleanDisplayName("  ") == null
+        && MonitorBrightness.CleanDisplayName(null) == null
+        && MonitorBrightness.CleanDisplayName(" DELL U2720Q ") == "DELL U2720Q";
+    var noCon = new MonitorBrightness.Entry("ddc:x", "", false, "x", 0, 50, 0, 100);
+    bool conOk = noCon.Contrast == -1 && !MonitorBrightness.SetContrast(noCon, 50, out _);
+    bool ok = pctOk && fromOk && nameOk && conOk;
+    Console.WriteLine(ok ? "BRIGHTNESS OK" : $"BRIGHTNESS GAGAL pct={pctOk} from={fromOk} name={nameOk} con={conOk}");
+    if (!ok) fail++;
+}
+
+
+// Self-check Windows toast notification mirror pure logic
+{
+    var fmt1 = NotifMirror.FormatAlert("WhatsApp", new[] { "Budi", "Halo apa kabar\nBaris ketiga", "Baris keempat" });
+    var fmt2 = NotifMirror.FormatAlert("Slack", new[] { "", "  Pesan satu  " });
+    var fmtSelf = NotifMirror.FormatAlert("ZaxLet", new[] { "Peringatan", "Isi" });
+    var fmtSelfCase = NotifMirror.FormatAlert(" zaxlet ", new[] { "Tes" });
+    var fmtEmpty = NotifMirror.FormatAlert("App", new[] { "", "   \n  " });
+    bool fmtOk = fmt1 == "WhatsApp: Budi · Halo apa kabar"
+        && fmt2 == "Slack: Pesan satu"
+        && fmtSelf == null && fmtSelfCase == null && fmtEmpty == null;
+
+    var seen = new System.Collections.Generic.HashSet<uint>();
+    var order = new System.Collections.Generic.Queue<uint>();
+    bool init = false;
+    var first = NotifMirror.SelectNew(new uint[] { 10, 20 }, x => x, seen, order, ref init, maxRemembered: 3);
+    var second = NotifMirror.SelectNew(new uint[] { 10, 20, 30 }, x => x, seen, order, ref init, maxRemembered: 3);
+    var third = NotifMirror.SelectNew(new uint[] { 30 }, x => x, seen, order, ref init, maxRemembered: 3);
+    var fourth = NotifMirror.SelectNew(new uint[] { 20, 30 }, x => x, seen, order, ref init, maxRemembered: 3);
+    var fifth = NotifMirror.SelectNew(new uint[] { 40, 50 }, x => x, seen, order, ref init, maxRemembered: 3);
+    var sixth = NotifMirror.SelectNew(new uint[] { 10 }, x => x, seen, order, ref init, maxRemembered: 3);
+    bool notifIdOk = init && first.Count == 0
+        && second.SequenceEqual(new uint[] { 30 })
+        && third.Count == 0
+        && fourth.Count == 0
+        && fifth.SequenceEqual(new uint[] { 40, 50 })
+        && seen.Count == 3
+        && sixth.SequenceEqual(new uint[] { 10 });
+
+    bool delayOk = NotifMirror.NextDelayMs(0) == 1500
+        && NotifMirror.NextDelayMs(2) == 1500
+        && NotifMirror.NextDelayMs(3) == 3000
+        && NotifMirror.NextDelayMs(4) == 6000
+        && NotifMirror.NextDelayMs(10) == 30000;
+
+    // a burst is shown one at a time (a wait after every message), at most three, the rest counted on the last
+    System.Collections.Generic.List<string> Turns(params string[] msgs)
+    {
+        var seq = new System.Collections.Generic.List<string>();
+        NotifMirror.ShowInTurn(msgs, seq.Add, () => { seq.Add("wait"); return System.Threading.Tasks.Task.CompletedTask; }).GetAwaiter().GetResult();
+        return seq;
+    }
+    bool turnOk = Turns("a", "b").SequenceEqual(new[] { "a", "wait", "b", "wait" })
+        && Turns("a", "b", "c", "d", "e").SequenceEqual(new[] { "a", "wait", "b", "wait", "c · +2 lagi", "wait" })
+        && Turns().Count == 0;
+
+    // a lasting failure (access revoked) is logged once, not on every poll
+    bool logOk = NotifMirror.ShouldLog(1) && !NotifMirror.ShouldLog(2) && !NotifMirror.ShouldLog(100);
+
+    bool ok = fmtOk && notifIdOk && delayOk && turnOk && logOk;
+    Console.WriteLine(ok ? "NOTIFMIRROR OK" : $"NOTIFMIRROR GAGAL fmt={fmtOk} id={notifIdOk} delay={delayOk} turn={turnOk} log={logOk}");
+    if (!ok) fail++;
+}
+
+// Self-check AudioViz: 1 kHz sine peaks in middle band; zero frame returns all 0; smoothing rises fast and falls slower
+{
+    var zero = AudioViz.BandLevels(new float[1024], 48000);
+    bool zeroOk = zero.Length == AudioViz.Bands && zero.All(v => v == 0f);
+
+    var sine1k = new float[1024];
+    for (int i = 0; i < sine1k.Length; i++) sine1k[i] = (float)Math.Sin(2 * Math.PI * 1000 * i / 48000);
+    var bands = AudioViz.BandLevels(sine1k, 48000);
+    int midIdx = 3; // 750-1600 Hz
+    bool peakOk = bands.Length == AudioViz.Bands && bands[midIdx] > 0.5f && bands.Where((_, i) => i != midIdx).All(v => bands[midIdx] > v);
+
+    var sm = new float[AudioViz.Bands];
+    AudioViz.Smooth(sm, bands);
+    float afterRise = sm[midIdx];
+    AudioViz.Smooth(sm, zero);
+    float afterFall = sm[midIdx];
+    bool smoothOk = afterRise > 0.4f && afterFall > 0.2f && afterFall < afterRise;
+
+    bool vizOk = zeroOk && peakOk && smoothOk;
+    Console.WriteLine(vizOk ? "AUDIOVIZ OK" : $"AUDIOVIZ GAGAL zero={zeroOk} peak={peakOk} smooth={smoothOk}");
+    if (!vizOk) fail++;
+}
+
+// Self-check background mask cleanup: weak values cleared, near-solid made solid, detached specks under 5% of the subject dropped
+{
+    var mask = new float[100 * 100];
+    void Block(int x0, int y0, int size, float v) { for (int y = y0; y < y0 + size; y++) for (int x = x0; x < x0 + size; x++) mask[y * 100 + x] = v; }
+    Block(0, 0, 40, 0.95f);    // subject, 1600 px
+    Block(60, 0, 10, 0.95f);   // separate object of 100 px (6%): kept
+    Block(60, 60, 5, 0.95f);   // speck of 25 px: dropped
+    Block(0, 60, 10, 0.1f);    // faint haze: cleared
+    Block(20, 20, 1, 0.5f);    // mid value inside the subject: stays in between
+    BgRemove.RefineMask(mask, 100, 100);
+    bool maskOk = mask[0] == 1f && mask[60] == 1f && mask[60 * 100 + 60] == 0f && mask[60 * 100] == 0f && Math.Abs(mask[20 * 100 + 20] - 0.5f) < 0.001f;
+    Console.WriteLine(maskOk ? "REFINEMASK OK" : "REFINEMASK GAGAL");
+    if (!maskOk) fail++;
+}
+
+// Self-check notification presets: Quiet also turns off the pill visualizer
+{
+    var ps = new Settings { PillAudioViz = true };
+    Presets.Apply(ps, "tenang");
+    bool quietOk = !ps.PillAudioViz && Presets.Detect(ps) == "tenang";
+    Presets.Apply(ps, "seimbang");
+    bool balancedOk = ps.PillAudioViz && Presets.Detect(ps) == "seimbang";
+    ps.PillAudioViz = false;
+    bool customOk = Presets.Detect(ps) == "custom";
+    bool presetOk = quietOk && balancedOk && customOk;
+    Console.WriteLine(presetOk ? "PRESETS OK" : $"PRESETS GAGAL quiet={quietOk} balanced={balancedOk} custom={customOk}");
+    if (!presetOk) fail++;
+}
+
+fail += DevTests.Run();   // checks of optional parts, compiled only when present
+
 return fail;
+
+static partial class DevTests
+{
+    public static int Run() { int fail = 0; Extra(ref fail); return fail; }
+    static partial void Extra(ref int fail);
+}

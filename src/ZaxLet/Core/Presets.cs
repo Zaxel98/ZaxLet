@@ -20,10 +20,11 @@ public static class Presets
         s.IdleUsage = !quiet;
         s.IdleSpeed = full;
         s.IdleWave = !quiet;
+        s.PillAudioViz = !quiet;
         s.IdleLyrics = !quiet;
     }
 
-    static string Key(Settings s) => string.Concat(new[] { s.OsdOn, s.DownloadAlert, s.PrivacyOn, s.NotifNewDefault, s.NotifOngoing, s.IdleUsage, s.IdleSpeed, s.IdleWave, s.IdleLyrics }.Select(b => b ? '1' : '0'));
+    static string Key(Settings s) => string.Concat(new[] { s.OsdOn, s.DownloadAlert, s.PrivacyOn, s.NotifNewDefault, s.NotifOngoing, s.IdleUsage, s.IdleSpeed, s.IdleWave, s.PillAudioViz, s.IdleLyrics }.Select(b => b ? '1' : '0'));
 
     /// <summary>"tenang", "seimbang", "lengkap", or "custom" if the toggles do not match any of them.</summary>
     public static string Detect(Settings s)

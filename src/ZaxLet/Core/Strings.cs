@@ -127,6 +127,9 @@ public static class Strings
         ["Gaya usage AI"] = "AI usage style", ["Cincin + %"] = "Ring + %", ["Cincin"] = "Ring", ["Persen"] = "Percent", ["Bar + %"] = "Bar + %", ["Penyedia usage"] = "Usage providers",
         ["Jendela kuota"] = "Quota window", ["5 jam"] = "5 hours", ["Mingguan"] = "Weekly", ["Kecepatan internet"] = "Internet speed", ["Posisi kecepatan"] = "Speed position",
         ["Isi kecepatan"] = "Speed content", ["↓ unduh"] = "↓ download", ["↓ ↑ keduanya"] = "↓ ↑ both", ["Waveform saat musik main"] = "Waveform while music plays", ["Posisi waveform"] = "Waveform position",
+        ["Visualizer audio di pill"] = "Audio visualizer in pill",
+        ["Tidak dipakai selama visualizer audio menyala"] = "Not used while the audio visualizer is on",
+        ["Seret gambar atau PDF ke sini"] = "Drop an image or PDF here",
         ["Lirik di baris ke-2"] = "Lyrics on the 2nd row",
 
         // settings: music
@@ -192,6 +195,8 @@ public static class Strings
         ["Scroll di atas island = volume · klik dua kali island tertutup = putar/jeda · sapuan dua jari ke samping = pindah tab"] = "Scroll over the island = volume · double-click the closed island = play/pause · two-finger swipe sideways = switch tab",
         ["Popup OSD (volume, kecerahan, Caps Lock, Bluetooth, mikrofon)"] = "OSD popups (volume, brightness, Caps Lock, Bluetooth, microphone)",
         ["Tampilkan aplikasi yang memakai mikrofon/kamera"] = "Show apps using the microphone/camera", ["Notifikasi unduhan selesai"] = "Download finished alerts",
+        ["Tampilkan notifikasi Windows di island"] = "Show Windows notifications in the island",
+        ["Izinkan akses notifikasi untuk ZaxLet di Pengaturan Windows"] = "Allow notification access for ZaxLet in Windows Settings",
         ["Menyingkir otomatis bila menutupi tombol aplikasi lain"] = "Move away automatically when covering another app's buttons",
         ["Pembaruan"] = "Updates", ["Periksa pembaruan otomatis"] = "Check for updates automatically", ["Cadangan pengaturan"] = "Settings backup", ["Tur ZaxLet"] = "ZaxLet tour",
         ["Tonton lagi"] = "Watch again", ["Periksa"] = "Check", ["Perbarui ke {0}"] = "Update to {0}", ["Simpan…"] = "Save…", ["Pulihkan…"] = "Restore…",
@@ -289,7 +294,7 @@ public static class Strings
         ["Tulisan Latin untuk lirik ini butuh Paket tulisan Latin: Pengaturan > Addon"] = "Latin script for these lyrics needs the Latin script pack: Settings > Add-ons",
 
         // settings: pages and sections
-        ["HP"] = "Phone", ["Usage & Monitor"] = "Usage & Monitor", ["Kalender & Sholat"] = "Calendar & Prayer", ["Pengingat"] = "Reminders",
+        ["HP"] = "Phone", ["Usage & Monitor"] = "Usage & Monitor", ["Monitor & performa"] = "Monitor & performance", ["Kalender & Sholat"] = "Calendar & Prayer", ["Pengingat"] = "Reminders",
         ["Bahasa, tampilan, pembaruan, dan cadangan."] = "Language, appearance, updates and backup.",
         ["Mode lanjutan"] = "Advanced mode", ["Tampilkan opsi tambahan di semua halaman"] = "Show extra options on every page",
         ["Bahasa dan tampilan"] = "Language and appearance", ["Pembaruan dan cadangan"] = "Updates and backup",
@@ -416,7 +421,7 @@ public static class Strings
         ["Buka halaman ekstensi, nyalakan Mode pengembang, klik Muat yang belum dipaket, lalu pilih folder ekstensi (tombol di langkah sebelumnya membukanya). Tidak perlu tanda tangan. Langkah ini dan langkah Firefox boleh dipilih salah satu."] = "Open the extensions page, turn on Developer mode, click Load unpacked, then choose the extension folder (the button in the previous step opens it). No signature needed. Choose either this step or the Firefox one.",
         ["Klik ikon ekstensi ZaxLet Wishlist di browser (Firefox: menu puzzle, lalu ZaxLet Wishlist). Halaman pengaturannya terbuka. Di Firefox, klik dulu Izinkan akses ke situs. Lalu tempel token dari tombol di bawah, dan klik Simpan dan tes sambungan."] = "Click the ZaxLet Wishlist extension icon in the browser (Firefox: the puzzle menu, then ZaxLet Wishlist). Its settings page opens. In Firefox, first click Allow access to sites. Then paste the token from the button below and click Save and test the connection.",
         ["Gaya notifikasi"] = "Notification style", ["Tenang"] = "Quiet", ["Seimbang"] = "Balanced", ["Lengkap"] = "Full", ["Kustom"] = "Custom",
-        ["Tenang: hanya yang penting. Seimbang: popup umum. Lengkap: semua popup dan widget. Sakelar satu per satu ada di halaman Island dan Fokus"] = "Quiet: only what matters. Balanced: common popups. Full: every popup and widget. The individual switches are on the Island and Focus pages",
+        ["Tenang: hanya yang penting. Seimbang: popup umum. Lengkap: semua popup dan widget. Sakelar satu per satu ada di halaman Island, Isi & tab, dan HP"] = "Quiet: only what matters. Balanced: common popups. Full: every popup and widget. The individual switches are on the Island, Content & tabs, and Phone pages",
         ["Sumber musik"] = "Music sources", ["Abaikan musik dari aplikasi"] = "Ignore music from apps",
         ["Isi nama aplikasi dipisah koma, mis. discord, zoom; island tidak akan menampilkannya"] = "Enter app names separated by commas, e.g. discord, zoom; the island will not show them",
         ["Ikut Windows"] = "Follow Windows", ["Pintasan buka island"] = "Open-island shortcut", ["Mis. ctrl+alt+space; tekan lagi untuk menutup. Kosongkan untuk mematikan"] = "E.g. ctrl+alt+space; press again to close. Leave empty to turn off",
@@ -640,13 +645,21 @@ public static class Strings
         ["Klik kotak pintasan lalu tekan kombinasi tombol (format seperti Ctrl + Alt + Space); kosongkan untuk mematikan."] = "Click a shortcut box and press a key combination (e.g. Ctrl + Alt + Space); clear to turn off.",
         ["Global"] = "Global", ["Aplikasi rapat"] = "Meeting apps",
         ["Tekan lagi untuk menutup"] = "Press again to close",
-        ["Kolom ketik perintah singkat: t 10m, fokus 25, catat beli susu, w link, minum 250, tema neon"] = "A box for short commands: t 10m, fokus 25, catat buy milk, w link, minum 250, tema neon",
+        ["Kolom ketik perintah singkat: t 10m, catat beli susu, minum 250, tema neon"] = "A box for short commands: t 10m, catat buy milk, minum 250, tema neon", ["AI"] = "AI", ["Tools"] = "Tools", ["Task Manager"] = "Task Manager", ["Discord"] = "Discord",
         ["Kosong"] = "Empty", ["Hapus pintasan"] = "Clear shortcut",
         ["Pintasan sama dengan pengaturan lain"] = "Same shortcut as another setting",
         ["Tekan kombinasi tombol..."] = "Press a key combination...",
 
         // AI tab flexible slots & internal AGY workers
         ["Kuota AI (Claude, Antigravity, Codex) serta kinerja PC."] = "AI quotas (Claude, Antigravity, Codex) and PC performance.",
+        ["Kuota AI (Claude, Antigravity, Codex)."] = "AI quotas (Claude, Antigravity, Codex).",
+        ["Tab Monitor, layar peringatan suhu, overlay performa, dan perangkat Bluetooth."] = "Monitor tab, temperature warning screen, performance overlay, and Bluetooth devices.",
+        ["Pantau proses, performa, layanan, startup, koneksi, dan riwayat aplikasi"] = "Monitor processes, performance, services, startup, connections, and app history",
+        ["Buka Task Manager"] = "Open Task Manager",
+        ["Jendela Tools, tangkap layar, clipboard, dan Discord."] = "Tools window, screenshots, clipboard, and Discord.",
+        ["Jendela Tools"] = "Tools window",
+        ["Kumpulan utilitas (PDF, gambar, teks, file, dan jaringan)"] = "Collection of utilities (PDF, images, text, files, and network)",
+        ["Buka Tools"] = "Open Tools",
         ["Semua aktif"] = "All active",
         ["Slot kiri"] = "Left slot",
         ["Slot kanan"] = "Right slot",
@@ -1495,5 +1508,10 @@ public static class Strings
         ["Penerbit"] = "Publisher",
         ["Deskripsi"] = "Description",
         ["5 menit terakhir"] = "Last 5 minutes",
+        ["Membaca layar..."] = "Reading displays...",
+        ["Tidak ada layar yang bisa diatur kecerahannya."] = "No display supports brightness control.",
+        ["Layar laptop"] = "Laptop screen",
+        ["Kontras"] = "Contrast",
+        ["Monitor {0}"] = "Monitor {0}",
     };
 }

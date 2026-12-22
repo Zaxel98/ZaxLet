@@ -18,11 +18,11 @@ public sealed class SettingsView : TabView
     public override bool CenterV => false;
     public override double H => 292;
 
-    static readonly (string Key, string Label, string Glyph)[] Pages =
+    internal static readonly (string Key, string Label, string Glyph)[] Pages =
     {
         ("general", "Umum", ""), ("island", "Island", ""), ("content", "Isi & tab", "\uE71D"), ("shortcuts", "Pintasan", "\uE765"),
-        ("music", "Musik", ""), ("phone", "HP", ""), ("system", "Usage & Monitor", ""), ("calendar", "Kalender & Sholat", ""),
-        ("remind", "Pengingat", "\uEB42"), ("tools", "Alat", ""), ("addons", "Addon", ""),
+        ("music", "Musik", ""), ("phone", "HP", ""), ("ai", "AI", ""), ("monitor", "Monitor & performa", ""), ("calendar", "Kalender & Sholat", ""),
+        ("remind", "Pengingat", "\uEB42"), ("tools", "Alat", "\uE90F"), ("addons", "Addon", ""),
     };
 
     readonly StackPanel _cats = new();
@@ -34,8 +34,8 @@ public sealed class SettingsView : TabView
     /// <summary>Old page keys (idle, usage, prayer, notif, ...) mapped to new pages; used by --page flag.</summary>
     static string Normalize(string p) => p switch
     {
-        "idle" or "tabs" => "content", "keys" or "pintasan" => "shortcuts", "usage" or "monitor" => "system", "prayer" => "calendar", "water" => "remind",
-        "apps" => "tools", "notif" => "phone",
+        "idle" or "tabs" => "content", "keys" or "pintasan" => "shortcuts", "system" or "usage" => "ai", "perf" => "monitor",
+        "prayer" => "calendar", "water" => "remind", "apps" => "tools", "notif" => "phone",
         _ => p
     };
 
@@ -44,19 +44,23 @@ public sealed class SettingsView : TabView
     static readonly Brush CardBg = UI.WinCard, Sep = UI.WinSep, Fg = UI.Fg, Dim = UI.Dim;   // window palette unified with UI tokens (formerly #1F1F24/#2C2C33/#E6E6EA/#B4B4BC)
     const double CaptionMaxW = 520;   // captions do not span full width in wide windows: ~70 chars per line
 
-    const double FontLabel = 13.5, FontCaption = 12, FontCat = 13.5, FontSearch = 13, FontCtl = 13, FontSection = 14;
+    const double FontLabel = 13.5, FontCaption = 12, FontCat = 12.5, FontSearch = 12, FontCtl = 13, FontSection = 13.5, FontPageTitle = 17;
 
     bool _confirmReset, _rendering, _pendingRender;
-    readonly TextBox _search = new() { FontSize = FontSearch, Foreground = Fg, CaretBrush = Fg, Background = CardBg, BorderThickness = new Thickness(0), Padding = new Thickness(9, 6, 9, 6), VerticalContentAlignment = VerticalAlignment.Center };
+    readonly TextBox _search = new() { FontSize = FontSearch, Foreground = Fg, CaretBrush = Fg, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(28, 5, 8, 5), VerticalContentAlignment = VerticalAlignment.Center };
     string _query = "";
 
     public SettingsView()
     {
         // search box (Ctrl+F): searches across all pages at once; stays above the page list and isn't rebuilt so it keeps focus
-        var searchHost = new Border { CornerRadius = new CornerRadius(10), Background = CardBg, Margin = new Thickness(0, 0, 8, 8), ClipToBounds = true };
+        var searchHost = new Border { CornerRadius = new CornerRadius(6), Background = UI.WinBg, BorderBrush = Sep, BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 0, 8), ClipToBounds = true };
         var searchGrid = new Grid();
-        var ph = new TextBlock { Text = L.T("Cari pengaturan (Ctrl+F)"), Foreground = Dim, FontSize = FontSearch, IsHitTestVisible = false, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        searchGrid.Children.Add(_search); searchGrid.Children.Add(ph);
+        var searchIcon = UI.Icon("\uE721", 12, Dim);
+        searchIcon.HorizontalAlignment = HorizontalAlignment.Left;
+        searchIcon.Margin = new Thickness(9, 0, 0, 0);
+        searchIcon.IsHitTestVisible = false;
+        var ph = new TextBlock { Text = L.T("Cari pengaturan (Ctrl+F)"), Foreground = Dim, FontSize = FontSearch, IsHitTestVisible = false, Margin = new Thickness(28, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        searchGrid.Children.Add(searchIcon); searchGrid.Children.Add(_search); searchGrid.Children.Add(ph);
         searchHost.Child = searchGrid;
         _search.TextChanged += (_, _) => { ph.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; _query = _search.Text; _scroll?.ScrollToTop(); Render(); };
         PreviewKeyDown += (_, e) =>
@@ -64,11 +68,23 @@ public sealed class SettingsView : TabView
             if (e.Key == System.Windows.Input.Key.F && (Keyboard.Modifiers & ModifierKeys.Control) != 0) { _search.Focus(); _search.SelectAll(); e.Handled = true; }
             else if (e.Key == System.Windows.Input.Key.Escape && _search.IsKeyboardFocused && _search.Text.Length > 0) { _search.Clear(); e.Handled = true; }
         };
-        _cats.Children.Add(searchHost);
-        var g = UI.Cols(200, 1, -1);
-        g.Children.Add(_cats);
-        g.Children.Add(new Border { Width = 1, Background = Sep, Margin = new Thickness(0, 2, 12, 2) }.At(0, 1));
-        _scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Content = _rows, Margin = new Thickness(0, 0, 0, 0) };
+        var leftStack = new StackPanel();
+        leftStack.Children.Add(searchHost);
+        leftStack.Children.Add(_cats);
+        var leftScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = leftStack };
+        var leftBox = new Border
+        {
+            Background = CardBg,
+            CornerRadius = new CornerRadius(8),
+            BorderBrush = Sep,
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(8),
+            Child = leftScroll,
+        };
+        var g = UI.Cols(220, 12, -1);
+        g.Margin = new Thickness(14, 4, 14, 10);
+        g.Children.Add(leftBox.At(0, 0));
+        _scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = _rows, Margin = new Thickness(0, 0, 0, 0) };
         g.Children.Add(_scroll.At(0, 2));
         Children.Add(g);
     }
@@ -103,28 +119,32 @@ public sealed class SettingsView : TabView
         _pendingRender = false;
         try
         {
-        while (_cats.Children.Count > 1) _cats.Children.RemoveAt(1);   // index 0 = search box
+        _cats.Children.Clear();
         bool searching = _query.Trim().Length >= 2;
         foreach (var (key, label, glyph) in Pages)
         {
             var k = key;
             bool on = key == _page && !searching;
             var item = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            item.Children.Add(new Border { Width = 3, Height = 16, CornerRadius = new CornerRadius(1.5), Background = on ? UI.Accent : Brushes.Transparent, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center });
-            var ic = UI.Icon(glyph, 15, on ? UI.Accent : Dim);
-            ic.Width = 20;
+            item.Children.Add(new Border { Width = 3, Height = 16, CornerRadius = new CornerRadius(1.5), Background = on ? UI.Accent : Brushes.Transparent, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
+            var ic = UI.Icon(glyph, 14, on ? Fg : Dim);
+            ic.Width = 18;
             item.Children.Add(ic);
             var tx = UI.T(label, FontCat, on ? Fg : Dim, on);
             tx.Margin = new Thickness(6, 0, 0, 0);
             item.Children.Add(tx);
             var b = UI.Btn(item, () => { _page = k; _search.Clear(); _scroll.ScrollToTop(); Render(); },
-                           on ? UI.CardOn : Brushes.Transparent, 10, new Thickness(8, 7, 9, 7));
-            b.MinHeight = 34;
-            b.Margin = new Thickness(0, 0, 8, 2);
+                           on ? UI.AccentBg : Brushes.Transparent, 6, new Thickness(6, 7, 8, 7));
+            b.MinHeight = 32;
+            b.Margin = new Thickness(0, 0, 0, 2);
             _cats.Children.Add(b);
         }
         _rows.Children.Clear();
         if (searching) { RenderSearch(_query.Trim()); return; }
+        var pageLabel = Pages.FirstOrDefault(p => p.Key == _page).Label ?? _page;
+        var pageTitle = UI.T(pageLabel, FontPageTitle, Fg, true);
+        pageTitle.Margin = new Thickness(2, 0, 0, 2);
+        _rows.Children.Add(pageTitle);
         if (PageHints.TryGetValue(_page, out var hint))
         {
             var h = UI.T(hint, FontCaption, Dim);
@@ -145,7 +165,7 @@ public sealed class SettingsView : TabView
             if (group == null)
             {
                 group = new StackPanel();
-                _rows.Children.Add(new Border { Background = CardBg, CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 0, 4), Child = group });
+                _rows.Children.Add(new Border { Background = CardBg, BorderBrush = Sep, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 2, 12, 2), Margin = new Thickness(0, 0, 0, 6), Child = group });
             }
             group.Children.Add(row);
         }
@@ -166,7 +186,7 @@ public sealed class SettingsView : TabView
                 bool defOpen = secIdx == 0 || (title != "Tab" && !(totalSections > 4 && secIdx >= 3));
                 secOpen = _secOpen.TryGetValue(secKey, out var saved) ? saved : defOpen;
                 bool wasOpen = secOpen;
-                _rows.Children.Add(SectionHeader(title, _rows.Children.Count == 0, secOpen, () => { _secOpen[secKey] = !wasOpen; Render(); }));
+                _rows.Children.Add(SectionHeader(title, _rows.Children.Count == 1, secOpen, () => { _secOpen[secKey] = !wasOpen; Render(); }));
                 continue;
             }
             bool adv = raw.StartsWith('~'), more = raw.StartsWith('¶');
@@ -190,6 +210,9 @@ public sealed class SettingsView : TabView
     /// <summary>Search results: rows from all pages whose label (or caption, Indonesian or English) contains the query, grouped by page. Rows remain live controls.</summary>
     void RenderSearch(string q)
     {
+        var title = UI.T("Hasil pencarian", FontPageTitle, Fg, true);
+        title.Margin = new Thickness(2, 0, 0, 10);
+        _rows.Children.Add(title);
         bool any = false;
         foreach (var (key, label, _) in Pages)
         {
@@ -202,16 +225,16 @@ public sealed class SettingsView : TabView
             }
             if (hits.Count == 0) continue;
             any = true;
-            _rows.Children.Add(SectionHeader(label, _rows.Children.Count == 0));
+            _rows.Children.Add(SectionHeader(label, _rows.Children.Count == 1));
             var group = new StackPanel();
             foreach (var (raw, ctl) in hits) group.Children.Add(Row(raw.TrimStart('~', '¶'), ctl));
             if (group.Children.Count > 0 && group.Children[^1] is Border last) last.BorderThickness = new Thickness(0);
-            _rows.Children.Add(new Border { Background = CardBg, CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 0, 4), Child = group });
+            _rows.Children.Add(new Border { Background = CardBg, BorderBrush = Sep, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 2, 12, 2), Margin = new Thickness(0, 0, 0, 6), Child = group });
         }
         if (!any)
         {
             var e = UI.T("Tidak ada pengaturan yang cocok", FontCtl, Dim);
-            e.Margin = new Thickness(0, 14, 0, 0);
+            e.Margin = new Thickness(2, 6, 0, 0);
             _rows.Children.Add(e);
         }
     }
@@ -226,10 +249,11 @@ public sealed class SettingsView : TabView
         ["shortcuts"] = "Klik kotak pintasan lalu tekan kombinasi tombol (format seperti Ctrl + Alt + Space); kosongkan untuk mematikan.",
         ["music"] = "Lirik, tulisan Latin, karaoke, dan pembacaan posisi YouTube.",
         ["phone"] = "Sambungkan HP, notifikasi, dan kamera. Mulai dari Panduan sambung HP.",
-        ["system"] = "Kuota AI (Claude, Antigravity, Codex) serta kinerja PC.",
+        ["ai"] = "Kuota AI (Claude, Antigravity, Codex).",
+        ["monitor"] = "Tab Monitor, layar peringatan suhu, overlay performa, dan perangkat Bluetooth.",
         ["calendar"] = "Kalender, hari libur, jadwal sholat, dan adzan.",
         ["remind"] = "Pengingat minum.",
-        ["tools"] = "Tangkap layar, clipboard, Discord, dan Meet.",
+        ["tools"] = "Jendela Tools, tangkap layar, clipboard, dan Discord.",
         ["addons"] = "Unduhan tambahan yang hanya diambil bila kamu memintanya.",
     };
 
@@ -245,7 +269,8 @@ public sealed class SettingsView : TabView
         line.Children.Add(st);
         var b = UI.Btn(UI.T(UpdateService.Available != null ? L.F("Perbarui ke {0}", UpdateService.Available.Version) : "Periksa", 12.5, Fg, true),
             () => { if (UpdateService.Available != null) _ = UpdateService.ApplyAsync(); else _ = UpdateService.CheckAsync(); },
-            UpdateService.Available != null ? UI.AccentBg : UI.Card, 10, new Thickness(10, 4, 10, 4));
+            UpdateService.Available != null ? UI.AccentBg : UI.WinBg, 6, new Thickness(10, 4, 10, 4));
+        b.BorderBrush = Sep; b.BorderThickness = new Thickness(1);
         b.Margin = new Thickness(8, 0, 0, 0);
         if (!UpdateService.Busy) line.Children.Add(b);
         sp.Children.Add(line);
@@ -327,7 +352,7 @@ public sealed class SettingsView : TabView
         switch (page)
         {
             case "general":
-                yield return ("Gaya notifikasi\nTenang: hanya yang penting. Seimbang: popup umum. Lengkap: semua popup dan widget. Sakelar satu per satu ada di halaman Island dan Fokus", Choice(new[] { ("tenang", "Tenang"), ("seimbang", "Seimbang"), ("lengkap", "Lengkap"), ("custom", "Kustom") }, () => Presets.Detect(s), v => { if (v != "custom") Presets.Apply(s, v); }));
+                yield return ("Gaya notifikasi\nTenang: hanya yang penting. Seimbang: popup umum. Lengkap: semua popup dan widget. Sakelar satu per satu ada di halaman Island, Isi & tab, dan HP", Choice(new[] { ("tenang", "Tenang"), ("seimbang", "Seimbang"), ("lengkap", "Lengkap"), ("custom", "Kustom") }, () => Presets.Detect(s), v => { if (v != "custom") Presets.Apply(s, v); }));
                 yield return ("Mode lanjutan\nTampilkan opsi tambahan di semua halaman", Toggle(() => s.Advanced, v => s.Advanced = v, true, Render));
                 yield return ("§Bahasa dan tampilan", null);
                 yield return ("Bahasa / Language", Choice(new[] { ("auto", "Otomatis (ikut Windows)"), ("id", "Indonesia"), ("en", "English") }, () => s.Lang, v => s.Lang = v, Render));
@@ -391,6 +416,7 @@ public sealed class SettingsView : TabView
                 yield return ("Gestur island\nScroll di atas island = volume, klik dua kali = putar/jeda, sapuan dua jari = pindah tab", Toggle(() => s.Gestures, v => s.Gestures = v));
                 yield return ("Popup OSD (volume, kecerahan, Caps Lock, Bluetooth, mikrofon)", Toggle(() => s.OsdOn, v => s.OsdOn = v));
                 yield return ("Tampilkan aplikasi yang memakai mikrofon/kamera", Toggle(() => s.PrivacyOn, v => s.PrivacyOn = v));
+                yield return ("Tampilkan notifikasi Windows di island", WinNotifToggle(s));
                 yield return ("Notifikasi unduhan selesai", Toggle(() => s.DownloadAlert, v => s.DownloadAlert = v));
                 // "¶" = rarely touched advanced option: collapsed under a single "More" header
                 yield return ("¶Kelengkungan sudut\n0 = otomatis; makin besar makin bulat", Num(0, 40, 4, " px", () => s.PillRadius, v => s.PillRadius = v == 0 || v >= 8 ? v : 8));
@@ -409,7 +435,8 @@ public sealed class SettingsView : TabView
                 yield return ("~Jendela kuota", Choice(new[] { ("5h", "5 jam"), ("weekly", "Mingguan") }, () => s.IdleUsageWindow, v => s.IdleUsageWindow = v));
                 yield return ("Kecepatan internet", Toggle(() => s.IdleSpeed, v => s.IdleSpeed = v));
                 yield return ("~Isi kecepatan", Choice(new[] { ("down", "↓ unduh"), ("both", "↓ ↑ keduanya") }, () => s.IdleSpeedStyle, v => s.IdleSpeedStyle = v));
-                yield return ("Waveform saat musik main", Toggle(() => s.IdleWave, v => s.IdleWave = v));
+                yield return ("Waveform saat musik main\nTidak dipakai selama visualizer audio menyala", Toggle(() => s.IdleWave, v => s.IdleWave = v));
+                yield return ("Visualizer audio di pill", Toggle(() => s.PillAudioViz, v => s.PillAudioViz = v));
                 yield return ("Lirik di baris ke-2", Toggle(() => s.IdleLyrics, v => s.IdleLyrics = v));
                 yield return ("Titik status HP\nMenyala saat HP tersambung", Toggle(() => s.IdlePhoneDot, v => s.IdlePhoneDot = v));
                 yield return ("~Posisi jam", Choice(pos, () => s.PosClock, v => s.PosClock = v));
@@ -434,8 +461,10 @@ public sealed class SettingsView : TabView
                         s.TabOrder = o;
                         Chg(); Render();
                     }
-                    var up = UI.Btn(UI.Icon("", 11, UI.Dim), () => Move(-1), UI.Card, 8, new Thickness(8, 4, 8, 4));
-                    var dn = UI.Btn(UI.Icon("", 11, UI.Dim), () => Move(1), UI.Card, 8, new Thickness(8, 4, 8, 4));
+                    var up = UI.Btn(UI.Icon("", 11, UI.Dim), () => Move(-1), UI.WinBg, 6, new Thickness(8, 4, 8, 4));
+                    var dn = UI.Btn(UI.Icon("", 11, UI.Dim), () => Move(1), UI.WinBg, 6, new Thickness(8, 4, 8, 4));
+                    up.BorderBrush = Sep; up.BorderThickness = new Thickness(1);
+                    dn.BorderBrush = Sep; dn.BorderThickness = new Thickness(1);
                     up.Margin = new Thickness(0, 0, 4, 0); dn.Margin = new Thickness(0, 0, 10, 0);
                     ctl.Children.Add(up); ctl.Children.Add(dn);
                     ctl.Children.Add(Toggle(() => !s.HiddenTabs.Contains(k), v => { s.HiddenTabs.Remove(k); if (!v) s.HiddenTabs.Add(k); }));
@@ -446,7 +475,7 @@ public sealed class SettingsView : TabView
             case "shortcuts":
                 yield return ("§Global", null);
                 yield return ("Pintasan buka island\nTekan lagi untuk menutup", KeyRec(() => s.OpenKey, v => s.OpenKey = v));
-                yield return ("Pintasan Aksi cepat\nKolom ketik perintah singkat: t 10m, fokus 25, catat beli susu, w link, minum 250, tema neon", KeyRec(() => s.QuickKey, v => s.QuickKey = v));
+                yield return ("Pintasan Aksi cepat\nKolom ketik perintah singkat: t 10m, catat beli susu, minum 250, tema neon", KeyRec(() => s.QuickKey, v => s.QuickKey = v));
                 yield return ("Pintasan sembunyikan pill\nMenu tray juga bisa menyembunyikan island", KeyRec(() => s.HideKey, v => s.HideKey = v));
                 yield return ("Pintasan tangkap area", KeyRec(() => s.CapKey, v => s.CapKey = v));
                 yield return ("Pintasan Dikte suara\nMulai/hentikan rekaman suara lalu tempel teks ke kursor aktif (perlu add-on Whisper)", KeyRec(() => s.DictateKey, v => s.DictateKey = v));
@@ -523,7 +552,7 @@ public sealed class SettingsView : TabView
                 yield return ("~Ganti token (putuskan semua HP)", Act("Ganti", () => { ShareServer.I.ResetToken(); Render(); }, UI.Warn));
                 break;
 
-            case "system":
+            case "ai":
                 yield return ("§Usage AI", null);
                 yield return ("Slot kiri\nAntigravity dibaca dari aplikasinya yang sedang terbuka; Claude tanpa login terminal memakai catatan Claude Desktop",
                     Choice(new[] { ("claude", "Claude"), ("antigravity", "Antigravity"), ("codex", "Codex") },
@@ -541,7 +570,11 @@ public sealed class SettingsView : TabView
                 yield return ("~Interval baca kuota", Dur(() => s.UsageRefreshSec, v => s.UsageRefreshSec = v, 1, 86400));
                 yield return ("~Peringatan kuning di", Num(30, 95, 5, "%", () => s.WarnAt, v => s.WarnAt = v));
                 yield return ("~Peringatan merah di", Num(50, 100, 5, "%", () => s.CritAt, v => s.CritAt = v));
+                break;
+
+            case "monitor":
                 yield return ("§Monitor", null);
+                yield return ("Task Manager\nPantau proses, performa, layanan, startup, koneksi, dan riwayat aplikasi", Act("Buka Task Manager", TaskManagerWindow.Show, UI.Fg));
                 yield return ("Tampilkan GPU", Toggle(() => s.MonGpu, v => s.MonGpu = v));
                 yield return ("Layar peringatan suhu 90 °C\nEfek merah 3 detik di seluruh layar saat CPU atau GPU mencapai 90 °C; bawaannya mati", Toggle(() => s.OverheatHud, v => s.OverheatHud = v));
                 yield return ("Daftar proses teratas", Toggle(() => s.MonTop, v => s.MonTop = v));
@@ -627,13 +660,15 @@ public sealed class SettingsView : TabView
                 break;
 
             case "tools":
+                yield return ("§Tools", null);
+                yield return ("Jendela Tools\nKumpulan utilitas (PDF, gambar, teks, file, dan jaringan)", Act("Buka Tools", () => ToolboxWindow.ShowIt(), UI.Fg));
                 yield return ("§Tangkap layar", null);
                 yield return ("Folder tangkapan (kosong = Pictures\\ZaxLet)", Txt(() => s.CapDir, v => s.CapDir = v.Trim(), 150));
                 yield return ("Salin tangkapan ke clipboard", Toggle(() => s.CapClipboard, v => s.CapClipboard = v));
                 yield return ("~FPS rekam layar", Choice(new[] { ("15", "15"), ("30", "30"), ("60", "60") }, () => s.RecFps.ToString(), v => s.RecFps = int.Parse(v)));
                 yield return ("§Clipboard", null);
                 yield return ("Riwayat clipboard (hanya di memori)", Toggle(() => s.ClipboardOn, v => s.ClipboardOn = v));
-                yield return ("§Discord dan Meet", null);
+                yield return ("§Discord", null);
                 yield return ("Panduan Discord\n" + (DiscordRpc.I.Connected ? L.T("Tersambung") + (DiscordRpc.I.InVoice ? " · voice: " + DiscordRpc.I.Channel : "") : DiscordRpc.Configured ? DiscordRpc.I.Status : L.T("Cara cepat siap; cara lengkap belum disambungkan")), Act("Buka panduan", () => DiscordGuide.Show(true), UI.Fg));
                 yield return ("~Atur ulang sambungan Discord", Act("Atur ulang", () => { s.DiscordClientId = s.DiscordSecret = ""; s.DiscordSetupAsked = false; DiscordRpc.I.ResetToken(); Render(); }, UI.Warn));
                 break;
@@ -672,7 +707,8 @@ public sealed class SettingsView : TabView
                     catch (Exception ex) { a.Error = L.T("Gagal: ") + ex.Message; App.Log(ex); }
                     finally { a.Busy = false; _ = Dispatcher.BeginInvoke(() => { if (_page is "addons" or "music") Render(); }); }
                 });
-            }, on ? UI.Card : UI.AccentBg, 10, new Thickness(10, 4, 10, 4));
+            }, on ? UI.WinBg : UI.AccentBg, 6, new Thickness(10, 4, 10, 4));
+            b.BorderBrush = Sep; b.BorderThickness = new Thickness(1);
             b.Margin = new Thickness(8, 0, 0, 0);
             top.Children.Add(b);
         }
@@ -699,8 +735,10 @@ public sealed class SettingsView : TabView
             name.TextTrimming = TextTrimming.CharacterEllipsis; name.MaxWidth = 175; name.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(name.At(0, 1));
             var dd = d;
-            var b1 = UI.Btn(UI.T(d.Blocked ? "Buka blokir" : "Blokir", FontCaption, Dim), () => { if (dd.Blocked) ShareServer.I.Unblock(dd); else ShareServer.I.Forget(dd, true); Render(); }, UI.Card, 8, new Thickness(7, 3, 7, 3));
-            var b2 = UI.Btn(UI.T("Lupakan", FontCaption, Dim), () => { ShareServer.I.Forget(dd, false); Render(); }, UI.Card, 8, new Thickness(7, 3, 7, 3));
+            var b1 = UI.Btn(UI.T(d.Blocked ? "Buka blokir" : "Blokir", FontCaption, Dim), () => { if (dd.Blocked) ShareServer.I.Unblock(dd); else ShareServer.I.Forget(dd, true); Render(); }, UI.WinBg, 6, new Thickness(7, 3, 7, 3));
+            var b2 = UI.Btn(UI.T("Lupakan", FontCaption, Dim), () => { ShareServer.I.Forget(dd, false); Render(); }, UI.WinBg, 6, new Thickness(7, 3, 7, 3));
+            b1.BorderBrush = Sep; b1.BorderThickness = new Thickness(1);
+            b2.BorderBrush = Sep; b2.BorderThickness = new Thickness(1);
             b1.Margin = new Thickness(6, 0, 0, 0); b2.Margin = new Thickness(4, 0, 0, 0);
             row.Children.Add(b1.At(0, 2)); row.Children.Add(b2.At(0, 3));
             list.Children.Add(row);
@@ -742,6 +780,7 @@ public sealed class SettingsView : TabView
         }
         g.Children.Add(left);
         ctl.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        ctl.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Right);
         g.Children.Add(ctl.At(0, 1));
         return new Border { BorderBrush = Sep, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 9, 0, 9), MinHeight = 38, Child = g };
     }
@@ -752,8 +791,8 @@ public sealed class SettingsView : TabView
     UIElement MoreHeader()
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(UI.T("Lainnya", FontSection, UI.Accent, true));
-        var chev = UI.Icon(_moreOpen ? "" : "", 10, UI.Accent); chev.Margin = new Thickness(6, 1, 0, 0);
+        row.Children.Add(UI.T("Lainnya", FontSection, Fg, true));
+        var chev = UI.Icon(_moreOpen ? "" : "", 10, Dim); chev.Margin = new Thickness(6, 1, 0, 0);
         row.Children.Add(chev);
         var b = UI.Btn(row, () => { _moreOpen = !_moreOpen; Render(); }, Brushes.Transparent, 6, new Thickness(2, 4, 2, 4));
         b.Margin = new Thickness(0, 16, 0, 4); b.HorizontalAlignment = HorizontalAlignment.Left;
@@ -764,17 +803,46 @@ public sealed class SettingsView : TabView
     {
         if (toggle == null)
         {
-            var sp = new StackPanel { Margin = new Thickness(2, first ? 6 : 22, 0, 6) };
-            sp.Children.Add(UI.T(title, FontSection, UI.Accent, true));
+            var sp = new StackPanel { Margin = new Thickness(2, first ? 2 : 18, 0, 6) };
+            sp.Children.Add(UI.T(title, FontSection, Fg, true));
             return sp;
         }
         var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        row.Children.Add(UI.T(title, FontSection, UI.Accent, true));
-        var chev = UI.Icon(open ? "" : "", 10, UI.Accent); chev.Margin = new Thickness(6, 1, 0, 0);
+        row.Children.Add(UI.T(title, FontSection, Fg, true));
+        var chev = UI.Icon(open ? "" : "", 10, Dim); chev.Margin = new Thickness(6, 1, 0, 0);
         row.Children.Add(chev);
         var b = UI.Btn(row, toggle, Brushes.Transparent, 6, new Thickness(2, 4, 2, 4));
-        b.Margin = new Thickness(0, first ? 4 : 18, 0, 4); b.HorizontalAlignment = HorizontalAlignment.Left;
+        b.Margin = new Thickness(0, first ? 2 : 16, 0, 4); b.HorizontalAlignment = HorizontalAlignment.Left;
         return b;
+    }
+
+    UIElement WinNotifToggle(Settings s)
+    {
+        UIElement el = null;
+        el = Toggle(() => s.WinNotifMirror, v =>
+        {
+            s.WinNotifMirror = v;
+            if (v) _ = VerifyWinNotifAccessAsync(s, el);
+        });
+        return el;
+    }
+
+    async System.Threading.Tasks.Task VerifyWinNotifAccessAsync(Settings s, UIElement el)
+    {
+        bool ok = await NotifMirror.RequestAccessAsync();
+        if (ok) { NotifMirror.Sync(s.WinNotifMirror); return; }
+        await Dispatcher.InvokeAsync(() =>
+        {
+            if (!s.WinNotifMirror) return;
+            s.WinNotifMirror = false;
+            Settings.Apply();
+            if (el is Border track && track.Child is Border knob)
+            {
+                track.Background = UI.CardOn;
+                knob.HorizontalAlignment = HorizontalAlignment.Left;
+            }
+            IslandWindow.Instance?.Alert(L.T("Izinkan akses notifikasi untuk ZaxLet di Pengaturan Windows"), 8, null, false);
+        });
     }
 
     static void Chg(Action extra = null) { extra?.Invoke(); Settings.Apply(); }
@@ -798,7 +866,7 @@ public sealed class SettingsView : TabView
     static UIElement Dropdown((string Key, string Label)[] opts, Func<string> get, Action<string> set, Action extra)
     {
         var txt = UI.T("", FontCtl, Fg, true);
-        txt.MinWidth = 84; txt.TextWrapping = TextWrapping.Wrap; txt.TextTrimming = TextTrimming.None; txt.TextAlignment = TextAlignment.Center;
+        txt.MinWidth = 84; txt.MaxWidth = 220; txt.TextWrapping = TextWrapping.Wrap; txt.TextTrimming = TextTrimming.None; txt.TextAlignment = TextAlignment.Center;
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         row.Children.Add(txt);
         var chev = UI.Icon("", 9, Dim); chev.Margin = new Thickness(8, 1, 0, 0);
@@ -809,7 +877,7 @@ public sealed class SettingsView : TabView
             StaysOpen = false, AllowsTransparency = true, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
             Child = new Border
             {
-                Background = CardBg, BorderBrush = Sep, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(4), Margin = new Thickness(0, 4, 0, 8),
+                Background = CardBg, BorderBrush = Sep, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(4), Margin = new Thickness(0, 4, 0, 8),
                 Child = new ScrollViewer { MaxHeight = 260, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = list }
             }
         };
@@ -821,14 +889,15 @@ public sealed class SettingsView : TabView
             {
                 var key = o.Key;
                 var item = UI.Btn(UI.T(o.Label, FontCtl, Fg, key == get()), () => { pop.IsOpen = false; set(key); Chg(extra); Paint(); },
-                    key == get() ? UI.CardOn : Brushes.Transparent, 8, new Thickness(12, 6, 12, 6));
+                    key == get() ? UI.CardOn : Brushes.Transparent, 5, new Thickness(12, 6, 12, 6));
                 item.MinWidth = 120;
                 list.Children.Add(item);
             }
             pop.IsOpen = !pop.IsOpen;
-        }, UI.Card, 10, new Thickness(12, 5, 12, 5));
+        }, UI.WinBg, 6, new Thickness(10, 5, 10, 5));
+        b.BorderBrush = Sep; b.BorderThickness = new Thickness(1);
         pop.PlacementTarget = b;
-        if (opts.Any(o => L.T(o.Label).Length > 14)) b.Tag = "wide";   // long labels ("Automatic (follow Windows)") below title, not truncated on the right
+        if (opts.Any(o => L.T(o.Label).Length > 14)) b.Tag = "wide";   // long labels drop below the title, not truncated on the right
         Paint();
         return b;
     }
@@ -843,16 +912,20 @@ public sealed class SettingsView : TabView
         void Paint() => val.Text = get() + L.T(suffix);
         void Bump(int d) { set(Math.Clamp(get() + d, min, max)); Chg(extra); Paint(); }
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(UI.Btn(UI.T("−", 14.5, Fg), () => Bump(-step), UI.Card, 999, new Thickness(9, 0, 9, 2)));
+        var minus = UI.Btn(UI.T("−", 14.5, Fg), () => Bump(-step), UI.WinBg, 6, new Thickness(9, 0, 9, 2));
+        minus.BorderBrush = Sep; minus.BorderThickness = new Thickness(1);
+        var plus = UI.Btn(UI.T("+", 14.5, Fg), () => Bump(step), UI.WinBg, 6, new Thickness(8, 0, 8, 2));
+        plus.BorderBrush = Sep; plus.BorderThickness = new Thickness(1);
+        row.Children.Add(minus);
         row.Children.Add(val);
-        row.Children.Add(UI.Btn(UI.T("+", 14.5, Fg), () => Bump(step), UI.Card, 999, new Thickness(8, 0, 8, 2)));
+        row.Children.Add(plus);
         Paint();
         return row;
     }
 
     UIElement Dur(Func<double> getSec, Action<double> setSec, double min, double max, Action extra = null, double bare = 1)
     {
-        var tb = new TextBox { Width = 120, FontSize = FontCtl, TextAlignment = TextAlignment.Center, Text = DurText.Fmt(getSec()), ToolTip = L.F("Ketik bebas, contoh: 30dtk, 10m, 1.5 jam, 1j30m. Tanpa satuan = {0}", L.T(bare == 60 ? "menit" : "detik")) };
+        var tb = new TextBox { FontSize = FontCtl, Foreground = Fg, CaretBrush = Fg, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(6, 5, 6, 5), VerticalContentAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center, Text = DurText.Fmt(getSec()), ToolTip = L.F("Ketik bebas, contoh: 30dtk, 10m, 1.5 jam, 1j30m. Tanpa satuan = {0}", L.T(bare == 60 ? "menit" : "detik")) };
         void Commit()
         {
             if (DurText.Parse(tb.Text, bare, out var s)) { setSec(Math.Clamp(s, min, max)); Chg(extra); }
@@ -864,7 +937,7 @@ public sealed class SettingsView : TabView
             if (!_rendering && _pendingRender) Dispatcher.BeginInvoke(() => { if (_pendingRender && !IsEditingRowText()) Render(); });
         };
         tb.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) { Commit(); Keyboard.ClearFocus(); } };
-        return tb;
+        return new Border { Width = 120, Background = UI.WinBg, BorderBrush = Sep, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), ClipToBounds = true, Child = tb };
     }
 
     UIElement CitySearchControl()
@@ -913,8 +986,8 @@ public sealed class SettingsView : TabView
         return new Border
         {
             Width = width, Tag = "wide",
-            Background = CardBg, BorderBrush = UI.Hairline, BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10), ClipToBounds = true,
+            Background = UI.WinBg, BorderBrush = Sep, BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6), ClipToBounds = true,
             Child = g
         };
     }
@@ -998,11 +1071,12 @@ public sealed class SettingsView : TabView
         txt.VerticalAlignment = VerticalAlignment.Center;
         var box = new Border
         {
-            Child = txt, Background = UI.Card, CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 5, 12, 5),
+            Child = txt, Background = UI.WinBg, CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 5, 12, 5),
             MinWidth = 140, Cursor = Cursors.Hand, Focusable = true, FocusVisualStyle = null,
-            BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent
+            BorderThickness = new Thickness(1), BorderBrush = Sep
         };
-        var clr = UI.Btn(UI.T("×", 13, Dim), () => { set(""); Chg(); Render(); }, UI.Card, 10, new Thickness(8, 4, 8, 4));
+        var clr = UI.Btn(UI.T("×", 13, Dim), () => { set(""); Chg(); Render(); }, UI.WinBg, 6, new Thickness(8, 4, 8, 4));
+        clr.BorderBrush = Sep; clr.BorderThickness = new Thickness(1);
         clr.Margin = new Thickness(6, 0, 0, 0);
         clr.ToolTip = L.T("Hapus pintasan");
         var top = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
@@ -1031,7 +1105,7 @@ public sealed class SettingsView : TabView
                 var v = get();
                 txt.Text = FormatHotkey(v);
                 txt.Foreground = string.IsNullOrWhiteSpace(v) ? Dim : Fg;
-                box.BorderBrush = Brushes.Transparent;
+                box.BorderBrush = Sep;
             }
         }
         box.MouseLeftButtonDown += (_, e) => { e.Handled = true; recording = true; Paint(); box.Focus(); };
@@ -1059,6 +1133,10 @@ public sealed class SettingsView : TabView
         return wrap;
     }
 
-    static UIElement Act(string label, Action click, Brush fg) =>
-        UI.Btn(UI.T(label, FontCtl, fg == UI.Fg ? Fg : fg, true), click, UI.Card, 10, new Thickness(12, 5, 12, 5));
+    static UIElement Act(string label, Action click, Brush fg)
+    {
+        var b = UI.Btn(UI.T(label, FontCtl, fg == UI.Fg ? Fg : fg, true), click, UI.WinBg, 6, new Thickness(10, 5, 10, 5));
+        b.BorderBrush = Sep; b.BorderThickness = new Thickness(1);
+        return b;
+    }
 }

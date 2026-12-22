@@ -55,6 +55,7 @@ public sealed class SettingsWindow : Window
         Background = Bg;
         Foreground = Fg;
         Icon = IslandWindow.Instance?.Icon;
+        TaskManagerControls.ApplyDarkStyles(this);
 
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -66,7 +67,9 @@ public sealed class SettingsWindow : Window
         var btnTxt = UI.T("Pratinjau", 12.5, Fg, true);
         btnTxt.Margin = new Thickness(6, 0, 0, 0);
         btnRow.Children.Add(btnTxt);
-        _previewBtn = UI.Btn(btnRow, () => { _previewVisible = !_previewVisible; ApplyPreviewState(); }, CardBg, 10, new Thickness(10, 5, 10, 5));
+        _previewBtn = UI.Btn(btnRow, () => { _previewVisible = !_previewVisible; ApplyPreviewState(); }, UI.WinBg, 6, new Thickness(10, 5, 10, 5));
+        _previewBtn.BorderBrush = Sep;
+        _previewBtn.BorderThickness = new Thickness(1);
         _previewBtn.HorizontalAlignment = HorizontalAlignment.Right;
         _previewBtn.Margin = new Thickness(0, 10, 16, 4);
         root.Children.Add(_previewBtn);
@@ -126,7 +129,7 @@ public sealed class SettingsWindow : Window
             _sep.Visibility = Visibility.Visible;
             _previewCol.Width = new GridLength(StageW + 40);
             _right.Visibility = Visibility.Visible;
-            _previewBtn.Background = UI.CardOn;
+            _previewBtn.Background = UI.AccentBg;
             _previewBtnIcon.Foreground = UI.Accent;
             AttachMirror();
             BuildBar();
@@ -138,7 +141,7 @@ public sealed class SettingsWindow : Window
             _sep.Visibility = Visibility.Collapsed;
             _previewCol.Width = new GridLength(0);
             _right.Visibility = Visibility.Collapsed;
-            _previewBtn.Background = CardBg;
+            _previewBtn.Background = UI.WinBg;
             _previewBtnIcon.Foreground = Dim;
             DetachPreview();
         }
@@ -204,7 +207,10 @@ public sealed class SettingsWindow : Window
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
     void DarkTitle()
     {
+        var hwnd = new WindowInteropHelper(this).Handle;
         int on = 1;
-        DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref on, sizeof(int));
+        DwmSetWindowAttribute(hwnd, 20, ref on, sizeof(int));
+        int capColor = 0x00100E0D;   // UI.WinBg (#0D0E10) as COLORREF 0x00BBGGRR
+        DwmSetWindowAttribute(hwnd, 35, ref capColor, sizeof(int));
     }
 }

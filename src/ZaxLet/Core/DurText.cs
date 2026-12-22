@@ -11,10 +11,12 @@ public static class DurText
     {
         var inv = CultureInfo.InvariantCulture;
         string s = L.T("dtk"), mn = L.T("mnt"), hr = L.T("jam");
-        if (sec < 1) return Math.Round(sec * 1000) + " ms";
-        if (sec < 60) return Math.Round(sec, 1).ToString("0.#", inv) + " " + s;
-        if (sec < 3600) { int m = (int)(sec / 60), r = (int)Math.Round(sec - m * 60); return r == 0 ? $"{m} {mn}" : $"{m} {mn} {r} {s}"; }
-        int h = (int)(sec / 3600), mm = (int)Math.Round((sec - h * 3600) / 60);
+        if (sec < 0.9995) return Math.Round(sec * 1000) + " ms";
+        // round before splitting into units, so a remainder never shows as "60 dtk" or "60 mnt"
+        sec = Math.Round(sec, sec < 59.95 ? 1 : 0);
+        if (sec < 60) return sec.ToString("0.#", inv) + " " + s;
+        if (sec < 3600) { int m = (int)(sec / 60), r = (int)(sec - m * 60); return r == 0 ? $"{m} {mn}" : $"{m} {mn} {r} {s}"; }
+        int total = (int)Math.Round(sec / 60), h = total / 60, mm = total % 60;
         return mm == 0 ? $"{h} {hr}" : $"{h} {hr} {mm} {mn}";
     }
 
