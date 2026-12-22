@@ -68,12 +68,14 @@ public static class ExplorerLockWatch
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+    [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hWnd);
     delegate bool EnumChildProc(IntPtr hWnd, IntPtr lParam);
     [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr hWndParent, EnumChildProc lpEnumFunc, IntPtr lParam);
 
     public static void Poll()
     {
         if (_checking) return;
+        if (_lastHwnd != IntPtr.Zero && !IsWindow(_lastHwnd)) _lastHwnd = IntPtr.Zero;
         var hwnd = Native.GetForegroundWindow();
         if (hwnd == IntPtr.Zero || hwnd == _lastHwnd) return;
 

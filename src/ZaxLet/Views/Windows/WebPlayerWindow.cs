@@ -273,7 +273,8 @@ public sealed class WebPlayerWindow : Window
         try
         {
             var host = SiteHost(_site);
-            bool allHidden = System.Linq.Enumerable.All(Wins.Values, w => w._hidden);
+            bool allHidden;
+            lock (Wins) allHidden = System.Linq.Enumerable.All(Wins.Values, w => w._hidden);
             foreach (var p in await _env.GetProcessExtendedInfosAsync())
             {
                 if (allHidden && p.ProcessInfo.Kind == CoreWebView2ProcessKind.Gpu)

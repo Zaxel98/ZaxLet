@@ -304,7 +304,7 @@ public static class CaptureService
         try
         {
             if (ScreenRecorder.Active)
-                System.Threading.Tasks.Task.Run(ScreenRecorder.StopAsync).Wait(FfmpegStopTimeoutMs + 2000);
+                System.Threading.Tasks.Task.Run(ScreenRecorder.StopAsync).Wait(ScreenRecorder.StopTimeoutMs + 3000);
             else if (_rec != null)
             {
                 var p = _rec;
@@ -419,8 +419,15 @@ public static class CaptureService
             };
             using var p = Process.Start(psi);
             if (p == null) return null;
-            var err = p.StandardError.ReadToEnd();
-            p.WaitForExit(FfmpegListTimeoutMs);
+            var errTask = p.StandardError.ReadToEndAsync();
+            if (!p.WaitForExit(FfmpegListTimeoutMs))
+            {
+                try { p.Kill(true); } catch { }
+                try { p.WaitForExit(1000); } catch { }
+                return null;
+            }
+            if (!errTask.Wait(1000)) return null;
+            var err = errTask.Result;
             bool inAudio = false;
             foreach (var raw in err.Split('\n'))
             {

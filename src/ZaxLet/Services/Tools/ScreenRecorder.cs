@@ -22,6 +22,9 @@ namespace ZaxLet;
 /// </summary>
 public static class ScreenRecorder
 {
+    public const int StopTimeoutMs = 15000;
+    const int AudioQueueCap = 200;   // ~2s at 10ms WASAPI packets
+
     public static bool Active => _tc != null;
     /// <summary>True when the last started recording carries microphone audio.</summary>
     public static bool MicOn { get; private set; }
@@ -68,8 +71,9 @@ public static class ScreenRecorder
             };
 
             int rate = 0, ch = 0;
-            _aq = new BlockingCollection<(byte[], TimeSpan, TimeSpan)>();
-            MicOn = withMic && StartMic(out rate, out ch);   // no mic or an unsupported format: record without audio
+            var aq = new BlockingCollection<(byte[], TimeSpan, TimeSpan)>(AudioQueueCap);
+            _aq = aq;
+            MicOn = withMic && StartMic(aq, out rate, out ch);   // no mic or an unsupported format: record without audio
 
             var vd = new VideoStreamDescriptor(VideoEncodingProperties.CreateUncompressed(MediaEncodingSubtypes.Bgra8, (uint)full.Width, (uint)full.Height));
             var source = MicOn
@@ -124,7 +128,11 @@ public static class ScreenRecorder
         try { _session?.Dispose(); } catch { }
         _q?.CompleteAdding();
         _micRun = false;
-        try { if (_done != null) await Task.WhenAny(_done, Task.Delay(15000)); }
+        var micTh = _micTh;
+        if (micTh != null && micTh.IsAlive)
+            await Task.Run(() => { try { micTh.Join(2000); } catch { } });
+        try { _aq?.CompleteAdding(); } catch { }
+        try { if (_done != null) await Task.WhenAny(_done, Task.Delay(StopTimeoutMs)); }
         catch (Exception ex) { App.Log(ex); }
         Cleanup();
     }
@@ -136,7 +144,9 @@ public static class ScreenRecorder
             var aq = _aq;
             while (aq != null && !aq.IsCompleted)
             {
-                if (!aq.TryTake(out var a, 100)) continue;
+                (byte[] Pcm, TimeSpan At, TimeSpan Len) a;
+                try { if (!aq.TryTake(out a, 100)) continue; }
+                catch (ObjectDisposedException) { return; }
                 using var w = new DataWriter();
                 w.WriteBytes(a.Pcm);
                 e.Request.Sample = MediaStreamSample.CreateFromBuffer(w.DetachBuffer(), a.At);
@@ -161,12 +171,12 @@ public static class ScreenRecorder
     // ---- microphone: WASAPI shared-mode capture on its own thread (COM objects must stay on the thread that created them) ----
 
     /// <summary>Starts the capture thread and waits until the default microphone is open. False = no usable microphone.</summary>
-    static bool StartMic(out int rate, out int ch)
+    static bool StartMic(BlockingCollection<(byte[], TimeSpan, TimeSpan)> aq, out int rate, out int ch)
     {
         int r = 0, c = 0;
         var ready = new ManualResetEventSlim();   // not disposed: the thread may still Set() it after this method returns
         _micRun = true;
-        _micTh = new Thread(() => MicLoop(ready, ref r, ref c)) { IsBackground = true, Name = "zaxlet-mic" };
+        _micTh = new Thread(() => MicLoop(ready, aq, ref r, ref c)) { IsBackground = true, Name = "zaxlet-mic" };
         _micTh.Start();
         bool ok = ready.Wait(3000) && r > 0;
         if (!ok) _micRun = false;
@@ -174,7 +184,7 @@ public static class ScreenRecorder
         return ok;
     }
 
-    static void MicLoop(ManualResetEventSlim ready, ref int rate, ref int ch)
+    static void MicLoop(ManualResetEventSlim ready, BlockingCollection<(byte[], TimeSpan, TimeSpan)> aq, ref int rate, ref int ch)
     {
         AudioEndpoint.IEnumerator en = null;
         AudioEndpoint.IDevice dev = null;
@@ -223,7 +233,8 @@ public static class ScreenRecorder
                     if (t0 == TimeSpan.MinValue) continue;   // the first video frame sets time zero; earlier audio is dropped
                     // qpc is in 100 ns units on the same clock as the capture frames' SystemRelativeTime
                     if (baseAt == TimeSpan.MinValue) baseAt = TimeSpan.FromTicks(Math.Max(0, (long)qpc - t0.Ticks));
-                    _aq?.TryAdd((pcm, baseAt + TimeSpan.FromSeconds(samples / (double)r), TimeSpan.FromSeconds(frames / (double)r)));
+                    try { aq.TryAdd((pcm, baseAt + TimeSpan.FromSeconds(samples / (double)r), TimeSpan.FromSeconds(frames / (double)r))); }
+                    catch (InvalidOperationException) { }
                     samples += frames;
                 }
             }
@@ -234,7 +245,7 @@ public static class ScreenRecorder
         {
             ready.Set();
             _micRun = false;
-            try { _aq?.CompleteAdding(); } catch { }
+            try { aq.CompleteAdding(); } catch { }
             if (pf != IntPtr.Zero) Marshal.FreeCoTaskMem(pf);
             if (cap != null) Marshal.ReleaseComObject(cap);
             if (ac != null) Marshal.ReleaseComObject(ac);
@@ -246,8 +257,11 @@ public static class ScreenRecorder
     static void Cleanup()
     {
         _micRun = false; MicOn = false;
-        try { _aq?.Dispose(); } catch { }
-        _aq = null;
+        var micTh = _micTh; _micTh = null;
+        var aq = _aq; _aq = null;
+        if (micTh != null && micTh.IsAlive) { try { micTh.Join(2000); } catch { } }
+        try { aq?.CompleteAdding(); } catch { }
+        if (micTh == null || !micTh.IsAlive) { try { aq?.Dispose(); } catch { } }
         try { _pool?.Dispose(); } catch { }
         try { _held?.Dispose(); } catch { }
         try { _dev?.Dispose(); } catch { }

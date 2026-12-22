@@ -114,17 +114,13 @@ public static class SendTo
             Shelf.Add(path);
             if (ShareServer.I.AppCount > 0)
             {
-                var items = Shelf.Snapshot();
-                int idx = items.FindIndex(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
-                if (idx >= 0)
+                int pin = Shelf.Pin(path);
+                var name = Path.GetFileName(path);
+                var b64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(name));
+                if (ShareServer.I.Command($"file {pin} {b64}") > 0)
                 {
-                    var name = Path.GetFileName(path);
-                    var b64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(name));
-                    if (ShareServer.I.Command($"file {idx} {b64}") > 0)
-                    {
-                        IslandWindow.Instance?.Alert(L.F("Dikirim ke HP: {0}", name), 5);
-                        continue;
-                    }
+                    IslandWindow.Instance?.Alert(L.F("Dikirim ke HP: {0}", name), 5);
+                    continue;
                 }
             }
             IslandWindow.Instance?.Alert(L.T("Berkas masuk Shelf (HP belum tersambung)"), 5);

@@ -42,13 +42,15 @@ public sealed class AudioFlow
         [PreserveSig] int GetNextPacketSize(out uint frames);
     }
 
+    sealed class LoopState { public volatile bool Run = true; public readonly ManualResetEventSlim Done = new(); }
+
     // ---- state ----
     const int Frame = 1024, Hist = 1200;   // analysis frame ~21 ms; history ~25s
     readonly object _lk = new();
     readonly long[] _t = new long[Hist];
     readonly double[] _v = new double[Hist];
     int _head, _count, _users;
-    Thread _th;
+    LoopState _state, _lastState;
     volatile bool _run;
     long _lastData, _lastVoice, _startedAt;
     double _voiced, _peak = -200, _floor = 200, _minDb = 200, _maxDb = -200;
@@ -66,8 +68,19 @@ public sealed class AudioFlow
     /// <summary>Seconds since vocals were last detected.</summary>
     public double SilentFor => (Stopwatch.GetTimestamp() - Interlocked.Read(ref _lastVoice)) / (double)Stopwatch.Frequency;
 
-    public void Acquire() { lock (_lk) { _users++; if (!_run) Start(); } }
-    public void Release() { lock (_lk) if (--_users <= 0) { _users = 0; _run = false; } }
+    public void Acquire() { lock (_lk) { _users++; if (_state == null) StartLocked(); } }
+    public void Release()
+    {
+        lock (_lk)
+        {
+            if (--_users > 0) return;
+            _users = 0;
+            var prev = _state;
+            _state = null;
+            _run = false;
+            if (prev != null) prev.Run = false;
+        }
+    }
 
     /// <summary>Total voiced seconds in the last <paramref name="secondsAgo"/> seconds.</summary>
     public double VoicedSince(double secondsAgo)
@@ -89,21 +102,22 @@ public sealed class AudioFlow
 
     public string DebugStats() => $"frames={_frames} voicedSec={_voiced:0.0} capturing={CapturingFor:0.0}s dB[{_minDb:0}..{_maxDb:0}] floor={_floor:0} peak={_peak:0} {ModelInfo}";
 
-    void Start()
+    void StartLocked()
     {
-        if (_run) return;
-        if (_th != null && _th.IsAlive) { try { _th.Join(500); } catch { } }
+        var prev = _lastState;
+        var cur = new LoopState();
+        _state = cur;
+        _lastState = cur;
         _run = true;
         _frames = 0; _voiced = 0; _count = 0; _head = 0; _peak = -200; _floor = 200; _minDb = 200; _maxDb = -200; _on = 0;
         Interlocked.Exchange(ref _startedAt, Stopwatch.GetTimestamp());
         Interlocked.Exchange(ref _lastVoice, Stopwatch.GetTimestamp() - Stopwatch.Frequency * 10);
-        _th = new Thread(Loop) { IsBackground = true, Name = "zaxlet-flow", Priority = ThreadPriority.BelowNormal };
-        _th.Start();
+        new Thread(() => Loop(cur, prev)) { IsBackground = true, Name = "zaxlet-flow", Priority = ThreadPriority.BelowNormal }.Start();
     }
 
     static void Ok(int hr) { if (hr < 0) Marshal.ThrowExceptionForHR(hr); }
 
-    void Loop()
+    void Loop(LoopState cur, LoopState prev)
     {
         AudioEndpoint.IEnumerator en = null;
         AudioEndpoint.IDevice dev = null;
@@ -112,6 +126,12 @@ public sealed class AudioFlow
         IntPtr pf = IntPtr.Zero;
         try
         {
+            if (prev != null)
+            {
+                while (cur.Run && !prev.Done.Wait(200)) { }
+                prev = null;
+            }
+            if (!cur.Run) return;
             en = (AudioEndpoint.IEnumerator)new AudioEndpoint.MMDeviceEnumeratorCom();
             Ok(en.GetDefaultAudioEndpoint(0, 0, out dev));   // eRender, eConsole
             var iidAc = typeof(IAudioClient).GUID;
@@ -130,10 +150,10 @@ public sealed class AudioFlow
             var win = Dsp.Hann(Frame);
             var buf = new float[Frame];
             int fill = 0;
-            while (_run)
+            while (cur.Run)
             {
                 Thread.Sleep(12);
-                while (_run && cap.GetNextPacketSize(out var n) == 0 && n > 0)
+                while (cur.Run && cap.GetNextPacketSize(out var n) == 0 && n > 0)
                 {
                     Ok(cap.GetBuffer(out var data, out var frames, out var flags, out _, out _));
                     try
@@ -149,7 +169,7 @@ public sealed class AudioFlow
                                 s /= ch;
                             }
                             buf[fill++] = s;
-                            if (fill == Frame) { Tap?.Invoke(buf, rate); Analyze(buf, win, rate, silent); fill = 0; }
+                            if (fill == Frame) { if (cur.Run) { Tap?.Invoke(buf, rate); Analyze(buf, win, rate, silent, cur); } fill = 0; }
                         }
                     }
                     finally { cap.ReleaseBuffer(frames); }
@@ -160,12 +180,16 @@ public sealed class AudioFlow
         catch (Exception ex) { App.Log(ex); }
         finally
         {
-            _run = false;
+            lock (_lk)
+            {
+                if (ReferenceEquals(_state, cur)) { _state = null; _run = false; }
+            }
             if (pf != IntPtr.Zero) Marshal.FreeCoTaskMem(pf);
             if (cap != null) Marshal.ReleaseComObject(cap);
             if (ac != null) Marshal.ReleaseComObject(ac);
             if (dev != null) Marshal.ReleaseComObject(dev);
             if (en != null) Marshal.ReleaseComObject(en);
+            cur.Done.Set();
         }
     }
 
@@ -208,8 +232,9 @@ public sealed class AudioFlow
     }
 
     // single frame: if this song's model is trained, use it; before that, use vocal band energy heuristic (300-3400 Hz) relative to level range
-    void Analyze(float[] frame, float[] win, int rate, bool silent)
+    void Analyze(float[] frame, float[] win, int rate, bool silent, LoopState cur)
     {
+        if (!cur.Run) return;
         long now = Stopwatch.GetTimestamp();
         var x = Features(frame, win, rate);
         double db = x[0], ratio = Math.Pow(10, x[1] / 10);
@@ -235,6 +260,7 @@ public sealed class AudioFlow
         double dt = (double)Frame / rate;
         lock (_lk)
         {
+            if (!cur.Run) return;
             if (voice) { _voiced += dt; Interlocked.Exchange(ref _lastVoice, now); }
             _frames++;
             _t[_head] = now; _v[_head] = _voiced;

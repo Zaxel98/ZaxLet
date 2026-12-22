@@ -147,11 +147,14 @@ static class Setup
         using (Stream res = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))
         using (ZipArchive zip = new ZipArchive(res, ZipArchiveMode.Read))
         {
+            string root = Path.GetFullPath(dir);
+            if (!root.EndsWith(Path.DirectorySeparatorChar.ToString()))
+                root += Path.DirectorySeparatorChar;
             int n = 0;
             foreach (ZipArchiveEntry e in zip.Entries)
             {
-                string dest = Path.GetFullPath(Path.Combine(dir, e.FullName));
-                if (!dest.StartsWith(Path.GetFullPath(dir), StringComparison.OrdinalIgnoreCase)) continue;   // do not escape target folder
+                string dest = Path.GetFullPath(Path.Combine(root, e.FullName));
+                if (!dest.StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;   // do not escape target folder
                 if (e.FullName.EndsWith("/")) { Directory.CreateDirectory(dest); continue; }
                 Directory.CreateDirectory(Path.GetDirectoryName(dest));
                 e.ExtractToFile(dest, true);

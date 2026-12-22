@@ -4,6 +4,7 @@ using System.Text;
 #if WINDOWS
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 #endif
@@ -45,10 +46,12 @@ public static class VoiceDictation
     }
 
 #if WINDOWS
-    const int MmWimData = 0x3C0;
-    const int CallbackFunction = 0x00030000;
+    const int CallbackEvent = 0x00050000;
+    const uint WhdrDone = 0x00000001;
     const int BufBytes = 3200;   // 100 ms at 16 kHz 16-bit mono
     const int BufCount = 4;
+    const int MaxRecordSeconds = 300;
+    const int MaxPcmBytes = 32000 * MaxRecordSeconds;
 
     [StructLayout(LayoutKind.Sequential)]
     struct WaveFormatEx
@@ -66,9 +69,7 @@ public static class VoiceDictation
         public IntPtr lpNext, reserved;
     }
 
-    delegate void WaveInProc(IntPtr hwi, uint uMsg, IntPtr dwInstance, IntPtr dwParam1, IntPtr dwParam2);
-
-    [DllImport("winmm.dll")] static extern int waveInOpen(out IntPtr phwi, uint uDeviceId, ref WaveFormatEx pwfx, WaveInProc dwCallback, IntPtr dwInstance, uint fdwOpen);
+    [DllImport("winmm.dll")] static extern int waveInOpen(out IntPtr phwi, uint uDeviceId, ref WaveFormatEx pwfx, IntPtr dwCallback, IntPtr dwInstance, uint fdwOpen);
     [DllImport("winmm.dll")] static extern int waveInPrepareHeader(IntPtr hwi, IntPtr pwh, int cbwh);
     [DllImport("winmm.dll")] static extern int waveInUnprepareHeader(IntPtr hwi, IntPtr pwh, int cbwh);
     [DllImport("winmm.dll")] static extern int waveInAddBuffer(IntPtr hwi, IntPtr pwh, int cbwh);
@@ -80,13 +81,15 @@ public static class VoiceDictation
 
     static readonly object _lk = new();
     static IntPtr _hwi;
-    static WaveInProc _cb;
+    static AutoResetEvent _evt;
+    static Thread _recTh;
     static MemoryStream _pcm;
     static GCHandle[] _bufHandles;
     static IntPtr[] _hdrPtrs;
-    static bool _recording, _busy;
+    static volatile bool _recording;
+    static bool _busy;
 
-    public static bool Recording { get { lock (_lk) return _recording; } }
+    public static bool Recording => _recording;
 
     public static void Toggle()
     {
@@ -121,10 +124,11 @@ public static class VoiceDictation
                 cbSize = 0,
             };
             _pcm = new MemoryStream();
-            _cb = OnWaveIn;
-            if (waveInOpen(out _hwi, 0xFFFFFFFFu, ref fmt, _cb, IntPtr.Zero, CallbackFunction) != 0)
+            _evt = new AutoResetEvent(false);
+            if (waveInOpen(out _hwi, 0xFFFFFFFFu, ref fmt, _evt.SafeWaitHandle.DangerousGetHandle(), IntPtr.Zero, CallbackEvent) != 0)
             {
-                _pcm.Dispose(); _pcm = null; _cb = null;
+                _pcm.Dispose(); _pcm = null;
+                _evt.Dispose(); _evt = null;
                 IslandWindow.Instance?.Alert(L.T("Mikrofon tidak tersedia"), 4);
                 return;
             }
@@ -141,27 +145,57 @@ public static class VoiceDictation
                 waveInPrepareHeader(_hwi, _hdrPtrs[i], hdrSize);
                 waveInAddBuffer(_hwi, _hdrPtrs[i], hdrSize);
             }
-            waveInStart(_hwi);
             _recording = true;
+            waveInStart(_hwi);
+            var hwi = _hwi; var evt = _evt; var hdrPtrs = _hdrPtrs; var pcm = _pcm;
+            _recTh = new Thread(() => RecordLoop(hwi, evt, hdrPtrs, pcm)) { IsBackground = true, Name = "zaxlet-dictate" };
+            _recTh.Start();
         }
-        LiveActivity.Update(System.Text.Json.JsonSerializer.Serialize(new { id = "dictate", title = L.T("Dikte suara"), text = L.T("Merekam… tekan lagi untuk berhenti"), ttl = 300 }));
+        LiveActivity.Update(System.Text.Json.JsonSerializer.Serialize(new { id = "dictate", title = L.T("Dikte suara"), text = L.T("Merekam… tekan lagi untuk berhenti"), ttl = MaxRecordSeconds }));
     }
 
-    static void OnWaveIn(IntPtr hwi, uint uMsg, IntPtr dwInstance, IntPtr dwParam1, IntPtr dwParam2)
+    static void RecordLoop(IntPtr hwi, AutoResetEvent evt, IntPtr[] hdrPtrs, MemoryStream pcm)
     {
-        if (uMsg != MmWimData || dwParam1 == IntPtr.Zero) return;
-        lock (_lk)
+        int hdrSize = Marshal.SizeOf<WaveHdr>();
+        var tmp = new byte[BufBytes];
+        int next = 0;   // buffers fill in the order they were queued: always drain the oldest first
+        try
         {
-            if (!_recording || _pcm == null) return;
-            var hdr = Marshal.PtrToStructure<WaveHdr>(dwParam1);
-            if (hdr.dwBytesRecorded > 0)
+            while (_recording)
             {
-                var tmp = new byte[hdr.dwBytesRecorded];
-                Marshal.Copy(hdr.lpData, tmp, 0, tmp.Length);
-                _pcm.Write(tmp, 0, tmp.Length);
+                evt.WaitOne(200);
+                if (!_recording) break;
+                for (int done = 0; done < hdrPtrs.Length && _recording; done++)
+                {
+                    var ptr = hdrPtrs[next];
+                    var hdr = Marshal.PtrToStructure<WaveHdr>(ptr);
+                    if ((hdr.dwFlags & WhdrDone) == 0) break;
+                    next = (next + 1) % hdrPtrs.Length;
+                    if (hdr.dwBytesRecorded > 0)
+                    {
+                        int n = (int)Math.Min(hdr.dwBytesRecorded, (uint)tmp.Length);
+                        int room = MaxPcmBytes - (int)pcm.Length;
+                        if (room > 0)
+                        {
+                            int copy = Math.Min(n, room);
+                            Marshal.Copy(hdr.lpData, tmp, 0, copy);
+                            pcm.Write(tmp, 0, copy);
+                        }
+                        if (pcm.Length >= MaxPcmBytes)
+                        {
+                            _ = Task.Run(StopAndTranscribe);
+                            return;
+                        }
+                    }
+                    if (waveInAddBuffer(hwi, ptr, hdrSize) != 0)
+                    {
+                        _ = Task.Run(StopAndTranscribe);
+                        return;
+                    }
+                }
             }
-            waveInAddBuffer(hwi, dwParam1, Marshal.SizeOf<WaveHdr>());
         }
+        catch (Exception ex) { App.Log(ex); }
     }
 
     static void StopAndTranscribe()
@@ -170,22 +204,27 @@ public static class VoiceDictation
         IntPtr[] hdrPtrs;
         GCHandle[] bufHandles;
         MemoryStream pcm;
+        AutoResetEvent evt;
+        Thread recTh;
         lock (_lk)
         {
             if (!_recording) return;
             _recording = false;
             _busy = true;
-            hwi = _hwi;
-            _hwi = IntPtr.Zero;
-            hdrPtrs = _hdrPtrs;
-            _hdrPtrs = null;
-            bufHandles = _bufHandles;
-            _bufHandles = null;
-            pcm = _pcm;
-            _pcm = null;
+            hwi = _hwi; _hwi = IntPtr.Zero;
+            hdrPtrs = _hdrPtrs; _hdrPtrs = null;
+            bufHandles = _bufHandles; _bufHandles = null;
+            pcm = _pcm; _pcm = null;
+            evt = _evt; _evt = null;
+            recTh = _recTh; _recTh = null;
         }
 
-        // Stop/reset winmm outside _lk so an in-flight OnWaveIn callback cannot deadlock on _lk.
+        // Stop the reader thread before tearing down winmm headers so no buffer is reused or freed in flight.
+        try { evt?.Set(); } catch { }
+        if (recTh != null && recTh.IsAlive && recTh != Thread.CurrentThread)
+        {
+            try { recTh.Join(2000); } catch { }
+        }
         if (hwi != IntPtr.Zero)
         {
             waveInStop(hwi);
@@ -202,9 +241,9 @@ public static class VoiceDictation
             }
             waveInClose(hwi);
         }
+        evt?.Dispose();
         if (bufHandles != null)
             foreach (var h in bufHandles) if (h.IsAllocated) h.Free();
-        _cb = null;
         var pcmBytes = pcm?.ToArray() ?? Array.Empty<byte>();
         pcm?.Dispose();
 

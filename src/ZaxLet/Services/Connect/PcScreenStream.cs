@@ -96,9 +96,9 @@ public static class PcScreenStream
                 int dstH = (int)Math.Round(b.Height * (dstW / (double)b.Width));
                 using var raw = new Bitmap(b.Width, b.Height, PixelFormat.Format24bppRgb);
                 using (var g = Graphics.FromImage(raw)) g.CopyFromScreen(b.Left, b.Top, 0, 0, b.Size);
-                using var scaled = dstW == b.Width ? raw : new Bitmap(raw, dstW, dstH);
+                using var scaled = dstW == b.Width ? null : new Bitmap(raw, dstW, dstH);
                 ms.SetLength(0);
-                scaled.Save(ms, JpegCodec, ep);
+                (scaled ?? raw).Save(ms, JpegCodec, ep);
                 var buf = ms.GetBuffer();
                 int len = (int)ms.Length;
                 await WriteWsFrame(ns, 2, buf, len, ct);

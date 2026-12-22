@@ -689,7 +689,7 @@ public sealed class ControlView : TabView
             foreach (var r in _brightRows) { r.DebounceCts?.Cancel(); r.DebounceCts?.Dispose(); }
             _brightRows.Clear();
             _brightnessList.Children.Clear();
-            _brightEmpty.Text = L.T("Tidak ada layar yang bisa diatur kecerahannya.");
+            _brightEmpty.Text = L.T("Tidak ada monitor luar yang tersambung. Sambungkan monitor luar yang mendukung DDC/CI.");
             _brightEmpty.Visibility = Visibility.Visible;
             return;
         }
@@ -698,10 +698,7 @@ public sealed class ControlView : TabView
         int extIdx = 1;
         foreach (var e in entries)
         {
-            string name = e.IsInternal
-                ? L.T("Layar laptop")
-                : (!string.IsNullOrEmpty(e.Name) ? e.Name : L.F("Monitor {0}", extIdx));
-            if (!e.IsInternal) extIdx++;
+            string name = !string.IsNullOrEmpty(e.Name) ? e.Name : L.F("Monitor {0}", extIdx++);
             specs.Add((e, false, name));
             if (e.Contrast >= 0) specs.Add((e, true, name));
         }

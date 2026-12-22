@@ -91,7 +91,7 @@ public static class FfmpegPack
 
     public static async Task DownloadAsync(Action progress)
     {
-        var tmp = Path.Combine(Path.GetTempPath(), "zaxlet-ffmpeg.zip");
+        var tmp = PackHash.TempFile(".zip");
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(20) };

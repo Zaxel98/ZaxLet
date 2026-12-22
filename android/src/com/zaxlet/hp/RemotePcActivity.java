@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.Matrix;
+import android.graphics.drawable.Drawable;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
@@ -46,8 +48,17 @@ public final class RemotePcActivity extends Activity {
         img.setOnTouchListener((v, e) -> {
             if (!allowControl || scrWs == null || v.getWidth() <= 0 || v.getHeight() <= 0) return false;
             if (e.getAction() == MotionEvent.ACTION_UP) {
-                float nx = Math.max(0f, Math.min(1f, e.getX() / v.getWidth()));
-                float ny = Math.max(0f, Math.min(1f, e.getY() / v.getHeight()));
+                Drawable d = img.getDrawable();
+                if (d == null || d.getIntrinsicWidth() <= 0 || d.getIntrinsicHeight() <= 0) return true;
+                float[] pts = new float[] { e.getX() - v.getPaddingLeft(), e.getY() - v.getPaddingTop() };
+                Matrix inv = new Matrix();
+                if (!img.getImageMatrix().invert(inv)) return true;
+                inv.mapPoints(pts);
+                float dw = d.getIntrinsicWidth();
+                float dh = d.getIntrinsicHeight();
+                if (pts[0] < 0f || pts[0] > dw || pts[1] < 0f || pts[1] > dh) return true;
+                float nx = Math.max(0f, Math.min(1f, pts[0] / dw));
+                float ny = Math.max(0f, Math.min(1f, pts[1] / dh));
                 sendJson("{\"t\":\"tap\",\"x\":" + nx + ",\"y\":" + ny + "}");
             }
             return true;

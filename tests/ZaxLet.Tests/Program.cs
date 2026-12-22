@@ -1243,7 +1243,7 @@ if (!miscOk) fail++;
         && MonitorBrightness.CleanDisplayName("  ") == null
         && MonitorBrightness.CleanDisplayName(null) == null
         && MonitorBrightness.CleanDisplayName(" DELL U2720Q ") == "DELL U2720Q";
-    var noCon = new MonitorBrightness.Entry("ddc:x", "", false, "x", 0, 50, 0, 100);
+    var noCon = new MonitorBrightness.Entry("ddc:x", "", "x", 0, 50, 0, 100);
     bool conOk = noCon.Contrast == -1 && !MonitorBrightness.SetContrast(noCon, 50, out _);
     bool ok = pctOk && fromOk && nameOk && conOk;
     Console.WriteLine(ok ? "BRIGHTNESS OK" : $"BRIGHTNESS GAGAL pct={pctOk} from={fromOk} name={nameOk} con={conOk}");

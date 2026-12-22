@@ -1,17 +1,14 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 
 namespace ZaxLet;
 
-/// <summary>Reads and sets monitor brightness for internal laptop displays (WMI) and external DDC/CI monitors (dxva2.dll).</summary>
+/// <summary>Reads and sets monitor brightness and contrast for external DDC/CI monitors (dxva2.dll).</summary>
 public static class MonitorBrightness
 {
-    public sealed record Entry(string Id, string Name, bool IsInternal, string DeviceName, int PhysicalIndex, int Percent, uint Min, uint Max, int Contrast = -1, uint CMin = 0, uint CMax = 100);
-
-    const uint EDD_GET_DEVICE_INTERFACE_NAME = 0x00000001;
+    public sealed record Entry(string Id, string Name, string DeviceName, int PhysicalIndex, int Percent, uint Min, uint Max, int Contrast = -1, uint CMin = 0, uint CMax = 100);
 
     delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdcMonitor, ref RECT lprcMonitor, IntPtr dwData);
 
@@ -110,24 +107,6 @@ public static class MonitorBrightness
         return s;
     }
 
-    static dynamic ConnectWmi()
-    {
-        dynamic loc = Activator.CreateInstance(Type.GetTypeFromProgID("WbemScripting.SWbemLocator"));
-        return loc.ConnectServer(".", @"root\wmi");
-    }
-
-    static int? ReadInternalWmi()
-    {
-        try
-        {
-            dynamic svc = ConnectWmi();
-            foreach (dynamic o in (IEnumerable)svc.ExecQuery("SELECT CurrentBrightness FROM WmiMonitorBrightness"))
-                return Math.Clamp(Convert.ToInt32(o.CurrentBrightness), 0, 100);
-        }
-        catch { }
-        return null;
-    }
-
     static string GetDisplayDeviceName(string deviceName)
     {
         var dd = new DISPLAY_DEVICE { cb = Marshal.SizeOf<DISPLAY_DEVICE>() };
@@ -136,13 +115,10 @@ public static class MonitorBrightness
         return null;
     }
 
-    /// <summary>Enumerates all controllable displays (internal WMI + external DDC/CI). Slow: call on a background thread.</summary>
+    /// <summary>Enumerates controllable external DDC/CI displays. Slow: call on a background thread.</summary>
     public static List<Entry> ReadAll()
     {
         var list = new List<Entry>();
-
-        if (ReadInternalWmi() is int internalPct)
-            list.Add(new Entry("wmi:internal", "", true, "", 0, internalPct, 0, 100));
 
         try
         {
@@ -170,7 +146,7 @@ public static class MonitorBrightness
                         int contrast = -1;
                         if (GetMonitorContrast(pms[i].hPhysicalMonitor, out uint cMin, out uint cCur, out uint cMax) && cMax > cMin)
                             contrast = ToPercent(cCur, cMin, cMax);
-                        list.Add(new Entry($"ddc:{mi.szDevice}:{i}", name, false, mi.szDevice, i, ToPercent(cur, min, max), min, max, contrast, cMin, cMax));
+                        list.Add(new Entry($"ddc:{mi.szDevice}:{i}", name, mi.szDevice, i, ToPercent(cur, min, max), min, max, contrast, cMin, cMax));
                     }
                 }
                 finally
@@ -186,39 +162,17 @@ public static class MonitorBrightness
         return list;
     }
 
-    /// <summary>Sets brightness (0..100) for a monitor entry. Slow: call on a background thread.</summary>
+    /// <summary>Sets brightness (0..100) for an external DDC/CI monitor entry. Slow: call on a background thread.</summary>
     public static bool Set(Entry entry, int percent, out Exception error)
     {
-        error = null;
         int pct = Math.Clamp(percent, 0, 100);
-
-        if (entry.IsInternal)
-        {
-            try
-            {
-                dynamic svc = ConnectWmi();
-                foreach (dynamic o in (IEnumerable)svc.ExecQuery("SELECT * FROM WmiMonitorBrightnessMethods"))
-                {
-                    o.WmiSetBrightness(1, (byte)pct);
-                    return true;
-                }
-                error = new InvalidOperationException("WmiMonitorBrightnessMethods returned no instances.");
-                return false;
-            }
-            catch (Exception ex)
-            {
-                error = ex;
-                return false;
-            }
-        }
-
         return SetDdc(entry, h => SetMonitorBrightness(h, FromPercent(pct, entry.Min, entry.Max)), out error);
     }
 
     /// <summary>Sets contrast (0..100) on an external DDC/CI monitor. Slow: call on a background thread.</summary>
     public static bool SetContrast(Entry entry, int percent, out Exception error)
     {
-        if (entry.IsInternal || entry.Contrast < 0)
+        if (entry.Contrast < 0)
         {
             error = new InvalidOperationException("Contrast is not available for this display.");
             return false;

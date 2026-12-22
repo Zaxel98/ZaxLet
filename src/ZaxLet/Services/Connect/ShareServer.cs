@@ -23,7 +23,28 @@ public static class Shelf
     public static List<string> Items = (Store.Load<List<string>>("shelf.json") ?? new()).Where(File.Exists).ToList();
     public static string Inbox => Path.Combine(Settings.Dir, "inbox");
 
+    const int PinBase = 1_000_000_000, MaxPins = 256;
+    static int _nextPin = PinBase;
+    static readonly Dictionary<int, string> _pins = new();
+    static readonly Queue<int> _pinOrder = new();
+
     public static List<string> Snapshot() { lock (_lock) return Items.ToList(); }
+
+    /// <summary>Assigns a stable download id so removing other Shelf items before the phone fetches cannot shift it.</summary>
+    public static int Pin(string path)
+    {
+        lock (_lock)
+        {
+            if (_nextPin >= int.MaxValue - 1) _nextPin = PinBase;
+            int id = _nextPin++;
+            _pins[id] = path;
+            _pinOrder.Enqueue(id);
+            while (_pinOrder.Count > MaxPins) _pins.Remove(_pinOrder.Dequeue());
+            return id;
+        }
+    }
+
+    public static string ResolvePin(int id) { lock (_lock) return _pins.TryGetValue(id, out var p) && Items.Contains(p) ? p : null; }   // removed from the Shelf = no longer downloadable
 
     public static void Add(string path)
     {
@@ -748,9 +769,14 @@ public sealed class ShareServer
 
     async Task Download(Stream ns, int idx)
     {
-        var items = Shelf.Snapshot();
-        if (idx < 0 || idx >= items.Count || !File.Exists(items[idx])) { await Send(ns, 404, "text/plain", "not found"); return; }
-        var fi = new FileInfo(items[idx]);
+        string file = Shelf.ResolvePin(idx);
+        if (file == null)
+        {
+            var items = Shelf.Snapshot();
+            if (idx >= 0 && idx < items.Count) file = items[idx];
+        }
+        if (file == null || !File.Exists(file)) { await Send(ns, 404, "text/plain", "not found"); return; }
+        var fi = new FileInfo(file);
         var h = $"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {fi.Length}\r\nContent-Disposition: attachment; filename*=UTF-8''{Uri.EscapeDataString(fi.Name)}\r\nConnection: close\r\n\r\n";
         await ns.WriteAsync(Encoding.ASCII.GetBytes(h));
         using var fs = new FileStream(fi.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);

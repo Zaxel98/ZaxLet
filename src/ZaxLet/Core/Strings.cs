@@ -1509,8 +1509,7 @@ public static class Strings
         ["Deskripsi"] = "Description",
         ["5 menit terakhir"] = "Last 5 minutes",
         ["Membaca layar..."] = "Reading displays...",
-        ["Tidak ada layar yang bisa diatur kecerahannya."] = "No display supports brightness control.",
-        ["Layar laptop"] = "Laptop screen",
+        ["Tidak ada monitor luar yang tersambung. Sambungkan monitor luar yang mendukung DDC/CI."] = "No external monitor connected. Connect an external monitor that supports DDC/CI.",
         ["Kontras"] = "Contrast",
         ["Monitor {0}"] = "Monitor {0}",
     };
