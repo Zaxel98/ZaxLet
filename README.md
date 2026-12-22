@@ -5,7 +5,18 @@
 [![Release](https://img.shields.io/github/v/release/Zaxel98/ZaxLet?label=release)](https://github.com/Zaxel98/ZaxLet/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Zaxel98/ZaxLet/total?label=downloads)](https://github.com/Zaxel98/ZaxLet/releases)
 
-[Why](#why-zaxlet) · [Features](#features) · [Install](#install) · [Quick start](#quick-start) · [Privacy](#privacy) · [FAQ](#faq) · [Build](#build-from-source)
+<p align="center"><img src="docs/img/island-music.png" width="820" alt="The ZaxLet island hanging from the top of the screen, open on the Media tab: cover art, progress bar, controls, synced lyrics and the tab bar"><br><sub>Every screenshot here is the real app, filled with sample data.</sub></p>
+
+[New in 1.6](#new-in-16) · [Why](#why-zaxlet) · [Features](#features) · [Install](#install) · [Quick start](#quick-start) · [Privacy](#privacy) · [FAQ](#faq) · [Build](#build-from-source)
+
+## New in 1.6
+
+- A built-in [Task Manager](#system-and-ai-usage), opened from the Monitor tab.
+- Brightness and contrast control for external monitors.
+- Your PC's Windows notifications in the island, if you turn that on.
+- An audio visualizer in the closed pill, and a scene of its own behind each tab.
+- An optional warning screen at 90 °C.
+- Redesigned tool studios, Network & DNS page and Settings.
 
 ## Why ZaxLet
 
@@ -18,7 +29,7 @@
 
 The default tabs are Media, AI, Monitor, Today, Sky, Water, Communication, Control Panel, Shelf, Capture and Timer. Tools and Settings sit in the corners of the bar. Tabs can be hidden and reordered.
 
-**Media and lyrics**
+### Media and lyrics
 - Track, cover art and controls for Spotify, YouTube and any player Windows can see, with volume and shuffle in the Media tab.
 - Synced lyrics that fill word by word, following the singer. The fill listens to the audio playing on your PC (never recorded), so instrumental breaks hold still.
 - Lyrics are found automatically across several sources, even for YouTube videos with messy titles such as "Artist - Song (Audio)". For compilation videos with a track list in the description, the title, lyrics and progress bar follow the song that is playing now. Click or drag the progress bar to jump around, also for YouTube in a browser.
@@ -28,45 +39,44 @@ The default tabs are Media, AI, Monitor, Today, Sky, Water, Communication, Contr
 - Spotify ads are recognised (no lyrics lookup, not counted), and a weekly recap shows your top songs and artists, kept only on this PC.
 - The YouTube, Spotify and WhatsApp Web buttons open each site in its own locked ZaxLet window, and they can be open at the same time. They share one browser process and one sign-in. The buttons need the optional WebView + Adblock add-on (about 13 MB, which bundles uBlock Origin Lite alongside built-in YouTube ad filtering), and the first press offers to install it. Minimize a window and it moves to the tray for music mode: the view is hidden, memory stays low, and the island keeps showing the song and its position. Bring it back from the tray menu or with the button in the Media tab.
 
-<p align="center"><img src="docs/img/island-music.png" width="600" alt="ZaxLet island on the Media tab: track, progress bar, controls and synced lyrics"><br><sub>The Media tab (real app; cover art and lyrics are placeholders here).</sub></p>
-
-**Tools**
+### Tools
 
 The Tools button opens a window with 63 tools in seven categories (six unified studios plus utilities).
 
-<p align="center"><img src="docs/img/tools-home.png" width="720" alt="The Tools window: a drop zone on top, favorites, and the tool categories"><br><sub>The Tools window: drop a file on the home page, or pick a category.</sub></p>
+<p align="center"><img src="docs/img/tools-home.png" width="820" alt="The Tools window: a drop zone on top, favorites, and the tool categories"><br><sub>The Tools window: drop a file on the home page, or pick a category.</sub></p>
 
 | Category | Examples |
 |---|---|
-| Images (15) | Image Studio — compress and resize, convert format, crop to ratio, rotate and flip, combine, split grid, watermark, remove metadata, image to ICO, image info, redact area, side-by-side compare with PSNR, rounded frame, remove white background, offline AI background remover (add-on) |
+| Images (15) | Image Studio: compress and resize, convert format, crop to ratio, rotate and flip, combine, split grid, watermark, remove metadata, image to ICO, image info, redact area, side-by-side compare with PSNR, rounded frame, remove white background, offline AI background remover (add-on) |
 | PDF (1) | PDF Studio, inside the Tools window: every page as a thumbnail; drag to reorder, delete, rotate, duplicate, crop a single page, large preview, insert or replace pages from other PDFs or images, keep or remove a page range, reverse order, one Save as dialog (PDF, one PDF per page, PNG, JPG), page numbers, watermark, digital signature, password, compress to a target size |
-| Data & Dev (16) | Data & Dev Studio — format JSON and XML, CSV to JSON, JSON to CSV, YAML to JSON, number statistics, Base64, URL encode, hash, UUID, timestamp, JWT reader, regex tester, number bases, px to rem, color and WCAG contrast |
-| Text (10) | Text Studio — word count, case, find and replace, diff, clean spaces or single line, sort lines, remove duplicate lines, extract URLs and emails, slug, lorem ipsum |
-| Files (8) | File Studio — create and extract ZIP, file hash, bulk rename, file info, duplicate finder, NTFS `$MFT` Disk Space Analyzer, Port Killer and File Locksmith (with automatic Explorer "File In Use" detection) |
+| Data & Dev (16) | Data & Dev Studio: format JSON and XML, CSV to JSON, JSON to CSV, YAML to JSON, number statistics, Base64, URL encode, hash, UUID, timestamp, JWT reader, regex tester, number bases, px to rem, color and WCAG contrast |
+| Text (10) | Text Studio: word count, case, find and replace, diff, clean spaces or single line, sort lines, remove duplicate lines, extract URLs and emails, slug, lorem ipsum |
+| Files (8) | File Studio: create and extract ZIP, file hash, bulk rename, file info, duplicate finder, NTFS `$MFT` Disk Space Analyzer, Port Killer and File Locksmith (with automatic Explorer "File In Use" detection) |
 | Utilities (7) | OCR of a screen area, color picker, QR code (text, URL, or WiFi), random password, date difference, calculator and converter, percentage calculator |
-| Media (6) | Media Studio — extract audio, compress video, convert to MP4, trim, video to GIF, convert audio |
+| Media (6) | Media Studio: extract audio, compress video, convert to MP4, trim, video to GIF, convert audio |
 
 - Drop a file or folder on the home page and it offers the tools that accept it. The home page also keeps recent files, recent tools and favorites.
 - Each tool page shows input and result side by side, with a drop zone, examples and a live result or preview.
 - Everything runs on your PC. Only the six Media tools need the ffmpeg add-on (about 100 MB).
 
-**Capture and recording**
+### Capture and recording
 - Screenshots of the full screen, an area, a window, or a scrolling area; an area can be pinned directly on top of other windows from the annotation bar. Screenshots go to `Pictures\ZaxLet`, or the folder you pick in Settings.
 - Screen recording (full screen or an area) uses the Windows capture API and the H.264 encoder that ships with Windows, so it needs no download. A switch adds the microphone for the current session. Recordings go to `Videos\ZaxLet`.
 - Offline voice dictation (optional Whisper add-on) records from the microphone and pastes transcribed text into the active cursor via the Capture tab or a global hotkey.
 
-<p align="center"><img src="docs/img/tab-capture.png" width="600" alt="The Capture tab: screenshot tiles, record screen and record area, and the microphone switch"><br><sub>The Capture tab.</sub></p>
+<p align="center"><img src="docs/img/tab-capture.png" width="720" alt="The Capture tab: screenshot tiles, record screen and record area, and the microphone switch"><br><sub>The Capture tab.</sub></p>
 
-**Phone**
+### Phone
 - Notifications from the apps you pick appear in the pill. Chats such as WhatsApp can be answered from the PC.
+- The PC's own Windows notifications can appear there too. This is off by default, and Windows asks for notification access when you turn it on.
 - Send files both ways through the Shelf, use the phone camera as a webcam, or scan documents on the phone and extract text via PC OCR.
 - Send text both ways: share text to ZaxLet HP and it lands on the PC clipboard, and the Shelf has a "Text to phone" button for the other direction.
 - One-time codes (OTP) in notifications get a Copy button, and the code stays out of the clipboard history.
 - Pair by scanning a QR code in the phone app (the APK QR URL automatically uses Tailscale when active). The app restarts itself after a reboot, reconnects when the network changes, sends phone audio to the PC over encrypted UDP Opus (with a WebSocket fallback), and reports its battery level with a low-battery warning.
 - Share the phone screen to the PC and control it with the mouse and keyboard (needs the Accessibility service turned on in the phone app), or stream the PC screen and audio to the phone with optional remote PC control and a visible sharing indicator on the PC.
 
-**Everyday tools**
-- Timer and stopwatch, water reminders, and a calendar with to-dos and recurring reminders.
+### Everyday tools
+- Timer and stopwatch, water reminders, and a calendar with to-dos and recurring reminders. A routine reminder stays on the island until you dismiss it.
 - The Sky tab shows offline prayer times (with an optional adhan sound of your own choosing) alongside weather (open-meteo) with rain alerts, imsak and break-fast reminders, an inline city picker, and a weekly schedule for other worship.
 - The Shelf tab has two sections: **File** (drag files in, select multiple files, and drag them back out) and **Clipboard** (history kept in memory only, with a plain-text toggle and one-click smart actions for URLs, HEX colors, JWTs, JSON, timestamps, and Base64; copies from password managers are skipped).
 - A Command Palette (own shortcut) searches Start Menu apps, all 63 Toolbox tools, and WebView apps, alongside quick actions (`t 10m`, `catat <text>`, `minum 250`, `tema neon`, `buka monitor`, `perf`, `bt`) and a calculator/unit converter (`= 12*5`, `5 km mi`).
@@ -80,7 +90,8 @@ The Tools button opens a window with 63 tools in seven categories (six unified s
 </tr>
 </table>
 
-**In the island itself**
+### In the island itself
+- Each tab has its own quiet scene behind it, and the closed pill shows a small audio visualizer while sound plays (you can turn the visualizer off).
 - Scroll over the island for volume, double-click the closed island to play or pause, swipe two fingers sideways to switch tabs.
 - Small popups for volume, brightness, Caps Lock, Bluetooth connections and microphone mute, plus which app is using the microphone or camera, and finished downloads.
 - Right-click hides the island (move to the top edge to peek, right-click again to keep it shown), or pin it open with the top-left pin button. Optionally it moves away by itself when it covers another app's buttons.
@@ -89,10 +100,13 @@ The Tools button opens a window with 63 tools in seven categories (six unified s
 - A context line in the idle pill (weather and next prayer, today's tasks, water left, tomorrow's schedule), an automatic battery saver, and a Ctrl+F search across all settings.
 - Updates itself from GitHub Releases, and settings can be backed up to one file.
 
-**System and AI usage**
+### System and AI usage
+
 - CPU, RAM, GPU, network, battery and temperatures at a glance, with a shortcut to the Disk Space Analyzer and an optional click-through overlay for games (FPS, CPU, GPU, VRAM, RAM, disk, network).
+- The **Details** button on the Monitor tab opens ZaxLet's Task Manager: processes, performance graphs with CPU details, services, startup apps, network connections, history and components. End a process or its whole tree, export the list to CSV, drag the Find window button onto a window to see which process owns it, and switch on privacy mode to mask user names, paths, command lines and IP addresses.
+- An optional full-screen warning flashes red for 3 seconds when the CPU or GPU reaches 90 °C. It is off until you turn it on.
 - The AI tab follows one or two providers of your choice (Claude, Codex, Antigravity): quota windows with a projection of when each runs out, tokens, cost, session counts for today, this week and this month, and a Claude Code subagent panel.
-- The Control Panel tab sets the volume of each app separately and includes a Network & DNS switcher (copy LAN/Tailscale IP, one-click DHCP, Cloudflare, Google, or AdGuard DNS, and Flush DNS).
+- The Control Panel tab sets the volume of each app separately, changes brightness and contrast on external monitors that support DDC/CI (a laptop screen is left to its keyboard keys), and includes a Network & DNS switcher (copy LAN/Tailscale IP, one-click DHCP, Cloudflare, Google, or AdGuard DNS, and Flush DNS).
 
 <table>
 <tr>
@@ -101,7 +115,7 @@ The Tools button opens a window with 63 tools in seven categories (six unified s
 </tr>
 </table>
 
-<p align="center"><img src="docs/img/tab-monitor.png" width="600" alt="Monitor tab with CPU, RAM, GPU, network and top memory"><br><sub>Monitor: CPU, RAM, GPU, network, battery (sample data)</sub></p>
+<p align="center"><img src="docs/img/tab-monitor.png" width="720" alt="Monitor tab with CPU, RAM, GPU, network and top memory"><br><sub>Monitor: CPU, RAM, GPU, network, battery (sample data)</sub></p>
 
 ## Install
 

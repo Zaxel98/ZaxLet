@@ -21,6 +21,8 @@ public static partial class UiTest
     {
         var dir = Environment.GetEnvironmentVariable("ZAXLET_UI_OUT") is { Length: > 0 } d ? d : Path.Combine(Settings.Dir, "ui");
         Directory.CreateDirectory(dir);
+        if (Settings.Cur.Lang == "en")   // English shots use English number and time formats
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.DefaultThreadCurrentCulture = new("en-US");
         var log = new StringBuilder();
         SettingsView._hpGuideShown = true;   // do not open the guide window during tests
 
@@ -66,10 +68,10 @@ public static partial class UiTest
         {
             ClipboardHistory.Items.Clear();
             ClipboardHistory.Items.Add(new ClipboardHistory.Item { Text = "git status && dotnet test --no-restore", At = DateTime.Now.AddMinutes(-2), Pinned = true });
-            ClipboardHistory.Items.Add(new ClipboardHistory.Item { Text = "Ini adalah contoh teks clipboard yang sangat panjang untuk menguji apakah pemotongan baris atau elipsis di tab Clipboard bekerja dengan rapi tanpa menabrak tombol pin dan hapus di sebelah kanan layar.", At = DateTime.Now.AddMinutes(-5) });
+            ClipboardHistory.Items.Add(new ClipboardHistory.Item { Text = "A very long sample clipboard entry, used to check that the Clipboard tab trims the line with an ellipsis instead of running into the pin and delete buttons on the right.", At = DateTime.Now.AddMinutes(-5) });
             ClipboardHistory.Items.Add(new ClipboardHistory.Item { Text = "https://example.com/docs/zaxlet/release-notes", At = DateTime.Now.AddMinutes(-12) });
             ClipboardHistory.Items.Add(new ClipboardHistory.Item { Text = "var x = UI.Tok(245_800_000);", At = DateTime.Now.AddMinutes(-25) });
-            ClipboardHistory.Items.Add(new ClipboardHistory.Item { Text = "Catatan rapat sore: cek kuota AI dan jadwal rilis", At = DateTime.Now.AddMinutes(-40) });
+            ClipboardHistory.Items.Add(new ClipboardHistory.Item { Text = "Afternoon meeting notes: check AI quota and the release schedule", At = DateTime.Now.AddMinutes(-40) });
         }
         bool prevClip = Settings.Cur.ClipboardOn;
         Settings.Cur.ClipboardOn = true;

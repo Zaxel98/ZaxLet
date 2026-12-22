@@ -61,7 +61,7 @@ public static class UBlockPack
             }
 
             using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMinutes(3) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("ZaxLet/1.5");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("ZaxLet/1.6");
             Status = L.T("Mencari rilis uBlock..."); progress();
             var (url, sha256) = await FindLatestAsync(http);
             Status = L.T("Mengunduh uBlock…"); progress();
