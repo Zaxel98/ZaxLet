@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ZaxLet: dynamic island gratis untuk laptop Windows 11</title>
+<meta name="description" content="ZaxLet menaruh lirik lagu, balasan WhatsApp, kode OTP, suhu laptop, jadwal salat, dan 63 alat di bagian atas layar Windows 11. Gratis, tanpa akun.">
+<link rel="canonical" href="https://zaxel98.github.io/ZaxLet/"><link rel="icon" href="img/ikon.png">
+<meta property="og:title" content="ZaxLet, dynamic island untuk Windows 11"><meta property="og:image" content="https://zaxel98.github.io/ZaxLet/img/github-preview.png">
+<style>
+*{box-sizing:border-box;margin:0;min-width:0}
+body{background:#0b2426;color:#f4f4f6;font:18px/1.55 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+header{background:linear-gradient(#17191f 0 14px,#12605a 14px,#0b2426);text-align:center;overflow:hidden}
+.pulau{display:block;width:min(1180px,132vw);max-width:none;height:auto;aspect-ratio:1800/560;object-fit:cover;object-position:top;margin:14px 0 0 50%;transform:translateX(-50%)}
+.wrap{max-width:760px;margin:0 auto;padding:0 20px}
+h1{font-size:clamp(38px,8vw,68px);line-height:1.06;letter-spacing:-.02em;margin-top:12px}
+header p{margin:16px auto 24px;max-width:34em;color:#d5dfe0}
+.b{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:10px 24px;border:0;border-radius:8px;background:#2dd4bf;color:#06201d;font-family:inherit;font-size:18px;font-weight:600;line-height:1.3;text-decoration:none;cursor:pointer}
+.b:hover{background:#5fe3d2}.b:active{background:#22b8a5}:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.kecil{display:block;min-height:24px;margin:12px 0 44px;color:#b9c9ca;font-size:16px}
+a{color:#7fe3d6}h2{font-size:28px;line-height:1.2;margin:52px 0 16px}
+dl{display:grid;gap:0}dl div{padding:14px 0;border-top:1px solid #ffffff2b}dt{font-weight:650}dd{margin:0;color:#d5dfe0}
+ol,ul{padding-left:1.3em;display:grid;gap:8px}footer{margin:56px 0 40px;padding-top:18px;border-top:1px solid #ffffff2b;color:#b9c9ca;font-size:16px}
+@media(min-width:680px){dl div{display:grid;grid-template-columns:220px 1fr;gap:20px}}
+</style></head><body>
+<header><img class="pulau" src="img/pulau-id.png" width="1800" height="680" fetchpriority="high" alt="ZaxLet terbuka dari tepi atas layar: pemutar lagu, lirik, dan deretan tab">
+<div class="wrap"><h1>Dynamic island di laptop Windows 11</h1>
+<p>ZaxLet menempel di tepi atas layar. Arahkan kursor ke sana, dan lagu, chat, kode OTP, suhu laptop, serta 63 alat terbuka di satu tempat.</p>
+<a class="b" id="unduh" href="https://github.com/Zaxel98/ZaxLet/releases/latest/download/ZaxLetSetup.exe">Unduh untuk Windows 11</a>
+<span class="kecil" id="ket">Gratis, tanpa akun. Ukuran installer sekitar 9 MB.</span></div></header>
+<main class="wrap">
+<h2 style="margin-top:8px">Yang bisa dilakukan</h2>
+<dl>
+<div><dt>Lirik</dt><dd>Lirik jalan kata per kata mengikuti lagu dari Spotify, YouTube, atau pemutar lain.</dd></div>
+<div><dt>WhatsApp dan OTP</dt><dd>Notifikasi HP muncul di laptop. Balas chat dari keyboard dan salin kode OTP sekali klik.</dd></div>
+<div><dt>Kirim file</dt><dd>Taruh file di atas layar, lalu ambil di HP. Bisa juga dari HP ke laptop.</dd></div>
+<div><dt>Tangkap layar</dt><dd>Screenshot panjang, area, atau jendela, dan rekam layar.</dd></div>
+<div><dt>Kondisi laptop</dt><dd>Suhu, CPU, RAM, jaringan, dan sisa kuota Claude atau Codex.</dd></div>
+<div><dt>Jadwal salat</dt><dd>Dihitung di laptop, jadi tetap tampil tanpa internet.</dd></div>
+<div><dt>63 alat</dt><dd>Gabung dan pisah PDF, kecilkan foto, OCR, QR, dan lainnya. File diproses di laptopmu.</dd></div>
+</dl>
+<h2>Cara memasang</h2>
+<ol><li>Unduh dan jalankan <b>ZaxLetSetup.exe</b>. Tidak perlu akses admin.</li>
+<li>Kalau Windows menampilkan peringatan SmartScreen, pilih <b>More info</b>, lalu <b>Run anyway</b>. Peringatan itu muncul karena installer belum punya tanda tangan digital berbayar. Kode sumbernya bisa diperiksa di GitHub.</li>
+<li>Kalau .NET 8 Desktop Runtime belum ada, installer menawarkan untuk mengunduhnya.</li>
+<li>Fitur HP perlu aplikasi ZaxLet di Android. QR untuk memasangnya ada di Settings, bagian Phone.</li></ol>
+<h2>Data kamu</h2>
+<p>ZaxLet tidak punya server dan tidak mengirim apa pun ke pembuatnya. Internet dipakai untuk fitur yang kamu gunakan, misalnya mencari lirik, cuaca, dan memeriksa pembaruan.</p>
+<footer><a href="https://github.com/Zaxel98/ZaxLet">Kode sumber di GitHub</a>, lisensi MIT.</footer></main>
+<script>
+// phone visitors cannot install it: give them a way to carry the link to the laptop instead
+if(/Android|iPhone|iPad/i.test(navigator.userAgent)){const b=document.getElementById('unduh'),k=document.getElementById('ket');b.textContent='Kirim link ini ke laptop';b.href='#';
+b.onclick=async e=>{e.preventDefault();const u='https://zaxel98.github.io/ZaxLet/';try{if(navigator.share)await navigator.share({title:'ZaxLet',url:u});else{await navigator.clipboard.writeText(u);k.textContent='Link tersalin. Tempel di chat ke dirimu sendiri, lalu buka di laptop.'}}catch(x){if(x.name!=='AbortError')k.textContent='Buka di laptop: '+u}};
+k.textContent='ZaxLet dipasang di laptop. Gratis, tanpa akun.'}
+</script></body></html>
