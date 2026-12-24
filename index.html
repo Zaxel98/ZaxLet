@@ -5,41 +5,154 @@
 <link rel="canonical" href="https://zaxel98.github.io/ZaxLet/"><link rel="icon" href="img/ikon.png">
 <meta property="og:title" content="ZaxLet, dynamic island untuk Windows 11"><meta property="og:image" content="https://zaxel98.github.io/ZaxLet/img/github-preview.png">
 <style>
+/* spacing steps: 8 16 24 32 64 128; inside a group is always at most half of the gap around it */
+:root{--air:#061c1d;--air2:#0b2c2b;--teks:#f1f6f5;--redup:#b7cbc9;--tepi:max(24px,calc(50vw - 560px))}
 *{box-sizing:border-box;margin:0;min-width:0}
-body{background:#0b2426;color:#f4f4f6;font:18px/1.55 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
-header{background:linear-gradient(#17191f 0 14px,#12605a 14px,#0b2426);text-align:center;overflow:hidden}
-.pulau{display:block;width:min(1180px,132vw);max-width:none;height:auto;aspect-ratio:1800/560;object-fit:cover;object-position:top;margin:14px 0 0 50%;transform:translateX(-50%)}
-.wrap{max-width:760px;margin:0 auto;padding:0 20px}
-h1{font-size:clamp(38px,8vw,68px);line-height:1.06;letter-spacing:-.02em;margin-top:12px}
-header p{margin:16px auto 24px;max-width:34em;color:#d5dfe0}
-.b{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:10px 24px;border:0;border-radius:8px;background:#2dd4bf;color:#06201d;font-family:inherit;font-size:18px;font-weight:600;line-height:1.3;text-decoration:none;cursor:pointer}
-.b:hover{background:#5fe3d2}.b:active{background:#22b8a5}:focus-visible{outline:3px solid #fff;outline-offset:3px}
-.kecil{display:block;min-height:24px;margin:12px 0 44px;color:#b9c9ca;font-size:16px}
-a{color:#7fe3d6}h2{font-size:28px;line-height:1.2;margin:52px 0 16px}
-dl div{padding:20px 0;border-top:1px solid #ffffff2b}dt{font-size:23px;font-weight:650;line-height:1.25;margin-bottom:6px}.juga{padding-top:16px;border-top:1px solid #ffffff2b;color:#b9c9ca;font-size:16px}dd{margin:0;color:#d5dfe0}
-ol,ul{padding-left:1.3em;display:grid;gap:8px}footer{margin:56px 0 40px;padding-top:18px;border-top:1px solid #ffffff2b;color:#b9c9ca;font-size:16px}
-@media(min-width:680px){dl div{display:grid;grid-template-columns:250px 1fr;gap:24px}}
+body{background:var(--air);color:var(--teks);font:18px/1.6 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow-wrap:break-word}
+img{display:block;max-width:100%;height:auto}
+h1,h2,.lirik{font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;font-weight:650;letter-spacing:-.02em;text-wrap:balance}
+h1{font-size:clamp(40px,5.6vw,72px);line-height:1.05}h2{font-size:clamp(30px,3.2vw,40px);line-height:1.15;margin-bottom:16px}
+p,li,dd{color:var(--redup)}p{max-width:34em}a{color:#7fe3d6}b{color:var(--teks);font-weight:600}
+.kecil{font-size:16px}:focus-visible{outline:3px solid #fff;outline-offset:3px}
+
+/* the page's top edge stands in for the screen's top edge: the island hangs from it, as it does in Windows */
+.layar{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:24px;min-height:min(100svh,900px);padding:0 var(--tepi) 40px;isolation:isolate}
+.latar{position:absolute;inset:0;z-index:-1;overflow:hidden}
+.latar img{width:100%;height:100%;object-fit:cover;object-position:60% 100%}
+.latar::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,var(--air),#061c1d00 26%),linear-gradient(78deg,#061c1df2 8%,#061c1dbf 38%,#061c1d00 60%)}
+.pulau{width:min(720px,100%,max(92svh,340px));margin:0 auto;position:relative;animation:turun .5s cubic-bezier(.2,.8,.2,1)}
+@keyframes turun{from{transform:translateY(-100%)}}
+.isi{display:grid}.isi picture{grid-area:1/1}.isi img{width:100%}
+/* the tab bar is drawn empty in the pictures; these are the real buttons on top of it */
+.bar{position:absolute;inset:auto 2.4% 1%;height:18.4%;display:flex;justify-content:safe center;overflow-x:auto;scrollbar-width:none}
+.bar button{flex:none;min-width:44px;padding:0 10px;border:0;background:none;color:#fff;font:600 14px/1 inherit;font-family:inherit;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;position:relative;isolation:isolate}
+.bar button::before{content:"";position:absolute;inset:14% 1px;border-radius:15px;z-index:-1}
+@media(hover:hover){.bar button:hover::before{background:#ffffff1f}}.bar button:active::before,.bar [aria-selected=true]::before{background:#ffffff38}
+.bar button:focus-visible{outline:none}.bar button:focus-visible::before{outline:2px solid #fff}
+.bar i{width:24px;height:24px;background:url(img/tab/ikon.webp) calc(var(--i)*-24px) 0/264px 24px}
+.bar span{display:none}.bar [aria-selected=true] span{display:inline}
+#cap{margin:12px auto 0;text-align:center;color:var(--teks)}
+.judul{max-width:680px}.judul p{margin:16px 0 32px}
+.b{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:12px 28px;border:0;border-radius:8px;background:#2dd4bf;color:#06201d;font-family:inherit;font-size:18px;font-weight:600;line-height:1.3;text-decoration:none;cursor:pointer}
+.b:hover{background:#5fe3d2}.b:active{background:#22b8a5}#ket{display:block;min-height:26px;margin-top:16px;color:var(--redup)}
+
+.bagian{padding:128px var(--tepi) 0}
+.lirik{font-size:clamp(24px,7.9vw,100px);line-height:1.16;margin:0 0 64px;color:#6d8b8a}
+.lirik span{display:block}
+/* the middle line fills as it is scrolled through the screen; without support it simply shows half sung */
+.lirik .kini{width:fit-content;padding-bottom:.16em;margin-bottom:-.16em;color:transparent;background:linear-gradient(90deg,#fff 50%,#6d8b8a 50%) 45% 0/200% 100%;background-clip:text;-webkit-background-clip:text}
+.dua{display:grid;gap:32px}
+
+.pdf{display:grid;gap:32px;align-items:center}
+.pdf picture{margin-right:calc(-1*var(--tepi))}
+.pdf img{width:100%;border-radius:12px 0 0 12px}
+
+/* second screen edge, with two islands */
+.tepi{margin-top:128px;padding:0 var(--tepi);border-top:8px solid #000;background:linear-gradient(var(--air2),var(--air));display:grid;gap:64px}
+.potong{overflow:hidden}.tepi h2{margin-top:32px}
+
+dl{display:grid;gap:24px 64px;margin-top:32px}dt{font-weight:600}
+ol{padding-left:1.2em;display:grid;gap:16px}li::marker{color:var(--teks);font-weight:600}
+footer{margin:128px var(--tepi) 0;padding:24px 0 48px;border-top:1px solid #ffffff24;color:var(--redup)}
+
+@media(max-width:999px){   /* too narrow for text beside the sun: the scene sits above the headline instead */
+ .layar{min-height:0;padding-bottom:0}.latar{bottom:auto;height:560px}.latar::after{background:linear-gradient(to top,var(--air) 4%,#061c1d00 40%)}
+ .judul{margin-top:270px}
+}
+@media(min-width:760px) and (max-width:999px){.latar{height:760px}}
+@media(max-width:759px){
+ .pulau{width:auto;margin:0 calc(-1*var(--tepi))}.bar{height:30.5%;padding-right:32px;justify-content:start;mask:linear-gradient(90deg,#000 calc(100% - 40px),#0000)}
+ #cap{min-height:52px}.latar::after{background:linear-gradient(to top,var(--air) 6%,#061c1d00 42%),linear-gradient(#061c1dd9 36%,#061c1d00 58%)}.judul{margin-top:180px}
+ .bagian{padding-top:96px}.tepi{margin-top:96px;border-top:0}
+ /* phones show the left half of the island at a readable size, running off the right side of the screen */
+ .potong{aspect-ratio:720/408;margin:0 calc(-1*var(--tepi));border-top:8px solid #000}.potong img{width:186%;max-width:none}
+}
+@media(min-width:760px){
+ .dua{grid-template-columns:7fr 5fr;gap:64px}.tepi{grid-template-columns:1fr 1fr}
+ .pdf{grid-template-columns:4fr 8fr;gap:64px}dl{grid-template-columns:1fr 1fr}
+}
+@media(prefers-reduced-motion:no-preference){@supports(animation-timeline:view()){
+ .lirik .kini{animation:isi linear both;animation-timeline:view();animation-range:cover 22% cover 62%}
+}}
+@keyframes isi{from{background-position:100% 0}to{background-position:0 0}}
+@media(prefers-reduced-motion:reduce){.pulau{animation:none}}
 </style></head><body>
-<header><img class="pulau" src="img/pulau-id.png" width="1800" height="680" fetchpriority="high" alt="ZaxLet terbuka dari tepi atas layar: pemutar lagu, lirik, dan deretan tab">
-<div class="wrap"><h1>Dynamic island di laptop Windows 11</h1>
+<header class="layar">
+<picture class="latar"><source media="(max-width:759px)" srcset="img/danau-hp.webp" width="880" height="1300"><img src="img/danau.webp" width="1920" height="1182" alt=""></picture>
+<div>
+<div class="pulau">
+<div class="isi" role="tabpanel" id="isi" aria-labelledby="t-music" aria-describedby="cap"><picture><source media="(max-width:759px)" srcset="img/tab/hp/music.webp" width="1170" height="508"><img src="img/tab/music.webp" width="1336" height="496" fetchpriority="high" alt="Tampilan tab Media"></picture></div>
+<div class="bar" role="tablist" aria-label="Tab di ZaxLet">
+<button role="tab" id="t-music" aria-controls="isi" aria-selected="true" tabindex="0" aria-label="Media" title="Media" data-ket="Kontrol lagu dan lirik yang terisi kata per kata."><i style="--i:0"></i><span>Media</span></button>
+<button role="tab" id="t-usage" aria-controls="isi" aria-selected="false" tabindex="-1" aria-label="AI" title="AI" data-ket="Sisa kuota Claude, Codex, atau Antigravity, dan perkiraan kapan habis."><i style="--i:1"></i><span>AI</span></button>
+<button role="tab" id="t-monitor" aria-controls="isi" aria-selected="false" tabindex="-1" aria-label="Monitor" title="Monitor" data-ket="Suhu, CPU, RAM, GPU, dan kecepatan internet."><i style="--i:2"></i><span>Monitor</span></button>
+<button role="tab" id="t-calendar" aria-controls="isi" aria-selected="false" tabindex="-1" aria-label="Hari ini" title="Hari ini" data-ket="Kalender, tugas, dan rutinitas harian."><i style="--i:3"></i><span>Hari ini</span></button>
+<button role="tab" id="t-prayer" aria-controls="isi" aria-selected="false" tabindex="-1" aria-label="Langit" title="Langit" data-ket="Jadwal salat dan cuaca."><i style="--i:4"></i><span>Langit</span></button>
+<button role="tab" id="t-water" aria-controls="isi" aria-selected="false" tabindex="-1" aria-label="Minum" title="Minum" data-ket="Catatan minum hari ini dan pengingatnya."><i style="--i:5"></i><span>Minum</span></button>
+<button role="tab" id="t-apps" aria-controls="isi" aria-selected="false" tabindex="-1" aria-label="Komunikasi" title="Komunikasi" data-ket="Balas WhatsApp dari HP Android lewat laptop."><i style="--i:6"></i><span>Komunikasi</span></button>
+<button role="tab" id="t-ctrl" aria-controls="isi" aria-selected="false" tabindex="-1" aria-label="Control Panel" title="Control Panel" data-ket="Perangkat suara, volume tiap aplikasi, kecerahan layar, dan DNS."><i style="--i:7"></i><span>Control Panel</span></button>
+<button role="tab" id="t-shelf" aria-controls="isi" aria-selected="false" tabindex="-1" aria-label="Shelf" title="Shelf" data-ket="Tempat menaruh file sementara dan riwayat clipboard."><i style="--i:8"></i><span>Shelf</span></button>
+<button role="tab" id="t-tools" aria-controls="isi" aria-selected="false" tabindex="-1" aria-label="Tangkap" title="Tangkap" data-ket="Screenshot, tangkap gulir, rekam layar, dan dikte suara."><i style="--i:9"></i><span>Tangkap</span></button>
+<button role="tab" id="t-timer" aria-controls="isi" aria-selected="false" tabindex="-1" aria-label="Timer" title="Timer" data-ket="Hitung mundur, stopwatch, dan pengingat."><i style="--i:10"></i><span>Timer</span></button>
+</div></div>
+<p class="kecil" id="cap" aria-live="polite">Coba tekan ikonnya untuk melihat isi tiap tab.</p>
+</div>
+<div class="judul"><h1>Dynamic island di laptop Windows 11</h1>
 <p>ZaxLet menempel di tepi atas layar. Arahkan kursor ke sana untuk mengatur lagu, mengolah PDF, mengecek kuota AI, dan memantau laptop.</p>
 <a class="b" id="unduh" href="https://github.com/Zaxel98/ZaxLet/releases/latest/download/ZaxLetSetup.exe">Unduh untuk Windows 11</a>
-<span class="kecil" id="ket">Gratis, tanpa akun. File .exe sekitar 9 MB, dipasang di laptop.</span></div></header>
-<main class="wrap">
-<h2 style="margin-top:8px">Fitur utama</h2>
+<span class="kecil" id="ket">Gratis, tanpa akun. File .exe sekitar 9 MB, dipasang di laptop.</span></div>
+</header>
+<main>
+<section class="bagian">
+<p class="lirik" aria-label="Contoh lirik"><span>Langit masih ungu muda</span><span class="kini">Besok kita ulang lagi</span><span>Sampai pagi datang lagi</span></p>
+<h2>Lirik yang terisi kata per kata</h2>
+<p>ZaxLet mencari lirik lagu yang sedang diputar di Spotify, YouTube, atau pemutar lain, lalu mengisinya mengikuti penyanyi. Lagunya bisa dijeda, dilewati, dan digeser dari tempat yang sama.</p>
+</section>
+<section class="bagian pdf">
+<div><h2>PDF tanpa unggah</h2><p>Gabung, pisah, urutkan, tanda tangani, dan kecilkan PDF. File diproses di laptopmu, jadi tidak perlu dikirim ke situs lain.</p></div>
+<picture><source media="(max-width:759px)" srcset="img/pdf-hp.webp" width="1050" height="526"><img src="img/pdf.webp" width="1806" height="1050" loading="lazy" alt="Studio PDF di ZaxLet: halaman dokumen tampil sebagai gambar kecil yang bisa digeser, diputar, dan dihapus"></picture>
+</section>
+<div class="tepi">
+<section><div class="potong"><img src="img/ai.webp" width="1336" height="496" loading="lazy" alt="Tab AI: sisa kuota Claude dan Antigravity, perkiraan kapan habis, dan jumlah token"></div>
+<h2>Kuota AI</h2><p>Sisa kuota Claude, Codex, atau Antigravity dengan perkiraan kapan habis, ditambah jumlah token yang terpakai.</p></section>
+<section><div class="potong"><img src="img/monitor.webp" width="1336" height="496" loading="lazy" alt="Tab Monitor: pemakaian dan suhu CPU, RAM, GPU, internet, dan baterai"></div>
+<h2>Kondisi laptop</h2><p>Suhu, CPU, RAM, GPU, kecepatan internet, dan aplikasi yang paling banyak memakai memori.</p></section>
+</div>
+<section class="bagian"><h2>Fitur tambahan</h2>
 <dl>
-<div><dt>Lagu dan lirik</dt><dd>Kontrol Spotify, YouTube, atau pemutar lain. Liriknya terisi kata per kata mengikuti penyanyi, dan visualizer kecil bergerak selama lagu berbunyi.</dd></div>
-<div><dt>PDF tanpa unggah</dt><dd>Gabung, pisah, tanda tangani, dan kecilkan PDF. File diproses di laptopmu, jadi tidak perlu dikirim ke situs lain.</dd></div>
-<div><dt>Kuota AI</dt><dd>Sisa kuota Claude, Codex, atau Antigravity dengan perkiraan kapan habis, ditambah jumlah token yang terpakai.</dd></div>
-<div><dt>Kondisi laptop</dt><dd>Suhu, CPU, RAM, dan GPU terbaca langsung di tab Monitor.</dd></div>
-</dl>
-<p class="juga">Fitur tambahan: balas WhatsApp dan salin OTP dari HP Android, kendali layar HP, alat foto dan OCR (63 alat seluruhnya), screenshot panjang, riwayat clipboard, jadwal salat, cuaca, dan timer.</p>
-<h2>Cara memasang</h2>
+<div><dt>HP Android</dt><dd>Balas WhatsApp, salin kode OTP, kirim file, dan kendalikan layar HP.</dd></div>
+<div><dt>63 alat</dt><dd>Selain PDF, ada alat foto, teks, video, dan OCR.</dd></div>
+<div><dt>Tangkap layar</dt><dd>Screenshot panjang, rekam layar, dan riwayat clipboard.</dd></div>
+<div><dt>Harian</dt><dd>Jadwal salat, cuaca, tugas, dan timer.</dd></div>
+</dl></section>
+<div class="bagian dua">
+<section><h2>Cara memasang</h2>
 <ol><li>Unduh dan jalankan <b>ZaxLetSetup.exe</b>. Tidak perlu akses admin.</li>
 <li>Kalau Windows menampilkan peringatan SmartScreen, pilih <b>More info</b>, lalu <b>Run anyway</b>. Peringatan itu muncul karena installer belum punya tanda tangan digital berbayar. Kode sumbernya bisa diperiksa di GitHub.</li>
 <li>Kalau .NET 8 Desktop Runtime belum ada, installer menawarkan untuk mengunduhnya.</li>
-<li>Fitur HP perlu aplikasi ZaxLet di Android. QR untuk memasangnya ada di Settings, bagian Phone.</li></ol>
-<h2>Data kamu</h2>
-<p>ZaxLet tidak punya server dan tidak mengirim apa pun ke pembuatnya. Internet dipakai untuk fitur yang kamu gunakan, misalnya mencari lirik, cuaca, dan memeriksa pembaruan.</p>
-<footer><a href="https://github.com/Zaxel98/ZaxLet">Kode sumber di GitHub</a>, lisensi MIT.</footer></main>
-</body></html>
+<li>Fitur HP perlu aplikasi ZaxLet di Android. QR untuk memasangnya ada di Settings, bagian Phone.</li></ol></section>
+<section><h2>Data kamu</h2>
+<p>ZaxLet tidak punya server dan tidak mengirim apa pun ke pembuatnya. Internet dipakai untuk fitur yang kamu gunakan, misalnya mencari lirik, cuaca, dan memeriksa pembaruan.</p></section>
+</div>
+</main>
+<footer class="kecil"><a href="https://github.com/Zaxel98/ZaxLet">Kode sumber di GitHub</a>, lisensi MIT. Isi tab pada gambar adalah data contoh.</footer>
+<script>
+const bar=document.querySelector('.bar'),isi=document.getElementById('isi'),cap=document.getElementById('cap'),tab=[...bar.children],diam=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const gambar=(p,k)=>{p.firstElementChild.srcset=`img/tab/hp/${k}.webp`;p.lastElementChild.src=`img/tab/${k}.webp`;return p.lastElementChild};
+let urut=0;
+async function buka(t){
+ const no=++urut,k=t.id.slice(2),baru=isi.lastElementChild.cloneNode(true);
+ tab.forEach(x=>{x.setAttribute('aria-selected',x===t);x.tabIndex=x===t?0:-1});
+ isi.setAttribute('aria-labelledby',t.id);cap.innerHTML=`<b>${t.title}.</b> ${t.dataset.ket}`;
+ bar.scrollTo({left:t.offsetLeft-(bar.clientWidth-t.offsetWidth)/2,behavior:diam?'auto':'smooth'});
+ const g=gambar(baru,k);g.alt='Tampilan tab '+t.title;
+ await g.decode().catch(()=>{});
+ if(no!==urut)return;   // another tab was pressed while this picture loaded
+ isi.append(baru);
+ if(!diam)await baru.animate({opacity:[0,1]},180).finished;
+ while(isi.firstElementChild!==baru&&baru.isConnected)isi.firstElementChild.remove();
+}
+bar.onclick=e=>{const t=e.target.closest('button');if(t)buka(t)};
+bar.onkeydown=e=>{const i=tab.indexOf(document.activeElement),n={ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:tab.length-1}[e.key];if(n===undefined)return;e.preventDefault();const t=tab.at(n%tab.length);t.focus({preventScroll:true});buka(t)};
+addEventListener('load',()=>tab.forEach(t=>gambar(isi.firstElementChild.cloneNode(true),t.id.slice(2))));   // fetch the other tabs so a press answers at once
+</script></body></html>
